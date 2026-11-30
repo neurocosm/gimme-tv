@@ -210,7 +210,7 @@ const ATMOS_TYPES = [
   'lanterns', 'comets', 'mist', 'pollen', 'glyphDust',
 ];
 
-// Layer 3: Subjects — Top Interchangeable Translucent 3D Elements (0..17)
+// Layer 3: Subjects — Top Interchangeable Translucent 3D Elements (0..16)
 const THREE_WORLDS = [
   { id: 0, key: 'tunnel', noun: 'Sanctuary', realm: 'science', aquatic: false },
   { id: 1, key: 'planet', noun: 'Horizon', realm: 'space', aquatic: false },
@@ -226,10 +226,9 @@ const THREE_WORLDS = [
   { id: 11, key: 'constellations', noun: 'Constellation', realm: 'space', aquatic: false },
   { id: 12, key: 'eclipse', noun: 'Corona', realm: 'space', aquatic: false },
   { id: 13, key: 'manta', noun: 'Manta', realm: 'sea', aquatic: true },
-  { id: 14, key: 'mathSymbols', noun: 'Theorem', realm: 'science', aquatic: false },
-  { id: 15, key: 'ruinedStones', noun: 'Monolith', realm: 'earth', aquatic: false },
-  { id: 16, key: 'glassFish', noun: 'Shoal', realm: 'sea', aquatic: true },
-  { id: 17, key: 'nautilus', noun: 'Nautilus', realm: 'sea', aquatic: true },
+  { id: 14, key: 'ruinedStones', noun: 'Monolith', realm: 'earth', aquatic: false },
+  { id: 15, key: 'glassFish', noun: 'Shoal', realm: 'sea', aquatic: true },
+  { id: 16, key: 'nautilus', noun: 'Nautilus', realm: 'sea', aquatic: true },
 ];
 
 // 4-Clock Asynchronous Polyrhythmic Timings (prime-offset durations + +/-7..9s jitter per transition)
@@ -2025,7 +2024,7 @@ export class DreamscapeEngine {
     this._initPollenFX();
     this._initGlyphDustFX();
 
-    // Layer 3: 17 Active 3D Top Subjects (+ world 5 Open Vista = 18 cards)
+    // Layer 3: 16 Active 3D Top Subjects (+ world 5 Open Vista = 17 cards)
     this._initSacredTunnel();
     this._initExoplanet();
     this._initBioluminescence();
@@ -2039,7 +2038,6 @@ export class DreamscapeEngine {
     this._initConstellations();
     this._initSolarEclipse();
     this._initMantaRay();
-    this._initMathSymbols();
     this._initRuinedStones();
     this._initGlassFish();
     this._initNautilusSpiral();
@@ -4327,159 +4325,7 @@ export class DreamscapeEngine {
     this.scene.add(this.mantaGroup);
   }
 
-  // 3D WORLD 14: Famous Math & Science Symbols / Equations (6 etched glass plaques + sculpted glowing double-helix)
-  _initMathSymbols() {
-    this.mathGroup = new THREE.Group();
-    this.mathPlaques = [];
-
-    const specs = [
-      { label: 'π', sub: '3.14159265…', pos: [-2.1, 1.35, -7.2], scale: 1.15 },
-      { label: 'E = mc²', sub: 'MASS–ENERGY', pos: [1.5, 0.55, -8.8], scale: 1.05 },
-      { label: 'e^(iπ) + 1 = 0', sub: 'EULER IDENTITY', pos: [-5.5, -0.75, -9.6], scale: 1.0 },
-      { label: 'φ', sub: '1.61803398…', pos: [-1.4, -2.05, -10.8], scale: 1.08 },
-      { label: 'a² + b² = c²', sub: 'PYTHAGORAS', pos: [2.2, -2.1, -12.4], scale: 0.92 },
-      { label: '∞', sub: 'CONTINUUM', pos: [-5.1, 2.55, -12.2], scale: 1.02 },
-    ];
-
-    const plaqueGeo = new THREE.PlaneGeometry(3.2, 1.55);
-    const borderGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(3.22, 1.57, 0.03));
-    this.mathBorderMat = new THREE.LineBasicMaterial({
-      color: 0xbae6fd,
-      transparent: true,
-      opacity: 0.0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-
-    const maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
-    for (let i = 0; i < specs.length; i++) {
-      const sp = specs[i];
-      const canvas = document.createElement('canvas');
-      canvas.width = 512;
-      canvas.height = 256;
-      const ctx = canvas.getContext('2d');
-      ctx.clearRect(0, 0, 512, 256);
-
-      // Subtle translucent etched glass glow behind symbol
-      const rad = ctx.createRadialGradient(256, 118, 12, 256, 118, 220);
-      rad.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
-      rad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
-      ctx.fillStyle = rad;
-      ctx.fillRect(0, 0, 512, 256);
-
-      // Corner scientific reticle ticks
-      ctx.strokeStyle = 'rgba(224, 242, 254, 0.55)';
-      ctx.lineWidth = 2;
-      const tick = 20;
-      const corners = [[16, 16, 1, 1], [496, 16, -1, 1], [16, 240, 1, -1], [496, 240, -1, -1]];
-      for (let c = 0; c < corners.length; c++) {
-        const [cx, cy, dx, dy] = corners[c];
-        ctx.beginPath();
-        ctx.moveTo(cx, cy + dy * tick);
-        ctx.lineTo(cx, cy);
-        ctx.lineTo(cx + dx * tick, cy);
-        ctx.stroke();
-      }
-
-      // Main equation / constant typography
-      ctx.shadowColor = 'rgba(186, 230, 253, 0.9)';
-      ctx.shadowBlur = 18;
-      ctx.fillStyle = '#ffffff';
-      const isSingle = sp.label.length <= 2;
-      ctx.font = isSingle
-        ? '300 124px Georgia, "Times New Roman", serif'
-        : '300 62px Georgia, "Times New Roman", serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(sp.label, 256, 114);
-      ctx.shadowBlur = 0;
-
-      // Subtle caption underneath
-      ctx.fillStyle = 'rgba(254, 240, 138, 0.85)';
-      ctx.font = '500 18px ui-monospace, monospace';
-      ctx.fillText(sp.sub, 256, 206);
-
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = maxAniso;
-      tex.needsUpdate = true;
-      this._ownedTextures.push(tex);
-
-      const mat = new THREE.MeshBasicMaterial({
-        map: tex,
-        transparent: true,
-        opacity: 0.0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      });
-
-      const holder = new THREE.Group();
-      const face = new THREE.Mesh(plaqueGeo, mat);
-      const border = new THREE.LineSegments(borderGeo, this.mathBorderMat);
-      holder.add(face, border);
-      const basePos = new THREE.Vector3(sp.pos[0], sp.pos[1], sp.pos[2]);
-      holder.position.copy(basePos);
-      holder.scale.setScalar(sp.scale);
-      holder.userData = { basePos, mat, phase: i * 1.25 };
-      this.mathGroup.add(holder);
-      this.mathPlaques.push(holder);
-    }
-
-    // Sculpted 3D Double-Helix luminous DNA / wave filament turning gently in midground
-    this.mathHelixGroup = new THREE.Group();
-    const strandA = [];
-    const strandB = [];
-    const rungPositions = [];
-    const helixSteps = 44;
-    for (let i = 0; i <= helixSteps; i++) {
-      const f = i / helixSteps;
-      const y = (f - 0.5) * 8.4;
-      const ang = f * Math.PI * 3.6;
-      const r = 1.08;
-      const ax = Math.cos(ang) * r;
-      const az = Math.sin(ang) * r;
-      strandA.push(new THREE.Vector3(ax, y, az));
-      strandB.push(new THREE.Vector3(-ax, y, -az));
-      if (i % 3 === 0) {
-        rungPositions.push(ax, y, az, -ax, y, -az);
-      }
-    }
-    this.mathHelixMat = new THREE.ShaderMaterial({
-      vertexShader: ICE_CRYSTAL_VERTEX_SHADER,
-      fragmentShader: ICE_CRYSTAL_FRAGMENT_SHADER,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      uniforms: {
-        uTime: { value: 0 },
-        uColorA: { value: new THREE.Color('#7dd3fc') },
-        uColorB: { value: new THREE.Color('#fde68a') },
-        uOpacity: { value: 0.0 },
-      },
-    });
-    const tubeA = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(strandA), 84, 0.04, 8, false), this.mathHelixMat);
-    const tubeB = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(strandB), 84, 0.04, 8, false), this.mathHelixMat);
-    const rungGeo = new THREE.BufferGeometry();
-    rungGeo.setAttribute('position', new THREE.Float32BufferAttribute(rungPositions, 3));
-    this.mathRungMat = new THREE.LineBasicMaterial({
-      color: 0xfef08a,
-      transparent: true,
-      opacity: 0.0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const rungs = new THREE.LineSegments(rungGeo, this.mathRungMat);
-    this.mathHelixGroup.add(tubeA, tubeB, rungs);
-    this.mathHelixGroup.position.set(-2.0, 0.1, -13.2);
-    this.mathHelixGroup.rotation.z = 0.34;
-    this.mathGroup.add(this.mathHelixGroup);
-
-    this.mathGroup.visible = false;
-    this.scene.add(this.mathGroup);
-  }
-
-  // 3D WORLD 15: Ancient Ruined Stones & Monoliths (floating weathered archway, fluted broken columns & rune monoliths)
+  // 3D WORLD 14: Ancient Ruined Stones & Monoliths (floating weathered archway, fluted broken columns & rune monoliths)
   _initRuinedStones() {
     this.ruinsGroup = new THREE.Group();
     this.ruinPieces = [];
@@ -6000,44 +5846,11 @@ export class DreamscapeEngine {
       }
     }
 
-    // World 14: Famous Math Symbols & Equations (off-center slow glide)
-    const wMath = this.worldWeights[14];
-    this.mathGroup.visible = wMath > 0.008;
-    if (this.mathGroup.visible) {
-      const anch = this._getWorldAnchor(14);
-      this.mathBorderMat.opacity = wMath * 0.34;
-      this.mathBorderMat.color.copy(this._curRim).lerp(this._iceTint, 0.5);
-      this.mathHelixMat.uniforms.uTime.value = t;
-      this.mathHelixMat.uniforms.uOpacity.value = wMath * 0.46;
-      this.mathHelixMat.uniforms.uColorA.value.copy(this._curRim).lerp(this._iceTint, 0.4);
-      this.mathHelixMat.uniforms.uColorB.value.copy(this._eclipseGold).lerp(this._curKey, 0.4);
-      this.mathRungMat.opacity = wMath * 0.28;
-      this.mathRungMat.color.copy(this._eclipseGold).lerp(this._curKey, 0.4);
-
-      this.mathHelixGroup.position.set(anch.x * 0.92, anch.y * 0.58, 0);
-      this.mathHelixGroup.rotation.y = t * 0.22;
-
-      const mathShiftX = (anch.x + 1.8) * 0.72;
-      const mathShiftY = anch.y * 0.55;
-      for (let i = 0; i < this.mathPlaques.length; i++) {
-        const pl = this.mathPlaques[i];
-        const ud = pl.userData;
-        ud.mat.opacity = wMath * 0.86;
-        pl.position.set(
-          ud.basePos.x + mathShiftX + Math.sin(t * 0.11 + ud.phase) * 0.62,
-          ud.basePos.y + mathShiftY + Math.cos(t * 0.13 + ud.phase) * 0.50,
-          ud.basePos.z + Math.sin(t * 0.048 + ud.phase) * 2.2
-        );
-        pl.rotation.y = Math.sin(t * 0.09 + ud.phase) * 0.24;
-        pl.rotation.x = Math.cos(t * 0.08 + ud.phase) * 0.08;
-      }
-    }
-
-    // World 15: Ancient Ruined Stones & Monoliths (off-center slow glide)
-    const wRuins = this.worldWeights[15];
+    // World 14: Ancient Ruined Stones & Monoliths (off-center slow glide)
+    const wRuins = this.worldWeights[14];
     this.ruinsGroup.visible = wRuins > 0.008;
     if (this.ruinsGroup.visible) {
-      const anch = this._getWorldAnchor(15);
+      const anch = this._getWorldAnchor(14);
       this.ruinStoneMat.opacity = wRuins * 0.72;
       this.ruinStoneMat.color.copy(this._stoneGlow).lerp(this._curRim, 0.28);
       this.ruinStoneMat.emissive.copy(this._curKey).multiplyScalar(0.28);
@@ -6061,11 +5874,11 @@ export class DreamscapeEngine {
       }
     }
 
-    // World 16: Schools of Glass Fish (wide off-center pelagic sweep)
-    const wFish = this.worldWeights[16];
+    // World 15: Schools of Glass Fish (wide off-center pelagic sweep)
+    const wFish = this.worldWeights[15];
     this.fishGroup.visible = wFish > 0.008;
     if (this.fishGroup.visible) {
-      const anch = this._getWorldAnchor(16);
+      const anch = this._getWorldAnchor(15);
       this.fishMat.uniforms.uTime.value = t;
       this.fishMat.uniforms.uOpacity.value = wFish * 0.78;
       this.fishMat.uniforms.uColorA.value.copy(this._mantaGlow).lerp(this._curAccent, 0.38);
@@ -6095,11 +5908,11 @@ export class DreamscapeEngine {
       this.fishMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // World 17: Nautilus Shell Spiral (off-center hero glide + counter-balanced distant echo)
-    const wNautilus = this.worldWeights[17];
+    // World 16: Nautilus Shell Spiral (off-center hero glide + counter-balanced distant echo)
+    const wNautilus = this.worldWeights[16];
     this.nautilusGroup.visible = wNautilus > 0.008;
     if (this.nautilusGroup.visible) {
-      const anch = this._getWorldAnchor(17);
+      const anch = this._getWorldAnchor(16);
       this.nautilusShellMat.uniforms.uTime.value = t;
       this.nautilusShellMat.uniforms.uOpacity.value = wNautilus * 0.72;
       this.nautilusShellMat.uniforms.uColorA.value.copy(this._eclipseGold).lerp(this._curKey, 0.45);
