@@ -210,7 +210,7 @@ const ATMOS_TYPES = [
   'lanterns', 'comets', 'mist', 'pollen', 'glyphDust',
 ];
 
-// Layer 3: Subjects — Top Interchangeable Translucent 3D Elements (0..13)
+// Layer 3: Subjects — Top Interchangeable Translucent 3D Elements (0..20)
 const THREE_WORLDS = [
   { id: 0, key: 'tunnel', noun: 'Sanctuary', realm: 'science', aquatic: false },
   { id: 1, key: 'planet', noun: 'Horizon', realm: 'space', aquatic: false },
@@ -226,34 +226,69 @@ const THREE_WORLDS = [
   { id: 11, key: 'constellations', noun: 'Constellation', realm: 'space', aquatic: false },
   { id: 12, key: 'eclipse', noun: 'Corona', realm: 'space', aquatic: false },
   { id: 13, key: 'manta', noun: 'Manta', realm: 'sea', aquatic: true },
+  { id: 14, key: 'periodic', noun: 'Elements', realm: 'science', aquatic: false },
+  { id: 15, key: 'mathSymbols', noun: 'Theorem', realm: 'science', aquatic: false },
+  { id: 16, key: 'chess', noun: 'Gambit', realm: 'artifacts', aquatic: false },
+  { id: 17, key: 'dominoes', noun: 'Cascade', realm: 'artifacts', aquatic: false },
+  { id: 18, key: 'ruinedStones', noun: 'Monolith', realm: 'earth', aquatic: false },
+  { id: 19, key: 'glassFish', noun: 'Shoal', realm: 'sea', aquatic: true },
+  { id: 20, key: 'nautilus', noun: 'Nautilus', realm: 'sea', aquatic: true },
 ];
 
-// Thematic Subject Realms for balanced cross-category rotation
-const SUBJECT_REALMS = ['space', 'sea', 'earth', 'science', 'artifacts', 'vista'];
-
-// Harmonious Layer 3 Subject pairings per Layer 1 Canvas (~70% Harmonious; ~30% cross-realm Dream Skew)
-const SHADER_AFFINITY = {
-  0: [0, 3, 4, 10, 11, 5],       // Julia Fractal -> Tunnel, Vortex, Orrery, Hearts, Constellations, Open Vista
-  1: [0, 4, 10, 6, 3, 5],        // Kaleidoscope -> Tunnel, Orrery, Hearts, Mushrooms, Vortex, Open Vista
-  2: [0, 7, 8, 10, 4, 5],        // Stained Glass -> Tunnel, Willow, Icicles, Hearts, Orrery, Open Vista
-  3: [9, 11, 12, 1, 3, 4, 5],    // Cosmic Nebula -> Galaxy, Constellations, Eclipse, Exoplanet, Vortex, Orrery, Open Vista
-  4: [13, 2, 5, 0],              // Underwater Caustics -> Manta, Bioluminescence Reef, Open Vista, Tunnel
-  5: [11, 8, 9, 10, 5, 4, 1],    // Silk Aurora -> Constellations, Icicles, Galaxy, Hearts, Open Vista, Orrery, Exoplanet
-  6: [10, 6, 13, 5, 0, 4],       // Liquid Oil -> Hearts, Mushrooms, Manta, Open Vista, Tunnel, Orrery
-  7: [8, 10, 11, 4, 0, 5],       // Prism Crystal Geode -> Icicles, Hearts, Constellations, Orrery, Tunnel, Open Vista
-  8: [6, 7, 10, 0, 5],           // Luminous Mycelial Web -> Mushrooms, Willow, Hearts, Tunnel, Open Vista
-  9: [7, 6, 5, 10, 0],           // Fractal Fern Canopy -> Willow, Mushrooms, Open Vista, Hearts, Tunnel
-  10: [12, 5, 11, 10, 8, 7, 1],  // Drifting Cloudscape -> Eclipse, Open Vista, Constellations, Hearts, Icicles, Willow, Exoplanet
-  11: [5, 10, 12, 0, 3, 4],      // Silk Fire / Solar Flames -> Open Vista, Hearts, Eclipse, Tunnel, Vortex, Orrery
-  12: [5, 11, 12, 8, 1, 9],      // Deep Storm & Silent Lightning -> Open Vista, Constellations, Eclipse, Icicles, Exoplanet, Galaxy
-  13: [5, 12, 11, 1, 10, 0],     // Desert Heat Dunes -> Open Vista, Eclipse, Constellations, Exoplanet, Hearts, Tunnel
-  14: [5, 7, 13, 10, 0, 6],      // Ink-in-Water Wash -> Open Vista, Willow, Manta, Hearts, Tunnel, Mushrooms
-  15: [5, 7, 6, 10, 0, 8],       // Sunlit Cathedral Beams -> Open Vista, Willow, Mushrooms, Hearts, Tunnel, Icicles
+// 4-Clock Asynchronous Polyrhythmic Timings (prime-offset durations + +/-7..9s jitter per transition)
+// Each layer draws from its own shuffled deck and bleeds organically into the next out of phase.
+const LAYER_CLOCK_SPEC = {
+  canvas:  { baseSec: 137.0, jitterSec: 8.0, fadeSec: 20.0 },
+  atmos:   { baseSec: 97.0,  jitterSec: 7.0, fadeSec: 16.0 },
+  subject: { baseSec: 113.0, jitterSec: 9.0, fadeSec: 18.0 },
+  palette: { baseSec: 157.0, jitterSec: 9.0, fadeSec: 32.0 },
 };
 
-// Meditative lava-lamp timings (offset so worlds & color moods continually recombine)
-const MORPH_CYCLE_SEC = 142.0;    // ~2.4 minutes per full scene evolution
-const PALETTE_CYCLE_SEC = 155.0;  // ~2.6 minutes per color palette evolution
+// Fisher-Yates No-Repeat Shuffled Deck (plays every card once before reshuffling, never repeating across seam)
+class ShuffleDeck {
+  constructor(items) {
+    this.items = items.slice();
+    this.bag = [];
+    this.lastItem = null;
+  }
+
+  _refill() {
+    this.bag = this.items.slice();
+    for (let i = this.bag.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = this.bag[i];
+      this.bag[i] = this.bag[j];
+      this.bag[j] = tmp;
+    }
+    // Avoid immediate back-to-back repeat across reshuffle boundary
+    if (this.bag.length > 1 && this.bag[this.bag.length - 1] === this.lastItem) {
+      const swapIdx = Math.floor(Math.random() * (this.bag.length - 1));
+      const tmp = this.bag[this.bag.length - 1];
+      this.bag[this.bag.length - 1] = this.bag[swapIdx];
+      this.bag[swapIdx] = tmp;
+    }
+  }
+
+  next(avoidPredicate = null) {
+    if (this.bag.length === 0) this._refill();
+    if (typeof avoidPredicate === 'function') {
+      for (let i = this.bag.length - 1; i >= 0; i--) {
+        if (!avoidPredicate(this.bag[i])) {
+          const picked = this.bag.splice(i, 1)[0];
+          this.lastItem = picked;
+          return picked;
+        }
+      }
+    }
+    const picked = this.bag.pop();
+    this.lastItem = picked;
+    return picked;
+  }
+}
+
+function rollClockDuration(spec) {
+  return spec.baseSec + (Math.random() * 2.0 - 1.0) * spec.jitterSec;
+}
 
 // Silent automatic dynamic resolution tiers (smoothly scales GPU load on Smart TVs / tablets)
 const RENDER_TIERS = [0.44, 0.54, 0.66, 0.80, 1.0, 1.25, 1.5];
@@ -1712,6 +1747,54 @@ const GLYPH_DUST_FRAGMENT_SHADER = `
   }
 `;
 
+// Layer 3 Subject: Instanced Shimmering Glass Fish Shader (silky sinusoidal swimming undulation)
+const GLASS_FISH_VERTEX_SHADER = `
+  attribute float aSeed;
+  varying vec3 vNormal;
+  varying vec3 vViewPos;
+  varying vec3 vLocalPos;
+  varying float vSeed;
+  uniform float uTime;
+  void main() {
+    vSeed = aSeed;
+    vec3 pos = position;
+    // Nose at +z, tail at -z: amplitude increases cleanly toward tail fin
+    float tailFactor = smoothstep(0.35, -0.95, pos.z);
+    float swish = sin(uTime * 3.4 + aSeed * 19.0 + pos.z * 3.8) * 0.19 * tailFactor;
+    pos.x += swish;
+    vLocalPos = pos;
+
+    mat4 mvMat = modelViewMatrix * instanceMatrix;
+    vec4 mvPos = mvMat * vec4(pos, 1.0);
+    vViewPos = -mvPos.xyz;
+    vNormal = normalize(mat3(mvMat) * normal);
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const GLASS_FISH_FRAGMENT_SHADER = `
+  precision highp float;
+  varying vec3 vNormal;
+  varying vec3 vViewPos;
+  varying vec3 vLocalPos;
+  varying float vSeed;
+  uniform float uTime;
+  uniform vec3 uColorA;
+  uniform vec3 uColorB;
+  uniform float uOpacity;
+  void main() {
+    vec3 n = normalize(vNormal);
+    vec3 v = normalize(vViewPos);
+    float fres = pow(1.0 - abs(dot(n, v)), 1.9);
+    float irid = 0.5 + 0.5 * sin(vLocalPos.z * 5.0 + vSeed * 14.0 - uTime * 0.9);
+    float dorsalGlow = smoothstep(-0.1, 0.25, vLocalPos.y) * 0.35;
+    vec3 col = mix(uColorA, uColorB, fres * 0.65 + irid * 0.35) * (0.72 + 0.65 * fres)
+      + vec3(0.88, 0.96, 1.0) * (fres * fres * 0.6 + dorsalGlow);
+    float alpha = clamp((0.20 + 0.62 * fres + dorsalGlow * 0.4) * uOpacity, 0.0, 0.84);
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
 // ============================================================
 // DREAMSCAPE ENGINE CLASS
 // ============================================================
@@ -1737,6 +1820,8 @@ export class DreamscapeEngine {
     this._heartRose = new THREE.Color('#fb7185');
     this._mantaGlow = new THREE.Color('#38bdf8');
     this._pollenGold = new THREE.Color('#fef08a');
+    this._stoneGlow = new THREE.Color('#a8a29e');
+    this._ownedTextures = [];
     this._curPalA = new THREE.Vector3();
     this._curPalB = new THREE.Vector3();
     this._curPalC = new THREE.Vector3();
@@ -1761,31 +1846,73 @@ export class DreamscapeEngine {
     this.highFpsStreak = 0;
     this.upgradeCount = 0;
 
-    // Anti-repeat realm-balanced variety director history
-    this.recentShaders = [];
-    this.recentWorlds3d = [];
-    this.recentRealms = [];
-    this.recentAtmos = [];
+    // 4-Clock Asynchronous Shuffled Decks (Eno-style polyrhythmic generative loops)
+    this.canvasDeck = new ShuffleDeck(SHADER_WORLDS.map((w) => w.id));
+    this.atmosDeck = new ShuffleDeck(ATMOS_TYPES);
+    this.subjectDeck = new ShuffleDeck(THREE_WORLDS.map((w) => w.id));
+    this.paletteDeck = new ShuffleDeck(PALETTES.map((_, idx) => idx));
 
-    // Choreography timers
+    // Independent asynchronous clocks — staggered initial offsets so no two layers transition together
     this.clock = new THREE.Clock(false);
     this.elapsed = Math.random() * 140;
     this.stepCounter = 0;
-    this.stepA = this._pickNextStep(null);
-    this.stepB = this._pickNextStep(this.stepA);
-    this.morphProgress = 0.0;
+    this.nudgeParity = 0;
     this.nudgeBoost = 0.0;
 
-    // Palette anti-repeat state
-    this.paletteIdxA = Math.floor(Math.random() * PALETTES.length);
-    this.paletteIdxB = this._pickNextPalette(this.paletteIdxA);
-    this.paletteProgress = 0.0;
+    const initCanvasA = this._makeCanvasState(this.canvasDeck.next());
+    const initCanvasB = this._makeCanvasState(this.canvasDeck.next((id) => id === initCanvasA.shader));
+    const canvasDur = rollClockDuration(LAYER_CLOCK_SPEC.canvas);
+    this.canvasClock = {
+      current: initCanvasA,
+      next: initCanvasB,
+      elapsed: canvasDur * (0.08 + Math.random() * 0.28),
+      duration: canvasDur,
+      fadeSec: LAYER_CLOCK_SPEC.canvas.fadeSec,
+      blend: 0.0,
+    };
+
+    const initAtmosA = this.atmosDeck.next();
+    const initAtmosB = this.atmosDeck.next((a) => a === initAtmosA);
+    const atmosDur = rollClockDuration(LAYER_CLOCK_SPEC.atmos);
+    this.atmosClock = {
+      current: initAtmosA,
+      next: initAtmosB,
+      elapsed: atmosDur * (0.25 + Math.random() * 0.35),
+      duration: atmosDur,
+      fadeSec: LAYER_CLOCK_SPEC.atmos.fadeSec,
+      blend: 0.0,
+    };
+
+    const initSubjectA = this._makeSubjectState(this.subjectDeck.next());
+    const initSubjectB = this._makeSubjectState(this.subjectDeck.next((id) => id === initSubjectA.world3d));
+    const subjectDur = rollClockDuration(LAYER_CLOCK_SPEC.subject);
+    this.subjectClock = {
+      current: initSubjectA,
+      next: initSubjectB,
+      elapsed: subjectDur * (0.45 + Math.random() * 0.30),
+      duration: subjectDur,
+      fadeSec: LAYER_CLOCK_SPEC.subject.fadeSec,
+      blend: 0.0,
+    };
+
+    const initPalA = this.paletteDeck.next();
+    const initPalB = this.paletteDeck.next((idx) => PALETTES[idx].family === PALETTES[initPalA].family);
+    const palDur = rollClockDuration(LAYER_CLOCK_SPEC.palette);
+    this.paletteClock = {
+      current: initPalA,
+      next: initPalB,
+      elapsed: palDur * (0.12 + Math.random() * 0.40),
+      duration: palDur,
+      fadeSec: LAYER_CLOCK_SPEC.palette.fadeSec,
+      blend: 0.0,
+    };
 
     this.modeNameIdx = Math.floor(Math.random() * MODE_NAMES.length);
     this.lastTitleKey = '';
 
-    // Layer 3 Subject weights (0..13) & Layer 2 Atmosphere weights (0..10)
+    // Layer 3 Subject weights (0..20) & Layer 2 Atmosphere weights (0..10)
     this.worldWeights = new Array(THREE_WORLDS.length).fill(0);
+    this.worldWeights[this.subjectClock.current.world3d] = 1.0;
     this.atmosWeights = {
       stars: 0,
       underwater: 0,
@@ -1799,7 +1926,7 @@ export class DreamscapeEngine {
       pollen: 0,
       glyphDust: 0,
     };
-    this.atmosWeights[this.stepA.atmos] = 1.0;
+    this.atmosWeights[this.atmosClock.current] = 1.0;
     this.warpClock = Math.random() * 110;
 
     this._initRenderer();
@@ -1819,7 +1946,7 @@ export class DreamscapeEngine {
     this._initPollenFX();
     this._initGlyphDustFX();
 
-    // Layer 3: 13 Active 3D Top Subjects (+ world 5 Open Vista)
+    // Layer 3: 20 Active 3D Top Subjects (+ world 5 Open Vista = 21 cards)
     this._initSacredTunnel();
     this._initExoplanet();
     this._initBioluminescence();
@@ -1833,6 +1960,13 @@ export class DreamscapeEngine {
     this._initConstellations();
     this._initSolarEclipse();
     this._initMantaRay();
+    this._initPeriodicElements();
+    this._initMathSymbols();
+    this._initAstralChess();
+    this._initGlassDominoes();
+    this._initRuinedStones();
+    this._initGlassFish();
+    this._initNautilusSpiral();
 
     this._onResize = this._handleResize.bind(this);
     window.addEventListener('resize', this._onResize);
@@ -1922,116 +2056,8 @@ export class DreamscapeEngine {
     }
   }
 
-  _pickNextPalette(prevIdx) {
-    const prevFamily = PALETTES[prevIdx].family;
-    const candidates = [];
-    for (let i = 0; i < PALETTES.length; i++) {
-      if (i !== prevIdx && PALETTES[i].family !== prevFamily) {
-        candidates.push(i);
-      }
-    }
-    return candidates[Math.floor(Math.random() * candidates.length)];
-  }
-
-  _pickAtmosphereForScene(shader, world3d, isDreamSkew = false) {
-    // Layer 2 Atmosphere selection: harmonious realm pairings (~70%) or poetic cross-realm Dream Skew (~30%)
-    const subjectMeta = THREE_WORLDS[world3d] || { realm: 'vista' };
-    let pool = [];
-
-    if (isDreamSkew) {
-      pool = ATMOS_TYPES;
-    } else if (shader === 4 || subjectMeta.realm === 'sea') {
-      pool = ['underwater', 'underwater', 'mist', 'lanterns'];
-    } else if (subjectMeta.realm === 'science') {
-      pool = ['glyphDust', 'glyphDust', 'stars', 'comets', 'pollen'];
-    } else if (subjectMeta.realm === 'artifacts') {
-      pool = ['pollen', 'lanterns', 'mist', 'glyphDust', 'stars'];
-    } else if (shader === 13) {
-      pool = ['pollen', 'pollen', 'mist', 'embers', 'comets'];
-    } else if (shader === 14) {
-      pool = ['mist', 'mist', 'pollen', 'lanterns', 'glyphDust'];
-    } else if (shader === 15) {
-      pool = ['pollen', 'pollen', 'mist', 'forest', 'glyphDust'];
-    } else if (world3d === 6 || world3d === 7 || shader === 8 || shader === 9) {
-      pool = ['forest', 'forest', 'pollen', 'mist', 'lanterns', 'rain'];
-    } else if (world3d === 8) {
-      pool = ['snow', 'snow', 'mist', 'stars', 'comets'];
-    } else if (shader === 11) {
-      pool = ['embers', 'embers', 'lanterns', 'pollen', 'comets'];
-    } else if (shader === 12) {
-      pool = ['rain', 'rain', 'mist', 'comets', 'stars'];
-    } else if (shader === 10) {
-      pool = ['mist', 'rain', 'snow', 'lanterns', 'comets'];
-    } else if (shader === 5 || shader === 7) {
-      pool = ['snow', 'comets', 'stars', 'glyphDust', 'lanterns'];
-    } else if (shader === 3 || subjectMeta.realm === 'space') {
-      pool = ['stars', 'comets', 'comets', 'glyphDust', 'embers'];
-    } else if (shader === 6) {
-      pool = ['embers', 'pollen', 'lanterns', 'mist', 'forest'];
-    } else {
-      pool = ['stars', 'comets', 'lanterns', 'pollen', 'mist', 'glyphDust', 'embers', 'forest', 'rain', 'snow'];
-    }
-
-    // Prefer an atmosphere that wasn't just active
-    const fresh = pool.filter((a) => !this.recentAtmos.includes(a));
-    const chosen = fresh.length > 0
-      ? fresh[Math.floor(Math.random() * fresh.length)]
-      : pool[Math.floor(Math.random() * pool.length)];
-
-    this.recentAtmos.push(chosen);
-    if (this.recentAtmos.length > 3) this.recentAtmos.shift();
-    return chosen;
-  }
-
-  _pickNextStep(prevStep) {
-    // 1. Realm-Balanced Layer 3 Subject selection (pick an unplayed Realm first so Space never dominates)
-    let realmCandidates = SUBJECT_REALMS.filter((r) => !this.recentRealms.includes(r));
-    if (realmCandidates.length === 0) realmCandidates = SUBJECT_REALMS;
-    const chosenRealm = realmCandidates[Math.floor(Math.random() * realmCandidates.length)];
-
-    const realmSubjects = [];
-    for (let w = 0; w < THREE_WORLDS.length; w++) {
-      if (THREE_WORLDS[w].realm === chosenRealm) realmSubjects.push(w);
-    }
-    let subjectCandidates = realmSubjects.filter((w) => !this.recentWorlds3d.includes(w));
-    if (subjectCandidates.length === 0) {
-      subjectCandidates = realmSubjects.filter((w) => !prevStep || w !== prevStep.world3d);
-    }
-    if (subjectCandidates.length === 0) subjectCandidates = realmSubjects;
-    const world3d = subjectCandidates[Math.floor(Math.random() * subjectCandidates.length)];
-
-    // 2. Layer 1 Canvas selection (~70% Harmonious with chosen Subject, ~30% subtle cross-realm Dream Skew)
-    const isDreamSkew = prevStep !== null && Math.random() < 0.30;
-    const harmoniousShaders = [];
-    const skewShaders = [];
-    for (let s = 0; s < SHADER_WORLDS.length; s++) {
-      if (this.recentShaders.includes(s)) continue;
-      const aff = SHADER_AFFINITY[s] || [];
-      if (aff.includes(world3d)) harmoniousShaders.push(s);
-      else skewShaders.push(s);
-    }
-
-    let shaderPool = isDreamSkew ? skewShaders : harmoniousShaders;
-    if (shaderPool.length === 0) shaderPool = isDreamSkew ? harmoniousShaders : skewShaders;
-    if (shaderPool.length === 0) {
-      for (let s = 0; s < SHADER_WORLDS.length; s++) {
-        if (!prevStep || s !== prevStep.shader) shaderPool.push(s);
-      }
-    }
-    const shader = shaderPool[Math.floor(Math.random() * shaderPool.length)];
-
-    // Update anti-repeat director history
-    this.recentRealms.push(chosenRealm);
-    if (this.recentRealms.length > 3) this.recentRealms.shift();
-    this.recentShaders.push(shader);
-    if (this.recentShaders.length > 4) this.recentShaders.shift();
-    this.recentWorlds3d.push(world3d);
-    if (this.recentWorlds3d.length > 3) this.recentWorlds3d.shift();
-
-    // 3. Layer 2 Atmosphere selection
-    const atmos = this._pickAtmosphereForScene(shader, world3d, isDreamSkew);
-
-    // Keep architectural/horizon backdrops (Dunes, Cathedral Beams, Clouds, Caustics, Aurora, Fire, Storm) poised
+  _makeCanvasState(shader) {
+    // Keep architectural/horizon backdrops poised while letting fractals/fluid worlds gently swirl
     const twist = (shader === 13 || shader === 15)
       ? 0.02 + Math.random() * 0.03
       : (shader === 4 || shader === 5 || shader === 9 || shader === 10 || shader === 11 || shader === 12 || shader === 14)
@@ -2039,10 +2065,36 @@ export class DreamscapeEngine {
         : 0.12 + Math.random() * 0.22;
     const kaleido = shader === 1
       ? 0.65 + Math.random() * 0.35
-      : (shader === 2 || shader === 7 ? Math.random() * 0.30 : (Math.random() < 0.14 ? 0.16 : 0.0));
+      : (shader === 2 || shader === 7 ? Math.random() * 0.30 : (Math.random() < 0.12 ? 0.15 : 0.0));
+    return { shader, twist, kaleido };
+  }
 
-    const sideBias = -2.8 + Math.random() * 2.4;
-    return { shader, world3d, atmos, twist, kaleido, sideBias };
+  _makeSubjectState(world3d) {
+    return {
+      world3d,
+      sideBias: -2.8 + Math.random() * 2.4,
+    };
+  }
+
+  _advanceAsyncClock(clockObj, dt, spec, drawNextFn, onCommit) {
+    clockObj.elapsed += dt;
+    if (clockObj.elapsed >= clockObj.duration) {
+      clockObj.elapsed = Math.min(clockObj.elapsed - clockObj.duration, 1.0);
+      clockObj.current = clockObj.next;
+      clockObj.next = drawNextFn(clockObj.current);
+      clockObj.duration = rollClockDuration(spec);
+      clockObj.blend = 0.0;
+      if (onCommit) onCommit();
+      return true;
+    }
+    const holdSec = Math.max(clockObj.duration - clockObj.fadeSec, 1.0);
+    if (clockObj.elapsed <= holdSec) {
+      clockObj.blend = 0.0;
+    } else {
+      const t = (clockObj.elapsed - holdSec) / Math.max(clockObj.fadeSec, 0.001);
+      clockObj.blend = THREE.MathUtils.smootherstep(THREE.MathUtils.clamp(t, 0, 1), 0, 1);
+    }
+    return false;
   }
 
   _initRenderer() {
@@ -2103,8 +2155,8 @@ export class DreamscapeEngine {
       uniforms: {
         uTime: { value: 0 },
         uResolution: { value: new THREE.Vector2(window.innerWidth, Math.max(window.innerHeight, 1)) },
-        uSceneA: { value: this.stepA.shader },
-        uSceneB: { value: this.stepB.shader },
+        uSceneA: { value: this.canvasClock.current.shader },
+        uSceneB: { value: this.canvasClock.next.shader },
         uMorph: { value: 0 },
         uTwist: { value: 0.15 },
         uKaleido: { value: 0.0 },
@@ -4120,15 +4172,942 @@ export class DreamscapeEngine {
     this.scene.add(this.mantaGroup);
   }
 
+  // 3D WORLD 14: Periodic Table Element Tiles (8 translucent frosted-glass luminous element tiles + orbital rings)
+  _initPeriodicElements() {
+    this.periodicGroup = new THREE.Group();
+    this.periodicTiles = [];
+
+    const elements = [
+      { num: '79', sym: 'Au', name: 'GOLD', mass: '196.97', accent: '#fde68a', pos: [-1.8, 0.85, -7.2] },
+      { num: '2',  sym: 'He', name: 'HELIUM', mass: '4.003', accent: '#bae6fd', pos: [-5.6, 2.35, -10.8] },
+      { num: '6',  sym: 'C',  name: 'CARBON', mass: '12.011', accent: '#cbd5e1', pos: [1.9, 2.2, -10.2] },
+      { num: '10', sym: 'Ne', name: 'NEON', mass: '20.180', accent: '#f9a8d4', pos: [-5.9, -1.65, -9.6] },
+      { num: '8',  sym: 'O',  name: 'OXYGEN', mass: '15.999', accent: '#7dd3fc', pos: [1.5, -1.85, -9.4] },
+      { num: '26', sym: 'Fe', name: 'IRON', mass: '55.845', accent: '#fdba74', pos: [-2.1, -2.55, -12.6] },
+      { num: '47', sym: 'Ag', name: 'SILVER', mass: '107.87', accent: '#e2e8f0', pos: [-8.2, 0.25, -13.4] },
+      { num: '22', sym: 'Ti', name: 'TITANIUM', mass: '47.867', accent: '#a5b4fc', pos: [4.2, 0.35, -13.2] },
+    ];
+
+    const tileGeo = new THREE.BoxGeometry(1.52, 1.88, 0.065);
+    const faceGeo = new THREE.PlaneGeometry(1.48, 1.84);
+    const frameGeo = new THREE.EdgesGeometry(tileGeo);
+    const orbitGeo = new THREE.TorusGeometry(1.18, 0.012, 8, 64);
+
+    this.periodicGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xdbeafe,
+      emissive: 0x1e293b,
+      emissiveIntensity: 0.22,
+      roughness: 0.16,
+      metalness: 0.15,
+      clearcoat: 1.0,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    });
+    this.periodicEdgeMat = new THREE.LineBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.periodicOrbitMat = new THREE.MeshBasicMaterial({
+      color: 0xfde68a,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    const maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+    for (let i = 0; i < elements.length; i++) {
+      const el = elements[i];
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 320;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 256, 320);
+
+      // Soft translucent luminous card wash
+      const grad = ctx.createLinearGradient(0, 0, 256, 320);
+      grad.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+      grad.addColorStop(1, 'rgba(148, 163, 184, 0.04)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(10, 10, 236, 300);
+
+      // Delicate inner hairline border
+      ctx.strokeStyle = el.accent;
+      ctx.globalAlpha = 0.65;
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(14, 14, 228, 292);
+      ctx.globalAlpha = 1.0;
+
+      // Atomic number & mass
+      ctx.fillStyle = el.accent;
+      ctx.font = '600 28px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(el.num, 26, 26);
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.font = '400 18px ui-monospace, monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(el.mass, 230, 30);
+
+      // Hero element symbol
+      ctx.shadowColor = el.accent;
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '300 112px Georgia, "Times New Roman", serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(el.sym, 128, 156);
+      ctx.shadowBlur = 0;
+
+      // Element name
+      ctx.fillStyle = el.accent;
+      ctx.font = '600 20px system-ui, -apple-system, sans-serif';
+      ctx.fillText(el.name, 128, 252);
+
+      // Subtle decorative atomic orbital ticks at bottom
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(64, 278);
+      ctx.lineTo(192, 278);
+      ctx.stroke();
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = maxAniso;
+      tex.needsUpdate = true;
+      this._ownedTextures.push(tex);
+
+      const faceMat = new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+
+      const holder = new THREE.Group();
+      const glassSlab = new THREE.Mesh(tileGeo, this.periodicGlassMat);
+      const frontFace = new THREE.Mesh(faceGeo, faceMat);
+      frontFace.position.z = 0.036;
+      const backFace = new THREE.Mesh(faceGeo, faceMat);
+      backFace.position.z = -0.036;
+      backFace.rotation.y = Math.PI;
+      const edgeFrame = new THREE.LineSegments(frameGeo, this.periodicEdgeMat);
+      holder.add(glassSlab, frontFace, backFace, edgeFrame);
+
+      let orbitRing = null;
+      if (i < 3) {
+        orbitRing = new THREE.Mesh(orbitGeo, this.periodicOrbitMat);
+        orbitRing.rotation.set(0.95 + i * 0.3, 0.35 * i, 0.25);
+        holder.add(orbitRing);
+      }
+
+      const basePos = new THREE.Vector3(el.pos[0], el.pos[1], el.pos[2]);
+      holder.position.copy(basePos);
+      holder.userData = {
+        basePos,
+        faceMat,
+        orbitRing,
+        phase: i * 1.15 + Math.random() * 0.6,
+        bobSpeed: 0.14 + (i % 3) * 0.03,
+        rotSpeed: (i % 2 === 0 ? 1 : -1) * (0.08 + (i % 4) * 0.02),
+      };
+      this.periodicGroup.add(holder);
+      this.periodicTiles.push(holder);
+    }
+
+    this.periodicGroup.visible = false;
+    this.scene.add(this.periodicGroup);
+  }
+
+  // 3D WORLD 15: Famous Math & Science Symbols / Equations (6 etched glass plaques + sculpted glowing double-helix)
+  _initMathSymbols() {
+    this.mathGroup = new THREE.Group();
+    this.mathPlaques = [];
+
+    const specs = [
+      { label: 'π', sub: '3.14159265…', pos: [-2.1, 1.35, -7.2], scale: 1.15 },
+      { label: 'E = mc²', sub: 'MASS–ENERGY', pos: [1.5, 0.55, -8.8], scale: 1.05 },
+      { label: 'e^(iπ) + 1 = 0', sub: 'EULER IDENTITY', pos: [-5.5, -0.75, -9.6], scale: 1.0 },
+      { label: 'φ', sub: '1.61803398…', pos: [-1.4, -2.05, -10.8], scale: 1.08 },
+      { label: 'a² + b² = c²', sub: 'PYTHAGORAS', pos: [2.2, -2.1, -12.4], scale: 0.92 },
+      { label: '∞', sub: 'CONTINUUM', pos: [-5.1, 2.55, -12.2], scale: 1.02 },
+    ];
+
+    const plaqueGeo = new THREE.PlaneGeometry(3.2, 1.55);
+    const borderGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(3.22, 1.57, 0.03));
+    this.mathBorderMat = new THREE.LineBasicMaterial({
+      color: 0xbae6fd,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    const maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+    for (let i = 0; i < specs.length; i++) {
+      const sp = specs[i];
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 512, 256);
+
+      // Subtle translucent etched glass glow behind symbol
+      const rad = ctx.createRadialGradient(256, 118, 12, 256, 118, 220);
+      rad.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+      rad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+      ctx.fillStyle = rad;
+      ctx.fillRect(0, 0, 512, 256);
+
+      // Corner scientific reticle ticks
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.55)';
+      ctx.lineWidth = 2;
+      const tick = 20;
+      const corners = [[16, 16, 1, 1], [496, 16, -1, 1], [16, 240, 1, -1], [496, 240, -1, -1]];
+      for (let c = 0; c < corners.length; c++) {
+        const [cx, cy, dx, dy] = corners[c];
+        ctx.beginPath();
+        ctx.moveTo(cx, cy + dy * tick);
+        ctx.lineTo(cx, cy);
+        ctx.lineTo(cx + dx * tick, cy);
+        ctx.stroke();
+      }
+
+      // Main equation / constant typography
+      ctx.shadowColor = 'rgba(186, 230, 253, 0.9)';
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = '#ffffff';
+      const isSingle = sp.label.length <= 2;
+      ctx.font = isSingle
+        ? '300 124px Georgia, "Times New Roman", serif'
+        : '300 62px Georgia, "Times New Roman", serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(sp.label, 256, 114);
+      ctx.shadowBlur = 0;
+
+      // Subtle caption underneath
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.85)';
+      ctx.font = '500 18px ui-monospace, monospace';
+      ctx.fillText(sp.sub, 256, 206);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = maxAniso;
+      tex.needsUpdate = true;
+      this._ownedTextures.push(tex);
+
+      const mat = new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+
+      const holder = new THREE.Group();
+      const face = new THREE.Mesh(plaqueGeo, mat);
+      const border = new THREE.LineSegments(borderGeo, this.mathBorderMat);
+      holder.add(face, border);
+      const basePos = new THREE.Vector3(sp.pos[0], sp.pos[1], sp.pos[2]);
+      holder.position.copy(basePos);
+      holder.scale.setScalar(sp.scale);
+      holder.userData = { basePos, mat, phase: i * 1.25 };
+      this.mathGroup.add(holder);
+      this.mathPlaques.push(holder);
+    }
+
+    // Sculpted 3D Double-Helix luminous DNA / wave filament turning gently in midground
+    this.mathHelixGroup = new THREE.Group();
+    const strandA = [];
+    const strandB = [];
+    const rungPositions = [];
+    const helixSteps = 44;
+    for (let i = 0; i <= helixSteps; i++) {
+      const f = i / helixSteps;
+      const y = (f - 0.5) * 8.4;
+      const ang = f * Math.PI * 3.6;
+      const r = 1.08;
+      const ax = Math.cos(ang) * r;
+      const az = Math.sin(ang) * r;
+      strandA.push(new THREE.Vector3(ax, y, az));
+      strandB.push(new THREE.Vector3(-ax, y, -az));
+      if (i % 3 === 0) {
+        rungPositions.push(ax, y, az, -ax, y, -az);
+      }
+    }
+    this.mathHelixMat = new THREE.ShaderMaterial({
+      vertexShader: ICE_CRYSTAL_VERTEX_SHADER,
+      fragmentShader: ICE_CRYSTAL_FRAGMENT_SHADER,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: 0 },
+        uColorA: { value: new THREE.Color('#7dd3fc') },
+        uColorB: { value: new THREE.Color('#fde68a') },
+        uOpacity: { value: 0.0 },
+      },
+    });
+    const tubeA = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(strandA), 84, 0.04, 8, false), this.mathHelixMat);
+    const tubeB = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(strandB), 84, 0.04, 8, false), this.mathHelixMat);
+    const rungGeo = new THREE.BufferGeometry();
+    rungGeo.setAttribute('position', new THREE.Float32BufferAttribute(rungPositions, 3));
+    this.mathRungMat = new THREE.LineBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const rungs = new THREE.LineSegments(rungGeo, this.mathRungMat);
+    this.mathHelixGroup.add(tubeA, tubeB, rungs);
+    this.mathHelixGroup.position.set(-2.0, 0.1, -13.2);
+    this.mathHelixGroup.rotation.z = 0.34;
+    this.mathGroup.add(this.mathHelixGroup);
+
+    this.mathGroup.visible = false;
+    this.scene.add(this.mathGroup);
+  }
+
+  // 3D WORLD 16: Astral Chess Set (5 lathe-sculpted translucent crystal chess pieces drifting in calm zero-G)
+  _initAstralChess() {
+    this.chessGroup = new THREE.Group();
+    this.chessPieces = [];
+
+    this.chessGlassMat = new THREE.ShaderMaterial({
+      vertexShader: ICE_CRYSTAL_VERTEX_SHADER,
+      fragmentShader: ICE_CRYSTAL_FRAGMENT_SHADER,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTime: { value: 0 },
+        uColorA: { value: new THREE.Color('#e0f2fe') },
+        uColorB: { value: new THREE.Color('#c084fc') },
+        uOpacity: { value: 0.0 },
+      },
+    });
+    this.chessRingMat = new THREE.MeshBasicMaterial({
+      color: 0xfde68a,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    const makeLathe = (pts) => {
+      const vecs = pts.map(([r, y]) => new THREE.Vector2(r, y));
+      const g = new THREE.LatheGeometry(vecs, 28);
+      g.center();
+      return g;
+    };
+
+    // 1. King (stepped pedestal, slender stem, flared crown + delicate sculpted finial cross)
+    const buildKing = () => {
+      const grp = new THREE.Group();
+      const body = new THREE.Mesh(makeLathe([
+        [0.0, 0.0], [0.68, 0.0], [0.66, 0.18], [0.54, 0.32], [0.46, 0.48],
+        [0.28, 0.85], [0.24, 1.55], [0.42, 1.72], [0.30, 1.84], [0.46, 2.30], [0.34, 2.52], [0.0, 2.58],
+      ]), this.chessGlassMat);
+      const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.48, 0.11), this.chessGlassMat);
+      crossV.position.y = 1.54;
+      const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.11, 0.11), this.chessGlassMat);
+      crossH.position.y = 1.60;
+      const baseHalo = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.015, 8, 48), this.chessRingMat);
+      baseHalo.rotation.x = Math.PI / 2;
+      baseHalo.position.y = -1.26;
+      grp.add(body, crossV, crossH, baseHalo);
+      return grp;
+    };
+
+    // 2. Queen (graceful hourglass spire + coronet + 6 pearl crown orbs)
+    const buildQueen = () => {
+      const grp = new THREE.Group();
+      const body = new THREE.Mesh(makeLathe([
+        [0.0, 0.0], [0.64, 0.0], [0.60, 0.16], [0.48, 0.34], [0.26, 0.92],
+        [0.22, 1.50], [0.40, 1.68], [0.28, 1.82], [0.48, 2.24], [0.22, 2.38], [0.0, 2.44],
+      ]), this.chessGlassMat);
+      const orbGeo = new THREE.SphereGeometry(0.065, 12, 10);
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        const orb = new THREE.Mesh(orbGeo, this.chessGlassMat);
+        orb.position.set(Math.cos(a) * 0.44, 1.12, Math.sin(a) * 0.44);
+        grp.add(orb);
+      }
+      const crownOrb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), this.chessGlassMat);
+      crownOrb.position.y = 1.32;
+      const baseHalo = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.015, 8, 48), this.chessRingMat);
+      baseHalo.rotation.x = Math.PI / 2;
+      baseHalo.position.y = -1.20;
+      grp.add(body, crownOrb, baseHalo);
+      return grp;
+    };
+
+    // 3. Rook (flared bastion tower + 4 beveled crenelations)
+    const buildRook = () => {
+      const grp = new THREE.Group();
+      const body = new THREE.Mesh(makeLathe([
+        [0.0, 0.0], [0.60, 0.0], [0.56, 0.18], [0.46, 0.32], [0.36, 0.56],
+        [0.32, 1.48], [0.48, 1.62], [0.48, 1.92], [0.36, 1.92], [0.0, 1.92],
+      ]), this.chessGlassMat);
+      const merlonGeo = new THREE.BoxGeometry(0.22, 0.24, 0.16);
+      for (let k = 0; k < 4; k++) {
+        const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+        const m = new THREE.Mesh(merlonGeo, this.chessGlassMat);
+        m.position.set(Math.cos(a) * 0.38, 1.06, Math.sin(a) * 0.38);
+        m.rotation.y = -a;
+        grp.add(m);
+      }
+      const baseHalo = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.014, 8, 44), this.chessRingMat);
+      baseHalo.rotation.x = Math.PI / 2;
+      baseHalo.position.y = -0.94;
+      grp.add(body, baseHalo);
+      return grp;
+    };
+
+    // 4. Bishop (slender tall stem + mitre bulb + top finial sphere)
+    const buildBishop = () => {
+      const grp = new THREE.Group();
+      const body = new THREE.Mesh(makeLathe([
+        [0.0, 0.0], [0.56, 0.0], [0.52, 0.16], [0.42, 0.32], [0.24, 0.86],
+        [0.22, 1.38], [0.36, 1.52], [0.24, 1.64], [0.36, 1.92], [0.26, 2.24], [0.0, 2.40],
+      ]), this.chessGlassMat);
+      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 12), this.chessGlassMat);
+      finial.position.y = 1.28;
+      const baseHalo = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.014, 8, 44), this.chessRingMat);
+      baseHalo.rotation.x = Math.PI / 2;
+      baseHalo.position.y = -1.18;
+      grp.add(body, finial, baseHalo);
+      return grp;
+    };
+
+    // 5. Pawn (sculpted classic base + curved stem + collar + crystal sphere head)
+    const buildPawn = () => {
+      const grp = new THREE.Group();
+      const body = new THREE.Mesh(makeLathe([
+        [0.0, 0.0], [0.48, 0.0], [0.45, 0.14], [0.36, 0.28], [0.20, 0.78],
+        [0.18, 1.10], [0.30, 1.20], [0.18, 1.28], [0.0, 1.30],
+      ]), this.chessGlassMat);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 16), this.chessGlassMat);
+      head.position.y = 0.88;
+      const baseHalo = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.013, 8, 40), this.chessRingMat);
+      baseHalo.rotation.x = Math.PI / 2;
+      baseHalo.position.y = -0.64;
+      grp.add(body, head, baseHalo);
+      return grp;
+    };
+
+    const specs = [
+      { piece: buildKing(),   pos: [-1.8, 0.2, -7.8],  scale: 1.18, tilt: 0.14, phase: 0.0 },
+      { piece: buildQueen(),  pos: [-5.4, 1.4, -10.6], scale: 1.05, tilt: -0.18, phase: 1.4 },
+      { piece: buildBishop(), pos: [2.2, 1.5, -10.8],  scale: 0.98, tilt: 0.20, phase: 2.8 },
+      { piece: buildRook(),   pos: [-5.6, -2.0, -12.4], scale: 0.95, tilt: -0.15, phase: 4.1 },
+      { piece: buildPawn(),   pos: [1.6, -2.1, -9.2],  scale: 0.96, tilt: 0.24, phase: 5.3 },
+    ];
+
+    for (let i = 0; i < specs.length; i++) {
+      const sp = specs[i];
+      const basePos = new THREE.Vector3(sp.pos[0], sp.pos[1], sp.pos[2]);
+      sp.piece.position.copy(basePos);
+      sp.piece.scale.setScalar(sp.scale);
+      sp.piece.userData = { basePos, tilt: sp.tilt, phase: sp.phase, spinSpeed: 0.12 + (i % 3) * 0.04 };
+      this.chessGroup.add(sp.piece);
+      this.chessPieces.push(sp.piece);
+    }
+
+    this.chessGroup.visible = false;
+    this.scene.add(this.chessGroup);
+  }
+
+  // 3D WORLD 17: Zero-G Glass Dominoes (7 beveled translucent obsidian-glass dominoes gliding along a gentle S-curve)
+  _initGlassDominoes() {
+    this.dominoGroup = new THREE.Group();
+    this.dominoes = [];
+
+    // Beveled rounded-rectangle domino body
+    const w = 0.88, h = 1.76, r = 0.12;
+    const shape = new THREE.Shape();
+    shape.moveTo(-w / 2 + r, -h / 2);
+    shape.lineTo(w / 2 - r, -h / 2);
+    shape.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r);
+    shape.lineTo(w / 2, h / 2 - r);
+    shape.quadraticCurveTo(w / 2, h / 2, w / 2 - r, h / 2);
+    shape.lineTo(-w / 2 + r, h / 2);
+    shape.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r);
+    shape.lineTo(-w / 2, -h / 2 + r);
+    shape.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
+
+    const bodyGeo = new THREE.ExtrudeGeometry(shape, {
+      depth: 0.16,
+      bevelEnabled: true,
+      bevelThickness: 0.045,
+      bevelSize: 0.04,
+      bevelSegments: 2,
+      curveSegments: 8,
+    });
+    bodyGeo.center();
+
+    const edgeGeo = new THREE.EdgesGeometry(bodyGeo, 24);
+    const barGeo = new THREE.BoxGeometry(0.68, 0.032, 0.27);
+    const pipGeo = new THREE.SphereGeometry(0.068, 12, 10);
+
+    this.dominoBodyMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0f172a,
+      emissive: 0x1e293b,
+      emissiveIntensity: 0.35,
+      roughness: 0.12,
+      metalness: 0.25,
+      clearcoat: 1.0,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    });
+    this.dominoEdgeMat = new THREE.LineBasicMaterial({
+      color: 0xbae6fd,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.dominoPipMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    const pipLayouts = {
+      1: [[0, 0]],
+      2: [[-0.22, 0.22], [0.22, -0.22]],
+      3: [[-0.22, 0.22], [0, 0], [0.22, -0.22]],
+      4: [[-0.22, 0.22], [0.22, 0.22], [-0.22, -0.22], [0.22, -0.22]],
+      5: [[-0.22, 0.22], [0.22, 0.22], [0, 0], [-0.22, -0.22], [0.22, -0.22]],
+      6: [[-0.22, 0.24], [0.22, 0.24], [-0.22, 0], [0.22, 0], [-0.22, -0.24], [0.22, -0.24]],
+    };
+
+    const pairs = [
+      [6, 4], [5, 5], [3, 2], [6, 1], [4, 3], [5, 2], [2, 1],
+    ];
+
+    for (let i = 0; i < pairs.length; i++) {
+      const [topVal, botVal] = pairs[i];
+      const tile = new THREE.Group();
+      const body = new THREE.Mesh(bodyGeo, this.dominoBodyMat);
+      const edges = new THREE.LineSegments(edgeGeo, this.dominoEdgeMat);
+      const divider = new THREE.Mesh(barGeo, this.dominoPipMat);
+      tile.add(body, edges, divider);
+
+      const addHalfPips = (val, yCenter) => {
+        const pts = pipLayouts[val] || [];
+        for (let p = 0; p < pts.length; p++) {
+          const [px, py] = pts[p];
+          const frontPip = new THREE.Mesh(pipGeo, this.dominoPipMat);
+          frontPip.position.set(px, yCenter + py, 0.125);
+          const backPip = new THREE.Mesh(pipGeo, this.dominoPipMat);
+          backPip.position.set(px, yCenter + py, -0.125);
+          tile.add(frontPip, backPip);
+        }
+      };
+      addHalfPips(topVal, 0.44);
+      addHalfPips(botVal, -0.44);
+
+      const frac = i / (pairs.length - 1);
+      const basePos = new THREE.Vector3(
+        -6.6 + frac * 9.8,
+        Math.sin(frac * Math.PI * 1.45 - 0.4) * 2.15,
+        -7.2 - Math.cos(frac * Math.PI) * 3.4 - 2.0
+      );
+      tile.position.copy(basePos);
+      tile.userData = {
+        basePos,
+        frac,
+        phase: i * 0.85,
+        baseTiltZ: -0.35 + frac * 0.72,
+      };
+      this.dominoGroup.add(tile);
+      this.dominoes.push(tile);
+    }
+
+    this.dominoGroup.visible = false;
+    this.scene.add(this.dominoGroup);
+  }
+
+  // 3D WORLD 18: Ancient Ruined Stones & Monoliths (floating weathered archway, fluted broken columns & rune monoliths)
+  _initRuinedStones() {
+    this.ruinsGroup = new THREE.Group();
+    this.ruinPieces = [];
+
+    // Procedural weathered basalt & glowing geometric rune CanvasTexture
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#27272a';
+    ctx.fillRect(0, 0, 256, 512);
+
+    // Subtle procedural stone grain & strata lines
+    for (let y = 0; y < 512; y += 4) {
+      const lum = 36 + Math.floor(Math.sin(y * 0.08) * 10 + Math.random() * 14);
+      ctx.fillStyle = `rgb(${lum}, ${lum + 2}, ${lum + 6})`;
+      ctx.fillRect(0, y, 256, 4);
+    }
+    // Delicate carved ancient geometric rune linework glowing faintly down center
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.75)';
+    ctx.lineWidth = 3;
+    ctx.shadowColor = 'rgba(125, 211, 252, 0.9)';
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.moveTo(128, 48);
+    ctx.lineTo(128, 464);
+    ctx.stroke();
+
+    for (let r = 0; r < 4; r++) {
+      const cy = 110 + r * 96;
+      ctx.beginPath();
+      ctx.moveTo(128, cy - 28);
+      ctx.lineTo(164, cy);
+      ctx.lineTo(128, cy + 28);
+      ctx.lineTo(92, cy);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(128, cy, 11, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
+
+    const stoneTex = new THREE.CanvasTexture(canvas);
+    stoneTex.colorSpace = THREE.SRGBColorSpace;
+    stoneTex.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+    stoneTex.needsUpdate = true;
+    this._ownedTextures.push(stoneTex);
+
+    this.ruinStoneMat = new THREE.MeshStandardMaterial({
+      map: stoneTex,
+      color: 0xcbd5e1,
+      emissive: 0x334155,
+      emissiveIntensity: 0.45,
+      roughness: 0.78,
+      metalness: 0.12,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    });
+    this.ruinRimMat = new THREE.LineBasicMaterial({
+      color: 0xbae6fd,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    // 1. Floating Ancient Stone Archway (2 fluted columns + weathered lintel slab)
+    const archGroup = new THREE.Group();
+    const colGeo = new THREE.CylinderGeometry(0.32, 0.38, 3.8, 10, 1);
+    const leftCol = new THREE.Mesh(colGeo, this.ruinStoneMat);
+    leftCol.position.set(-1.55, -0.1, 0);
+    const rightCol = new THREE.Mesh(colGeo, this.ruinStoneMat);
+    rightCol.position.set(1.55, -0.35, 0);
+    rightCol.scale.y = 0.86;
+    const lintelGeo = new THREE.BoxGeometry(4.2, 0.56, 0.86);
+    const lintel = new THREE.Mesh(lintelGeo, this.ruinStoneMat);
+    lintel.position.set(-0.08, 2.02, 0);
+    lintel.rotation.z = -0.04;
+    const lintelEdges = new THREE.LineSegments(new THREE.EdgesGeometry(lintelGeo), this.ruinRimMat);
+    lintel.add(lintelEdges);
+    archGroup.add(leftCol, rightCol, lintel);
+    archGroup.position.set(-1.7, -0.2, -9.4);
+    archGroup.userData = { basePos: archGroup.position.clone(), phase: 0.0, amp: 0.35, spin: 0.04 };
+    this.ruinsGroup.add(archGroup);
+    this.ruinPieces.push(archGroup);
+
+    // 2. Two Flanking Tall Carved Monolith Slabs
+    const monoGeo = new THREE.BoxGeometry(0.95, 3.3, 0.46);
+    const monoEdgesGeo = new THREE.EdgesGeometry(monoGeo);
+    const monoPositions = [
+      { pos: [-5.8, 0.65, -11.4], rotY: 0.42, scale: 1.0, phase: 1.8 },
+      { pos: [2.5, -0.75, -12.0], rotY: -0.38, scale: 0.88, phase: 3.4 },
+    ];
+    for (let i = 0; i < monoPositions.length; i++) {
+      const mp = monoPositions[i];
+      const holder = new THREE.Group();
+      const slab = new THREE.Mesh(monoGeo, this.ruinStoneMat);
+      const edges = new THREE.LineSegments(monoEdgesGeo, this.ruinRimMat);
+      holder.add(slab, edges);
+      const basePos = new THREE.Vector3(mp.pos[0], mp.pos[1], mp.pos[2]);
+      holder.position.copy(basePos);
+      holder.rotation.y = mp.rotY;
+      holder.scale.setScalar(mp.scale);
+      holder.userData = { basePos, phase: mp.phase, amp: 0.52, spin: 0.055 * (i === 0 ? 1 : -1) };
+      this.ruinsGroup.add(holder);
+      this.ruinPieces.push(holder);
+    }
+
+    // 3. Four Small Weightless Suspended Stone Fragments
+    const fragGeo = new THREE.DodecahedronGeometry(0.36, 0);
+    const fragPositions = [
+      [-4.1, -2.1, -8.2], [0.9, 2.2, -9.6], [-3.8, 2.5, -10.8], [3.6, 1.2, -13.0],
+    ];
+    for (let i = 0; i < fragPositions.length; i++) {
+      const fp = fragPositions[i];
+      const frag = new THREE.Mesh(fragGeo, this.ruinStoneMat);
+      const basePos = new THREE.Vector3(fp[0], fp[1], fp[2]);
+      frag.position.copy(basePos);
+      frag.scale.set(0.8 + (i % 2) * 0.4, 0.55 + (i % 3) * 0.25, 0.75);
+      frag.userData = { basePos, phase: i * 1.65 + 0.7, amp: 0.72, spin: 0.16 * (i % 2 === 0 ? 1 : -1) };
+      this.ruinsGroup.add(frag);
+      this.ruinPieces.push(frag);
+    }
+
+    this.ruinsGroup.visible = false;
+    this.scene.add(this.ruinsGroup);
+  }
+
+  // 3D WORLD 19: Schools of Glass Fish (18 translucent glass fish weaving calmly in a single InstancedMesh)
+  _initGlassFish() {
+    this.fishGroup = new THREE.Group();
+    const count = 18;
+
+    // Sculpt a graceful fusiform glass fish with flared dorsal & forked caudal tail fin (nose at +z, tail at -z)
+    const geo = new THREE.SphereGeometry(0.45, 18, 12);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      const zn = z / 0.45; // -1 (tail) .. +1 (nose)
+      let nx = x * 0.34;
+      let ny = y * 0.78;
+      let nz = zn * 0.88;
+
+      if (zn < -0.35) {
+        // Taper into narrow caudal peduncle, then flare into forked tail fin
+        const tailT = (-zn - 0.35) / 0.65; // 0..1
+        const pinch = 1.0 - Math.sin(Math.min(tailT * 1.4, 1.0) * Math.PI) * 0.72;
+        const flare = Math.pow(tailT, 2.2) * 1.25;
+        nx *= Math.max(0.18, 1.0 - tailT * 0.75);
+        ny = ny * (pinch + flare);
+        nz -= tailT * 0.28;
+      } else if (zn > 0.35) {
+        // Smooth tapered snout
+        const snoutT = (zn - 0.35) / 0.65;
+        ny *= (1.0 - snoutT * 0.42);
+      }
+      // Subtle dorsal crest ridge
+      if (y > 0.16 && zn > -0.3 && zn < 0.35) {
+        ny += (1.0 - Math.abs(zn) * 2.5) * 0.16;
+      }
+      pos.setXYZ(i, nx, ny, nz);
+    }
+    geo.computeVertexNormals();
+
+    const seeds = new Float32Array(count);
+    this.fishData = [];
+    for (let i = 0; i < count; i++) {
+      seeds[i] = Math.random();
+      this.fishData.push({
+        phaseOffset: (i / count) * Math.PI * 1.65 + (Math.random() - 0.5) * 0.45,
+        laneX: (Math.random() - 0.5) * 2.8,
+        laneY: (Math.random() - 0.5) * 2.2,
+        laneZ: (Math.random() - 0.5) * 2.4,
+        scale: 0.52 + Math.random() * 0.52,
+        speedScale: 0.92 + Math.random() * 0.16,
+      });
+    }
+    geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 1));
+
+    this.fishMat = new THREE.ShaderMaterial({
+      vertexShader: GLASS_FISH_VERTEX_SHADER,
+      fragmentShader: GLASS_FISH_FRAGMENT_SHADER,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTime: { value: 0 },
+        uColorA: { value: new THREE.Color('#38bdf8') },
+        uColorB: { value: new THREE.Color('#e0f2fe') },
+        uOpacity: { value: 0.0 },
+      },
+    });
+
+    this.fishMesh = new THREE.InstancedMesh(geo, this.fishMat, count);
+    this.fishMesh.frustumCulled = false;
+    this.fishGroup.add(this.fishMesh);
+
+    this.fishGroup.visible = false;
+    this.scene.add(this.fishGroup);
+  }
+
+  // 3D WORLD 20: Nautilus Shell Spiral (translucent chambered logarithmic Fibonacci spiral shell + inner septa & siphon)
+  _initNautilusSpiral() {
+    this.nautilusGroup = new THREE.Group();
+
+    // True 3D logarithmic spiral shell: r(theta) = a * exp(b * theta)
+    const a = 0.065;
+    const b = 0.195;
+    const uSegs = 88;
+    const vSegs = 22;
+    const maxTheta = Math.PI * 5.65;
+
+    const vertices = [];
+    const normals = [];
+    const uvs = [];
+    const indices = [];
+
+    for (let i = 0; i <= uSegs; i++) {
+      const u = i / uSegs;
+      const theta = u * maxTheta;
+      const rCenter = a * Math.exp(b * theta);
+      const tubeR = rCenter * 0.56;
+      const cx = Math.cos(theta) * rCenter;
+      const cy = Math.sin(theta) * rCenter;
+      const radialX = Math.cos(theta);
+      const radialY = Math.sin(theta);
+
+      for (let j = 0; j <= vSegs; j++) {
+        const v = j / vSegs;
+        const phi = v * Math.PI * 2;
+        const cosP = Math.cos(phi);
+        const sinP = Math.sin(phi);
+        // Slightly compressed lateral profile like an authentic chambered nautilus
+        const px = cx + radialX * (cosP * tubeR);
+        const py = cy + radialY * (cosP * tubeR);
+        const pz = sinP * tubeR * 0.72;
+        vertices.push(px, py, pz);
+
+        const nx = radialX * cosP;
+        const ny = radialY * cosP;
+        const nz = sinP * 1.15;
+        const nLen = Math.hypot(nx, ny, nz) || 1;
+        normals.push(nx / nLen, ny / nLen, nz / nLen);
+        uvs.push(u, v);
+      }
+    }
+
+    const rowLen = vSegs + 1;
+    for (let i = 0; i < uSegs; i++) {
+      for (let j = 0; j < vSegs; j++) {
+        const aIdx = i * rowLen + j;
+        const bIdx = (i + 1) * rowLen + j;
+        const cIdx = (i + 1) * rowLen + (j + 1);
+        const dIdx = i * rowLen + (j + 1);
+        indices.push(aIdx, bIdx, dIdx, bIdx, cIdx, dIdx);
+      }
+    }
+
+    const shellGeo = new THREE.BufferGeometry();
+    shellGeo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    shellGeo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    shellGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    shellGeo.setIndex(indices);
+
+    this.nautilusShellMat = new THREE.ShaderMaterial({
+      vertexShader: ICE_CRYSTAL_VERTEX_SHADER,
+      fragmentShader: ICE_CRYSTAL_FRAGMENT_SHADER,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTime: { value: 0 },
+        uColorA: { value: new THREE.Color('#fde68a') },
+        uColorB: { value: new THREE.Color('#7dd3fc') },
+        uOpacity: { value: 0.0 },
+      },
+    });
+
+    this.nautilusSeptaMat = new THREE.LineBasicMaterial({
+      color: 0xfef3c7,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    // Build 18 internal chamber septa rings + glowing central siphuncle spiral filament
+    const septaPositions = [];
+    const chamberCount = 18;
+    for (let c = 2; c <= chamberCount; c++) {
+      const theta = (c / chamberCount) * maxTheta * 0.94;
+      const rCenter = a * Math.exp(b * theta);
+      const tubeR = rCenter * 0.54;
+      const cx = Math.cos(theta) * rCenter;
+      const cy = Math.sin(theta) * rCenter;
+      const rx = Math.cos(theta);
+      const ry = Math.sin(theta);
+      const ringSegs = 20;
+      for (let s = 0; s < ringSegs; s++) {
+        const p0 = (s / ringSegs) * Math.PI * 2;
+        const p1 = ((s + 1) / ringSegs) * Math.PI * 2;
+        septaPositions.push(
+          cx + rx * Math.cos(p0) * tubeR, cy + ry * Math.cos(p0) * tubeR, Math.sin(p0) * tubeR * 0.70,
+          cx + rx * Math.cos(p1) * tubeR, cy + ry * Math.cos(p1) * tubeR, Math.sin(p1) * tubeR * 0.70
+        );
+      }
+    }
+    const septaGeo = new THREE.BufferGeometry();
+    septaGeo.setAttribute('position', new THREE.Float32BufferAttribute(septaPositions, 3));
+
+    const siphonPts = [];
+    for (let i = 0; i <= 64; i++) {
+      const theta = (i / 64) * maxTheta * 0.96;
+      const rCenter = a * Math.exp(b * theta);
+      siphonPts.push(new THREE.Vector3(Math.cos(theta) * rCenter, Math.sin(theta) * rCenter, 0));
+    }
+    const siphonGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(siphonPts), 72, 0.022, 6, false);
+    this.nautilusSiphonMat = new THREE.MeshBasicMaterial({
+      color: 0xfde68a,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    this.nautilusHero = new THREE.Group();
+    const heroShell = new THREE.Mesh(shellGeo, this.nautilusShellMat);
+    const heroSepta = new THREE.LineSegments(septaGeo, this.nautilusSeptaMat);
+    const heroSiphon = new THREE.Mesh(siphonGeo, this.nautilusSiphonMat);
+    this.nautilusHero.add(heroShell, heroSepta, heroSiphon);
+    this.nautilusHero.scale.setScalar(1.12);
+
+    // Smaller distant harmonic echo shell
+    this.nautilusEcho = new THREE.Group();
+    const echoShell = new THREE.Mesh(shellGeo, this.nautilusShellMat);
+    const echoSepta = new THREE.LineSegments(septaGeo, this.nautilusSeptaMat);
+    this.nautilusEcho.add(echoShell, echoSepta);
+    this.nautilusEcho.scale.setScalar(0.52);
+
+    this.nautilusGroup.add(this.nautilusHero, this.nautilusEcho);
+    this.nautilusGroup.visible = false;
+    this.scene.add(this.nautilusGroup);
+  }
+
   _emitTitle(force = false) {
     if (!this.onTitleChange) return;
-    const pal = PALETTES[this.paletteIdxA];
-    const activeStep = this.morphProgress > 0.55 ? this.stepB : this.stepA;
-    const shaderMeta = SHADER_WORLDS[activeStep.shader];
-    const world3dMeta = THREE_WORLDS[activeStep.world3d];
+    const activePalIdx = this.paletteClock.blend > 0.55 ? this.paletteClock.next : this.paletteClock.current;
+    const activeShaderId = this.canvasClock.blend > 0.55 ? this.canvasClock.next.shader : this.canvasClock.current.shader;
+    const activeWorldId = this.subjectClock.blend > 0.55 ? this.subjectClock.next.world3d : this.subjectClock.current.world3d;
+
+    const pal = PALETTES[activePalIdx];
+    const shaderMeta = SHADER_WORLDS[activeShaderId];
+    const world3dMeta = THREE_WORLDS[activeWorldId];
     const modeName = MODE_NAMES[this.modeNameIdx % MODE_NAMES.length];
 
-    const noun = (this.stepCounter + this.modeNameIdx) % 2 === 0 ? shaderMeta.noun : world3dMeta.noun;
+    // Prefer the active Layer 3 Subject noun unless Open Vista is shining solo
+    const noun = world3dMeta.id === 5 ? shaderMeta.noun : world3dMeta.noun;
     const subtitle = `${pal.mood} ${noun}`;
     const key = `${modeName}|${subtitle}`;
 
@@ -4139,15 +5118,33 @@ export class DreamscapeEngine {
   }
 
   getCurrentTitle() {
-    const pal = PALETTES[this.paletteIdxA];
+    const pal = PALETTES[this.paletteClock.current];
     const modeName = MODE_NAMES[this.modeNameIdx % MODE_NAMES.length];
-    const noun = (this.stepCounter + this.modeNameIdx) % 2 === 0
-      ? SHADER_WORLDS[this.stepA.shader].noun
-      : THREE_WORLDS[this.stepA.world3d].noun;
+    const world3dMeta = THREE_WORLDS[this.subjectClock.current.world3d];
+    const shaderMeta = SHADER_WORLDS[this.canvasClock.current.shader];
+    const noun = world3dMeta.id === 5 ? shaderMeta.noun : world3dMeta.noun;
     return { modeName, subtitle: `${pal.mood} ${noun}` };
   }
 
   nudgeNext() {
+    // Gently fast-forward the Top Subject into its fade, plus alternate nudging Canvas or Atmosphere
+    // so manual exploration feels immediate while preserving the asynchronous polyrhythmic drift
+    const subjHold = Math.max(this.subjectClock.duration - this.subjectClock.fadeSec, 1.0);
+    if (this.subjectClock.elapsed < subjHold) {
+      this.subjectClock.elapsed = subjHold + 0.25;
+    }
+
+    this.nudgeParity = (this.nudgeParity + 1) % 3;
+    if (this.nudgeParity === 0) {
+      const canHold = Math.max(this.canvasClock.duration - this.canvasClock.fadeSec, 1.0);
+      if (this.canvasClock.elapsed < canHold) this.canvasClock.elapsed = canHold + 0.25;
+    } else if (this.nudgeParity === 1) {
+      const atmHold = Math.max(this.atmosClock.duration - this.atmosClock.fadeSec, 1.0);
+      if (this.atmosClock.elapsed < atmHold) this.atmosClock.elapsed = atmHold + 0.25;
+    } else {
+      const palHold = Math.max(this.paletteClock.duration - this.paletteClock.fadeSec, 1.0);
+      if (this.paletteClock.elapsed < palHold) this.paletteClock.elapsed = palHold + 0.25;
+    }
     this.nudgeBoost = 1.0;
   }
 
@@ -4216,39 +5213,65 @@ export class DreamscapeEngine {
     this.warpClock += safeDt;
     this.shaderQuality = THREE.MathUtils.damp(this.shaderQuality, this.targetShaderQuality, 1.2, safeDt);
 
-    let morphSpeed = 1.0 / MORPH_CYCLE_SEC;
-    let palSpeed = 1.0 / PALETTE_CYCLE_SEC;
+    // Smooth manual nudge multiplier (gently glides active fades forward over ~2.5s)
+    let clockScale = 1.0;
     if (this.nudgeBoost > 0.001) {
-      morphSpeed = THREE.MathUtils.lerp(morphSpeed, 0.26, this.nudgeBoost);
-      palSpeed = THREE.MathUtils.lerp(palSpeed, 0.18, this.nudgeBoost);
-      this.nudgeBoost = THREE.MathUtils.damp(this.nudgeBoost, 0, 1.4, safeDt);
+      clockScale = THREE.MathUtils.lerp(1.0, 6.5, this.nudgeBoost);
+      this.nudgeBoost = THREE.MathUtils.damp(this.nudgeBoost, 0, 1.25, safeDt);
+    }
+    const layerDt = safeDt * clockScale;
+
+    // Advance all 4 Asynchronous Polyrhythmic Shuffled Clocks independently
+    let titleDirty = false;
+    if (this._advanceAsyncClock(
+      this.canvasClock,
+      layerDt,
+      LAYER_CLOCK_SPEC.canvas,
+      (cur) => this._makeCanvasState(this.canvasDeck.next((id) => id === cur.shader))
+    )) {
+      titleDirty = true;
     }
 
-    this.morphProgress += safeDt * morphSpeed;
-    if (this.morphProgress >= 1.0) {
-      this.morphProgress -= 1.0;
-      this.stepCounter += 1;
-      this.stepA = this.stepB;
-      this.stepB = this._pickNextStep(this.stepA);
-      this.modeNameIdx = (this.modeNameIdx + 1) % MODE_NAMES.length;
-      this.nudgeBoost = 0;
-      this._emitTitle(false);
+    this._advanceAsyncClock(
+      this.atmosClock,
+      layerDt,
+      LAYER_CLOCK_SPEC.atmos,
+      (cur) => this.atmosDeck.next((a) => a === cur)
+    );
+
+    if (this._advanceAsyncClock(
+      this.subjectClock,
+      layerDt,
+      LAYER_CLOCK_SPEC.subject,
+      (cur) => this._makeSubjectState(this.subjectDeck.next((id) => id === cur.world3d)),
+      () => {
+        this.stepCounter += 1;
+        this.modeNameIdx = (this.modeNameIdx + 1) % MODE_NAMES.length;
+        this.nudgeBoost = 0;
+      }
+    )) {
+      titleDirty = true;
     }
 
-    this.paletteProgress += safeDt * palSpeed;
-    if (this.paletteProgress >= 1.0) {
-      this.paletteProgress -= 1.0;
-      this.paletteIdxA = this.paletteIdxB;
-      this.paletteIdxB = this._pickNextPalette(this.paletteIdxA);
-      this._emitTitle(false);
+    if (this._advanceAsyncClock(
+      this.paletteClock,
+      layerDt,
+      LAYER_CLOCK_SPEC.palette,
+      (cur) => this.paletteDeck.next((idx) => PALETTES[idx].family === PALETTES[cur].family)
+    )) {
+      titleDirty = true;
     }
 
-    const smoothMorph = THREE.MathUtils.smootherstep(this.morphProgress, 0.0, 1.0);
-    const smoothPal = THREE.MathUtils.smootherstep(this.paletteProgress, 0.0, 1.0);
+    if (titleDirty) this._emitTitle(false);
 
-    // 1. Interpolate Cosine Color Palette vectors & 3D scene lights
-    const pA = PALETTES[this.paletteIdxA];
-    const pB = PALETTES[this.paletteIdxB];
+    const smoothCanvas = this.canvasClock.blend;
+    const smoothAtmos = this.atmosClock.blend;
+    const smoothSubject = this.subjectClock.blend;
+    const smoothPal = this.paletteClock.blend;
+
+    // 1. Interpolate Cosine Color Palette vectors & 3D scene lights (Clock 4)
+    const pA = PALETTES[this.paletteClock.current];
+    const pB = PALETTES[this.paletteClock.next];
     this._curPalA.lerpVectors(pA.a, pB.a, smoothPal);
     this._curPalB.lerpVectors(pA.b, pB.b, smoothPal);
     this._curPalC.lerpVectors(pA.c, pB.c, smoothPal);
@@ -4264,12 +5287,12 @@ export class DreamscapeEngine {
     this.rimLight.color.copy(this._curRim);
     this.hemiLight.color.copy(this._curRim);
 
-    // Compute smoothly damped weights across all 8 Atmospheric FX layers
+    // Compute smoothly damped weights across all 11 Layer 2 Atmospheric FX (Clock 2)
     for (let i = 0; i < ATMOS_TYPES.length; i++) {
       const key = ATMOS_TYPES[i];
       let target = 0;
-      if (this.stepA.atmos === key) target += 1.0 - smoothMorph;
-      if (this.stepB.atmos === key) target += smoothMorph;
+      if (this.atmosClock.current === key) target += 1.0 - smoothAtmos;
+      if (this.atmosClock.next === key) target += smoothAtmos;
       this.atmosWeights[key] = THREE.MathUtils.damp(this.atmosWeights[key], target, 0.9, safeDt);
     }
 
@@ -4285,14 +5308,14 @@ export class DreamscapeEngine {
     const wPollen = this.atmosWeights.pollen;
     const wGlyphDust = this.atmosWeights.glyphDust;
 
-    // 2. Update Layer 1 GLSL Backdrop Uniforms
+    // 2. Update Layer 1 GLSL Canvas Backdrop Uniforms (Clock 1)
     const u = this.backdropMat.uniforms;
     u.uTime.value = this.elapsed;
-    u.uSceneA.value = this.stepA.shader;
-    u.uSceneB.value = this.stepB.shader;
-    u.uMorph.value = smoothMorph;
-    u.uTwist.value = THREE.MathUtils.lerp(this.stepA.twist, this.stepB.twist, smoothMorph);
-    u.uKaleido.value = THREE.MathUtils.lerp(this.stepA.kaleido, this.stepB.kaleido, smoothMorph);
+    u.uSceneA.value = this.canvasClock.current.shader;
+    u.uSceneB.value = this.canvasClock.next.shader;
+    u.uMorph.value = smoothCanvas;
+    u.uTwist.value = THREE.MathUtils.lerp(this.canvasClock.current.twist, this.canvasClock.next.twist, smoothCanvas);
+    u.uKaleido.value = THREE.MathUtils.lerp(this.canvasClock.current.kaleido, this.canvasClock.next.kaleido, smoothCanvas);
     u.uQuality.value = this.shaderQuality;
     u.uUnderwater.value = wUnderwater;
     u.uPalA.value.copy(this._curPalA);
@@ -4724,15 +5747,22 @@ export class DreamscapeEngine {
       this.glyphDustMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // 5. Compute smooth Layer 3 Subject weights (0..13; world 5 = Open Vista)
+    // 5. Compute smooth Layer 3 Subject weights (Clock 3, 0..20; world 5 = Open Vista)
+    // Gentle dip-and-glide fade keeps at most 1 hero prominent so screen density stays calm & uncluttered
+    const subjOut = smoothSubject <= 0.001 ? 1.0 : 1.0 - THREE.MathUtils.smootherstep(smoothSubject, 0.0, 0.62);
+    const subjIn = smoothSubject <= 0.001 ? 0.0 : THREE.MathUtils.smootherstep(smoothSubject, 0.38, 1.0);
     for (let i = 0; i < THREE_WORLDS.length; i++) {
       let target = 0;
-      if (this.stepA.world3d === i) target += 1.0 - smoothMorph;
-      if (this.stepB.world3d === i) target += smoothMorph;
+      if (this.subjectClock.current.world3d === i) target += subjOut;
+      if (this.subjectClock.next.world3d === i) target += subjIn;
       this.worldWeights[i] = THREE.MathUtils.clamp(target, 0, 1);
     }
 
-    const sideBias = THREE.MathUtils.lerp(this.stepA.sideBias, this.stepB.sideBias, smoothMorph);
+    const sideBias = THREE.MathUtils.lerp(
+      this.subjectClock.current.sideBias,
+      this.subjectClock.next.sideBias,
+      smoothSubject
+    );
 
     // World 0: Sacred Geometry Tunnel
     const wTunnel = this.worldWeights[0];
@@ -5177,6 +6207,211 @@ export class DreamscapeEngine {
         spineMat.color.copy(this._curRim).lerp(this._mantaGlow, 0.45);
       }
     }
+
+    // World 14: Periodic Table Element Tiles
+    const wPeriodic = this.worldWeights[14];
+    this.periodicGroup.visible = wPeriodic > 0.008;
+    if (this.periodicGroup.visible) {
+      this.periodicGlassMat.opacity = wPeriodic * 0.18;
+      this.periodicGlassMat.emissive.copy(this._curRim);
+      this.periodicEdgeMat.opacity = wPeriodic * 0.44;
+      this.periodicEdgeMat.color.copy(this._curRim).lerp(this._iceTint, 0.45);
+      this.periodicOrbitMat.opacity = wPeriodic * 0.24;
+      this.periodicOrbitMat.color.copy(this._eclipseGold).lerp(this._curKey, 0.45);
+
+      for (let i = 0; i < this.periodicTiles.length; i++) {
+        const tile = this.periodicTiles[i];
+        const ud = tile.userData;
+        ud.faceMat.opacity = wPeriodic * 0.88;
+        tile.position.set(
+          ud.basePos.x + sideBias * 0.45 + Math.sin(t * ud.bobSpeed + ud.phase) * 0.55,
+          ud.basePos.y + Math.cos(t * ud.bobSpeed * 1.15 + ud.phase) * 0.48,
+          ud.basePos.z + Math.sin(t * 0.05 + ud.phase) * 2.1
+        );
+        tile.rotation.y = Math.sin(t * ud.rotSpeed + ud.phase) * 0.34;
+        tile.rotation.x = Math.cos(t * 0.09 + ud.phase) * 0.12;
+        if (ud.orbitRing) {
+          ud.orbitRing.rotation.z = t * 0.32 + ud.phase;
+        }
+      }
+    }
+
+    // World 15: Famous Math Symbols & Equations
+    const wMath = this.worldWeights[15];
+    this.mathGroup.visible = wMath > 0.008;
+    if (this.mathGroup.visible) {
+      this.mathBorderMat.opacity = wMath * 0.34;
+      this.mathBorderMat.color.copy(this._curRim).lerp(this._iceTint, 0.5);
+      this.mathHelixMat.uniforms.uTime.value = t;
+      this.mathHelixMat.uniforms.uOpacity.value = wMath * 0.46;
+      this.mathHelixMat.uniforms.uColorA.value.copy(this._curRim).lerp(this._iceTint, 0.4);
+      this.mathHelixMat.uniforms.uColorB.value.copy(this._eclipseGold).lerp(this._curKey, 0.4);
+      this.mathRungMat.opacity = wMath * 0.28;
+      this.mathRungMat.color.copy(this._eclipseGold).lerp(this._curKey, 0.4);
+
+      this.mathHelixGroup.position.x = -2.0 + sideBias * 0.55;
+      this.mathHelixGroup.rotation.y = t * 0.22;
+
+      for (let i = 0; i < this.mathPlaques.length; i++) {
+        const pl = this.mathPlaques[i];
+        const ud = pl.userData;
+        ud.mat.opacity = wMath * 0.86;
+        pl.position.set(
+          ud.basePos.x + sideBias * 0.42 + Math.sin(t * 0.11 + ud.phase) * 0.62,
+          ud.basePos.y + Math.cos(t * 0.13 + ud.phase) * 0.50,
+          ud.basePos.z + Math.sin(t * 0.048 + ud.phase) * 2.2
+        );
+        pl.rotation.y = Math.sin(t * 0.09 + ud.phase) * 0.24;
+        pl.rotation.x = Math.cos(t * 0.08 + ud.phase) * 0.08;
+      }
+    }
+
+    // World 16: Astral Chess Set
+    const wChess = this.worldWeights[16];
+    this.chessGroup.visible = wChess > 0.008;
+    if (this.chessGroup.visible) {
+      this.chessGlassMat.uniforms.uTime.value = t;
+      this.chessGlassMat.uniforms.uOpacity.value = wChess * 0.72;
+      this.chessGlassMat.uniforms.uColorA.value.copy(this._iceTint).lerp(this._curKey, 0.42);
+      this.chessGlassMat.uniforms.uColorB.value.copy(this._curAccent).lerp(this._curRim, 0.52);
+      this.chessRingMat.opacity = wChess * 0.34;
+      this.chessRingMat.color.copy(this._eclipseGold).lerp(this._curKey, 0.4);
+
+      for (let i = 0; i < this.chessPieces.length; i++) {
+        const p = this.chessPieces[i];
+        const ud = p.userData;
+        p.position.set(
+          ud.basePos.x + sideBias * 0.45 + Math.sin(t * 0.09 + ud.phase) * 0.65,
+          ud.basePos.y + Math.cos(t * 0.13 + ud.phase) * 0.55,
+          ud.basePos.z + Math.sin(t * 0.05 + ud.phase) * 2.4
+        );
+        p.rotation.y = t * ud.spinSpeed + ud.phase;
+        p.rotation.z = ud.tilt + Math.sin(t * 0.14 + ud.phase) * 0.08;
+        p.rotation.x = Math.cos(t * 0.11 + ud.phase) * 0.09;
+      }
+    }
+
+    // World 17: Zero-G Glass Dominoes
+    const wDomino = this.worldWeights[17];
+    this.dominoGroup.visible = wDomino > 0.008;
+    if (this.dominoGroup.visible) {
+      this.dominoBodyMat.opacity = wDomino * 0.46;
+      this.dominoBodyMat.emissive.copy(this._curAccent).multiplyScalar(0.35);
+      this.dominoEdgeMat.opacity = wDomino * 0.55;
+      this.dominoEdgeMat.color.copy(this._curRim).lerp(this._iceTint, 0.45);
+      this.dominoPipMat.opacity = wDomino * 0.88;
+      this.dominoPipMat.color.copy(this._eclipseGold).lerp(this._curKey, 0.4);
+
+      for (let i = 0; i < this.dominoes.length; i++) {
+        const dm = this.dominoes[i];
+        const ud = dm.userData;
+        const wave = Math.sin(t * 0.24 - ud.frac * 3.4);
+        dm.position.set(
+          ud.basePos.x + sideBias * 0.42 + Math.sin(t * 0.10 + ud.phase) * 0.55,
+          ud.basePos.y + wave * 0.72,
+          ud.basePos.z + Math.cos(t * 0.06 + ud.phase) * 1.9
+        );
+        dm.rotation.set(
+          Math.sin(t * 0.14 + ud.phase) * 0.34,
+          t * 0.14 + ud.phase,
+          ud.baseTiltZ + wave * 0.28
+        );
+      }
+    }
+
+    // World 18: Ancient Ruined Stones & Monoliths
+    const wRuins = this.worldWeights[18];
+    this.ruinsGroup.visible = wRuins > 0.008;
+    if (this.ruinsGroup.visible) {
+      this.ruinStoneMat.opacity = wRuins * 0.72;
+      this.ruinStoneMat.color.copy(this._stoneGlow).lerp(this._curRim, 0.28);
+      this.ruinStoneMat.emissive.copy(this._curKey).multiplyScalar(0.28);
+      this.ruinRimMat.opacity = wRuins * 0.36;
+      this.ruinRimMat.color.copy(this._curRim).lerp(this._iceTint, 0.4);
+
+      for (let i = 0; i < this.ruinPieces.length; i++) {
+        const rp = this.ruinPieces[i];
+        const ud = rp.userData;
+        rp.position.set(
+          ud.basePos.x + sideBias * 0.45 + Math.sin(t * 0.06 + ud.phase) * 0.45,
+          ud.basePos.y + Math.sin(t * 0.15 + ud.phase) * ud.amp,
+          ud.basePos.z + Math.cos(t * 0.045 + ud.phase) * 1.6
+        );
+        rp.rotation.y += safeDt * ud.spin;
+        if (i >= 3) {
+          rp.rotation.x += safeDt * ud.spin * 0.6;
+        }
+      }
+    }
+
+    // World 19: Schools of Glass Fish
+    const wFish = this.worldWeights[19];
+    this.fishGroup.visible = wFish > 0.008;
+    if (this.fishGroup.visible) {
+      this.fishMat.uniforms.uTime.value = t;
+      this.fishMat.uniforms.uOpacity.value = wFish * 0.78;
+      this.fishMat.uniforms.uColorA.value.copy(this._mantaGlow).lerp(this._curAccent, 0.38);
+      this.fishMat.uniforms.uColorB.value.copy(this._iceTint).lerp(this._curKey, 0.35);
+
+      for (let i = 0; i < this.fishData.length; i++) {
+        const f = this.fishData[i];
+        const a = t * 0.19 * f.speedScale + f.phaseOffset;
+        const px = -1.6 + sideBias * 0.5 + Math.sin(a) * 6.4 + f.laneX;
+        const py = Math.sin(a * 1.5) * 2.25 + f.laneY;
+        const pz = -9.6 + Math.cos(a * 0.85) * 4.2 + f.laneZ;
+
+        const dx = Math.cos(a) * 6.4 * 0.19 * f.speedScale;
+        const dy = Math.cos(a * 1.5) * 2.25 * 0.285 * f.speedScale;
+        const dz = -Math.sin(a * 0.85) * 4.2 * 0.1615 * f.speedScale;
+
+        this._dummy.position.set(px, py, pz);
+        this._dummy.rotation.set(
+          -Math.atan2(dy, Math.hypot(dx, dz) + 0.001) * 0.75,
+          Math.atan2(dx, dz),
+          -dx * 0.22
+        );
+        this._dummy.scale.setScalar(f.scale);
+        this._dummy.updateMatrix();
+        this.fishMesh.setMatrixAt(i, this._dummy.matrix);
+      }
+      this.fishMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // World 20: Nautilus Shell Spiral
+    const wNautilus = this.worldWeights[20];
+    this.nautilusGroup.visible = wNautilus > 0.008;
+    if (this.nautilusGroup.visible) {
+      this.nautilusShellMat.uniforms.uTime.value = t;
+      this.nautilusShellMat.uniforms.uOpacity.value = wNautilus * 0.72;
+      this.nautilusShellMat.uniforms.uColorA.value.copy(this._eclipseGold).lerp(this._curKey, 0.45);
+      this.nautilusShellMat.uniforms.uColorB.value.copy(this._mantaGlow).lerp(this._curRim, 0.45);
+      this.nautilusSeptaMat.opacity = wNautilus * 0.46;
+      this.nautilusSeptaMat.color.copy(this._eclipseGold).lerp(this._whiteColor, 0.35);
+      this.nautilusSiphonMat.opacity = wNautilus * 0.58;
+      this.nautilusSiphonMat.color.copy(this._curKey).lerp(this._eclipseGold, 0.5);
+
+      this.nautilusHero.position.set(
+        -1.5 + sideBias * 0.6 + Math.sin(t * 0.08) * 0.85,
+        0.15 + Math.cos(t * 0.09) * 0.55,
+        -8.2 + Math.sin(t * 0.048) * 2.4
+      );
+      this.nautilusHero.rotation.set(
+        Math.sin(t * 0.07) * 0.32,
+        Math.cos(t * 0.09) * 0.48,
+        t * 0.065
+      );
+
+      this.nautilusEcho.position.set(
+        -5.8 + sideBias * 0.25 + Math.cos(t * 0.07) * 0.75,
+        2.1 + Math.sin(t * 0.10) * 0.55,
+        -13.2 + Math.cos(t * 0.042) * 2.0
+      );
+      this.nautilusEcho.rotation.set(
+        0.35 + Math.cos(t * 0.08) * 0.25,
+        -0.45 + Math.sin(t * 0.07) * 0.35,
+        -t * 0.055 + 1.1
+      );
+    }
   }
 
   _tick = () => {
@@ -5220,6 +6455,12 @@ export class DreamscapeEngine {
 
     if (this.glowTex) this.glowTex.dispose();
     if (this.glyphAtlasTex) this.glyphAtlasTex.dispose();
+    if (Array.isArray(this._ownedTextures)) {
+      for (let i = 0; i < this._ownedTextures.length; i++) {
+        this._ownedTextures[i].dispose();
+      }
+      this._ownedTextures.length = 0;
+    }
     if (this.envRT) this.envRT.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement && this.renderer.domElement.parentNode) {
