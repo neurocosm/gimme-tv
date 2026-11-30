@@ -241,6 +241,27 @@ const LAYER_CLOCK_SPEC = {
   palette: { baseSec: 157.0, jitterSec: 9.0, fadeSec: 32.0 },
 };
 
+// Wide-stage off-center gallery zones for Layer 3 3D subjects (intentionally avoids dead center
+// and respects the right-side Ambient HUD clock/weather column in landscape).
+const SUBJECT_GALLERY_ZONES = [
+  { id: 'upperLeft',     xMin: -6.4, xMax: -3.2, yMin:  1.7, yMax:  3.2 },
+  { id: 'lowerLeft',     xMin: -6.2, xMax: -3.0, yMin: -3.1, yMax: -1.6 },
+  { id: 'midFarLeft',    xMin: -7.2, xMax: -4.4, yMin: -1.0, yMax:  1.2 },
+  { id: 'upperMidRight', xMin:  0.8, xMax:  3.0, yMin:  1.8, yMax:  3.2 },
+  { id: 'lowerMidRight', xMin:  0.8, xMax:  3.2, yMin: -3.1, yMax: -1.6 },
+  { id: 'lowerCenter',   xMin: -2.6, xMax:  0.5, yMin: -3.2, yMax: -1.9 },
+];
+
+// Wide off-center breathing focal territories for Layer 1 backdrops (span full widescreen including soft glow behind HUD)
+const BG_FOCAL_ZONES = [
+  { xMin: -1.35, xMax: -0.45, yMin:  0.22, yMax:  0.74 }, // Upper-left
+  { xMin: -1.35, xMax: -0.45, yMin: -0.74, yMax: -0.22 }, // Lower-left
+  { xMin: -0.25, xMax:  0.75, yMin:  0.26, yMax:  0.78 }, // Upper-mid-right
+  { xMin: -0.25, xMax:  0.75, yMin: -0.78, yMax: -0.26 }, // Lower-mid-right
+  { xMin:  0.55, xMax:  1.35, yMin: -0.58, yMax:  0.58 }, // Far-right soft HUD glow
+  { xMin: -1.45, xMax: -0.85, yMin: -0.35, yMax:  0.35 }, // Far-left edge
+];
+
 // Fisher-Yates No-Repeat Shuffled Deck (plays every card once before reshuffling, never repeating across seam)
 class ShuffleDeck {
   constructor(items) {
@@ -372,6 +393,9 @@ const BACKDROP_FRAGMENT_SHADER = `
   uniform vec3 uPalB;
   uniform vec3 uPalC;
   uniform vec3 uPalD;
+  uniform vec4 uFocal0;
+  uniform vec4 uFocal1;
+  uniform vec4 uFocal2;
 
   #define PI 3.14159265359
   #define TAU 6.28318530718
@@ -885,8 +909,8 @@ const BACKDROP_FRAGMENT_SHADER = `
     vec3 skyHorizon = mix(palette(0.14 + t * 0.012), vec3(0.98, 0.64, 0.34), 0.36) * 0.78;
     vec3 col = mix(skyHorizon, skyTop, pow(skyT, 0.78));
 
-    // Soft low desert sun/moon aura resting slightly left of center
-    float sunDist = length(sp - vec2(-0.42 + sin(t * 0.03) * 0.14, 0.24));
+    // Soft low desert sun/moon aura slowly roaming horizontally across the wide twilight sky
+    float sunDist = length(sp - vec2(uFocal0.x * 0.62, 0.24 + sin(t * 0.025) * 0.08));
     col += mix(palette(0.08), vec3(1.0, 0.86, 0.56), 0.48) * exp(-sunDist * 2.9) * 0.45;
 
     // 4 parallax receding sculpted sand ridges with wind-ripple shading
@@ -951,8 +975,8 @@ const BACKDROP_FRAGMENT_SHADER = `
 
   // World 15: Sunlit Cathedral Beams (diagonal volumetric god-rays streaming gently through deep atmospheric haze)
   vec3 renderCathedralBeams(vec2 p, float t) {
-    // Rotate coordinates to align with serene diagonal light shafts from upper-left
-    vec2 rp = rot(-0.56) * (p - vec2(-0.45, 0.55));
+    // Rotate coordinates to align with serene diagonal light shafts drifting slowly across the wide nave
+    vec2 rp = rot(-0.56) * (p - vec2(uFocal1.x * 0.52, 0.55));
 
     // Multi-scale parallel shaft bands softly undulating in slow motion
     float shaftA = 0.5 + 0.5 * sin(rp.x * 5.8 + sin(t * 0.12) * 0.9);
@@ -974,23 +998,28 @@ const BACKDROP_FRAGMENT_SHADER = `
     return col * 0.92;
   }
 
-  vec3 sampleWorld(float id, vec2 p, float t) {
-    if (id < 0.5) return renderJulia(p, t);
-    if (id < 1.5) return renderKaleidoscope(p, t);
-    if (id < 2.5) return renderStainedGlass(p, t);
-    if (id < 3.5) return renderNebula(p, t);
-    if (id < 4.5) return renderCaustics(p, t);
-    if (id < 5.5) return renderAurora(p, t);
-    if (id < 6.5) return renderLiquidOil(p, t);
-    if (id < 7.5) return renderPrismGeode(p, t);
-    if (id < 8.5) return renderMycelium(p, t);
-    if (id < 9.5) return renderCanopy(p, t);
-    if (id < 10.5) return renderCloudscape(p, t);
-    if (id < 11.5) return renderSilkFire(p, t);
-    if (id < 12.5) return renderStormLightning(p, t);
-    if (id < 13.5) return renderDesertDunes(p, t);
-    if (id < 14.5) return renderInkWash(p, t);
-    return renderCathedralBeams(p, t);
+  vec3 sampleWorld(float id, vec2 pHorizon, vec2 pRadial, float breathPool, float t) {
+    // Radial / organic focal worlds bloom off-center from multiple asynchronous breathing focal spots
+    float radialBreath = 0.64 + 0.46 * breathPool;
+    // Horizon / fluid worlds preserve natural gravity while gently swelling across breathing light pools
+    float horizonBreath = 0.78 + 0.30 * breathPool;
+
+    if (id < 0.5) return renderJulia(pRadial, t) * radialBreath;
+    if (id < 1.5) return renderKaleidoscope(pRadial, t) * radialBreath;
+    if (id < 2.5) return renderStainedGlass(pRadial, t) * radialBreath;
+    if (id < 3.5) return renderNebula(pRadial, t) * radialBreath;
+    if (id < 4.5) return renderCaustics(pHorizon, t) * horizonBreath;
+    if (id < 5.5) return renderAurora(pHorizon, t) * horizonBreath;
+    if (id < 6.5) return renderLiquidOil(pHorizon, t) * horizonBreath;
+    if (id < 7.5) return renderPrismGeode(pRadial, t) * radialBreath;
+    if (id < 8.5) return renderMycelium(pRadial, t) * radialBreath;
+    if (id < 9.5) return renderCanopy(pRadial, t) * radialBreath;
+    if (id < 10.5) return renderCloudscape(pHorizon, t) * horizonBreath;
+    if (id < 11.5) return renderSilkFire(pHorizon, t) * horizonBreath;
+    if (id < 12.5) return renderStormLightning(pHorizon, t) * horizonBreath;
+    if (id < 13.5) return renderDesertDunes(pHorizon, t) * horizonBreath;
+    if (id < 14.5) return renderInkWash(pHorizon, t) * horizonBreath;
+    return renderCathedralBeams(pHorizon, t) * horizonBreath;
   }
 
   void main() {
@@ -1003,26 +1032,48 @@ const BACKDROP_FRAGMENT_SHADER = `
       p.y += cos(p.x * 2.3 - uTime * 0.38) * 0.020 * uUnderwater;
     }
 
-    float dist = length(p);
-    float twistAngle = uTwist * sin(dist * 1.35 - uTime * 0.065) * 0.45;
-    vec2 wp = p * rot(twistAngle);
+    // 3 Asynchronous off-center breathing focal pools (never going fully dark; staggered swells across wide canvas)
+    float d0 = length(p - uFocal0.xy);
+    float d1 = length(p - uFocal1.xy);
+    float d2 = length(p - uFocal2.xy);
+    float b0 = exp(-d0 * d0 * uFocal0.w) * uFocal0.z;
+    float b1 = exp(-d1 * d1 * uFocal1.w) * uFocal1.z;
+    float b2 = exp(-d2 * d2 * uFocal2.w) * uFocal2.z;
+    float breathPool = clamp(b0 + b1 + b2, 0.0, 1.35);
+
+    // Gaussian-weighted nearest breathing focal origin so radial worlds (fractals, mandalas, nebulae)
+    // emerge organically from multiple off-center regions and gently expand/recede at offset tempos
+    float fw0 = exp(-d0 * 1.32) * (0.26 + 0.74 * uFocal0.z);
+    float fw1 = exp(-d1 * 1.32) * (0.26 + 0.74 * uFocal1.z);
+    float fw2 = exp(-d2 * 1.32) * (0.26 + 0.74 * uFocal2.z);
+    float fwSum = fw0 + fw1 + fw2 + 0.0001;
+    vec2 activeCenter = (uFocal0.xy * fw0 + uFocal1.xy * fw1 + uFocal2.xy * fw2) / fwSum;
+    float activeBreath = (uFocal0.z * fw0 + uFocal1.z * fw1 + uFocal2.z * fw2) / fwSum;
+
+    vec2 radialBase = (p - activeCenter) * (1.14 - 0.22 * activeBreath);
+    float rDist = length(radialBase);
+    float twistAngle = uTwist * sin(rDist * 1.35 - uTime * 0.065) * 0.45;
+    vec2 wpRadial = radialBase * rot(twistAngle);
 
     if (uKaleido > 0.01) {
-      float a = atan(wp.y, wp.x);
+      float a = atan(wpRadial.y, wpRadial.x);
       float seg = TAU / 8.0;
       float fa = abs(mod(a + PI, seg) - seg * 0.5);
-      vec2 kp = vec2(cos(fa), sin(fa)) * length(wp);
-      wp = mix(wp, kp, uKaleido * 0.36);
+      vec2 kp = vec2(cos(fa), sin(fa)) * length(wpRadial);
+      wpRadial = mix(wpRadial, kp, uKaleido * 0.36);
     }
+
+    float dist = length(p);
+    vec2 wpHorizon = p * rot(uTwist * 0.20 * sin(dist * 1.15 - uTime * 0.055));
 
     vec3 color;
     if (uMorph < 0.004) {
-      color = sampleWorld(uSceneA, wp, uTime);
+      color = sampleWorld(uSceneA, wpHorizon, wpRadial, breathPool, uTime);
     } else if (uMorph > 0.996) {
-      color = sampleWorld(uSceneB, wp, uTime);
+      color = sampleWorld(uSceneB, wpHorizon, wpRadial, breathPool, uTime);
     } else {
-      vec3 colA = sampleWorld(uSceneA, wp, uTime);
-      vec3 colB = sampleWorld(uSceneB, wp, uTime);
+      vec3 colA = sampleWorld(uSceneA, wpHorizon, wpRadial, breathPool, uTime);
+      vec3 colB = sampleWorld(uSceneB, wpHorizon, wpRadial, breathPool, uTime);
 
       float maskNoise = fbm(p * 1.45 + vec2(uTime * 0.025, -uTime * 0.02));
       float lumB = dot(colB, vec3(0.299, 0.587, 0.114));
@@ -1039,8 +1090,9 @@ const BACKDROP_FRAGMENT_SHADER = `
       color = mix(baseMix, screenBlend, overlapAmt * 0.42);
     }
 
-    float vig = smoothstep(2.05, 0.35, dist);
-    color *= (0.48 + 0.58 * vig);
+    // Gentle wide-canvas vignette so off-center TV/tablet regions stay bright & open
+    float vig = smoothstep(2.45, 0.45, dist);
+    color *= (0.72 + 0.32 * vig);
 
     // Gentle HUD legibility guardrail under top-right clock/weather column
     float hudMask = smoothstep(0.70, 0.96, vUv.x) * smoothstep(0.22, 0.82, vUv.y);
@@ -1856,6 +1908,36 @@ export class DreamscapeEngine {
     this.nudgeParity = 0;
     this.nudgeBoost = 0.0;
 
+    // 3 Asynchronous off-center breathing focal pools for Layer 1 backdrops (prime-offset periods: 31s, 43s, 59s)
+    // Staggered phases guarantee one bloom is always swelling while another ebbs softly (never dark)
+    const focalConfigs = [
+      { period: 31.0, phase: 0.15, falloff: 0.52, zoneIdx: 0 },
+      { period: 43.0, phase: 0.48, falloff: 0.46, zoneIdx: 3 },
+      { period: 59.0, phase: 0.81, falloff: 0.58, zoneIdx: 4 },
+    ];
+    this.bgFocals = focalConfigs.map((cfg) => {
+      const z = BG_FOCAL_ZONES[cfg.zoneIdx];
+      const sx = z.xMin + Math.random() * (z.xMax - z.xMin);
+      const sy = z.yMin + Math.random() * (z.yMax - z.yMin);
+      return {
+        period: cfg.period,
+        elapsed: cfg.period * cfg.phase,
+        falloff: cfg.falloff,
+        zoneIdx: cfg.zoneIdx,
+        fromX: sx,
+        fromY: sy,
+        toX: sx,
+        toY: sy,
+        x: sx,
+        y: sy,
+        breath: 0.5,
+        driftPhase: Math.random() * Math.PI * 2,
+      };
+    });
+    this._subjAnchorA = new THREE.Vector2(-3.6, 1.8);
+    this._subjAnchorB = new THREE.Vector2(1.8, -2.0);
+    this._subjAnchorFallback = new THREE.Vector2(-3.2, 0.0);
+
     const initCanvasA = this._makeCanvasState(this.canvasDeck.next());
     const initCanvasB = this._makeCanvasState(this.canvasDeck.next((id) => id === initCanvasA.shader));
     const canvasDur = rollClockDuration(LAYER_CLOCK_SPEC.canvas);
@@ -1881,7 +1963,7 @@ export class DreamscapeEngine {
     };
 
     const initSubjectA = this._makeSubjectState(this.subjectDeck.next());
-    const initSubjectB = this._makeSubjectState(this.subjectDeck.next((id) => id === initSubjectA.world3d));
+    const initSubjectB = this._makeSubjectState(this.subjectDeck.next((id) => id === initSubjectA.world3d), initSubjectA.endZoneIdx);
     const subjectDur = rollClockDuration(LAYER_CLOCK_SPEC.subject);
     this.subjectClock = {
       current: initSubjectA,
@@ -2063,11 +2145,87 @@ export class DreamscapeEngine {
     return { shader, twist, kaleido };
   }
 
-  _makeSubjectState(world3d) {
+  _makeSubjectState(world3d, avoidZoneIdx = -1) {
+    // Pick an off-center gallery start zone counter-balancing Layer 1's currently brightest breathing bloom
+    let domFocal = this.bgFocals ? this.bgFocals[0] : null;
+    if (this.bgFocals) {
+      for (let i = 1; i < this.bgFocals.length; i++) {
+        if (this.bgFocals[i].breath > domFocal.breath) domFocal = this.bgFocals[i];
+      }
+    }
+    const domWorldX = domFocal ? domFocal.x * 4.5 : -2.0;
+    const domWorldY = domFocal ? domFocal.y * 3.0 : 0.0;
+
+    // Rank zones by separation from dominant Layer 1 bloom (and avoid repeating the previous zone)
+    const candidates = [];
+    for (let i = 0; i < SUBJECT_GALLERY_ZONES.length; i++) {
+      if (i === avoidZoneIdx) continue;
+      const z = SUBJECT_GALLERY_ZONES[i];
+      const cx = (z.xMin + z.xMax) * 0.5;
+      const cy = (z.yMin + z.yMax) * 0.5;
+      const sep = Math.hypot(cx - domWorldX, cy - domWorldY) + Math.random() * 2.4;
+      candidates.push({ idx: i, sep });
+    }
+    candidates.sort((a, b) => b.sep - a.sep);
+    // Choose among the top 3 well-separated off-center zones for organic variety
+    const startZoneIdx = candidates[Math.floor(Math.random() * Math.min(3, candidates.length))].idx;
+    const sz = SUBJECT_GALLERY_ZONES[startZoneIdx];
+    const startX = sz.xMin + Math.random() * (sz.xMax - sz.xMin);
+    const startY = sz.yMin + Math.random() * (sz.yMax - sz.yMin);
+
+    // Choose a distinct off-center end zone so the subject slowly glides across the wide frame
+    let endZoneIdx = (startZoneIdx + 2) % SUBJECT_GALLERY_ZONES.length;
+    const endCandidates = [];
+    for (let i = 0; i < SUBJECT_GALLERY_ZONES.length; i++) {
+      if (i === startZoneIdx) continue;
+      const z = SUBJECT_GALLERY_ZONES[i];
+      const cx = (z.xMin + z.xMax) * 0.5;
+      const cy = (z.yMin + z.yMax) * 0.5;
+      if (Math.hypot(cx - startX, cy - startY) >= 3.4) {
+        endCandidates.push(i);
+      }
+    }
+    if (endCandidates.length > 0) {
+      endZoneIdx = endCandidates[Math.floor(Math.random() * endCandidates.length)];
+    }
+    const ez = SUBJECT_GALLERY_ZONES[endZoneIdx];
+    const endX = ez.xMin + Math.random() * (ez.xMax - ez.xMin);
+    const endY = ez.yMin + Math.random() * (ez.yMax - ez.yMin);
+
     return {
       world3d,
-      sideBias: -2.8 + Math.random() * 2.4,
+      startZoneIdx,
+      endZoneIdx,
+      startX,
+      startY,
+      endX,
+      endY,
+      arcBow: (Math.random() < 0.5 ? 1 : -1) * (0.45 + Math.random() * 0.55),
     };
+  }
+
+  _evalSubjectAnchor(state, progress, stageScaleX, outVec) {
+    const p = THREE.MathUtils.clamp(progress, 0, 1);
+    // Smooth continuous glide (never static at ends, never mechanical)
+    const ease = p * 0.58 + THREE.MathUtils.smootherstep(p, 0, 1) * 0.42;
+    const gx = THREE.MathUtils.lerp(state.startX, state.endX, ease);
+    const gy = THREE.MathUtils.lerp(state.startY, state.endY, ease);
+    // Gentle organic arc perpendicular to the glide vector
+    const dx = state.endX - state.startX;
+    const dy = state.endY - state.startY;
+    const len = Math.hypot(dx, dy) + 0.001;
+    const arc = Math.sin(ease * Math.PI) * state.arcBow;
+    outVec.set(
+      (gx + (-dy / len) * arc) * stageScaleX,
+      gy + (dx / len) * arc * 0.55
+    );
+    return outVec;
+  }
+
+  _getWorldAnchor(worldId) {
+    if (worldId === this.subjectClock.current.world3d) return this._subjAnchorA;
+    if (worldId === this.subjectClock.next.world3d) return this._subjAnchorB;
+    return this._subjAnchorFallback;
   }
 
   _advanceAsyncClock(clockObj, dt, spec, drawNextFn, onCommit) {
@@ -2160,6 +2318,9 @@ export class DreamscapeEngine {
         uPalB: { value: new THREE.Vector3(0.45, 0.36, 0.44) },
         uPalC: { value: new THREE.Vector3(1.0, 0.9, 0.85) },
         uPalD: { value: new THREE.Vector3(0.08, 0.26, 0.56) },
+        uFocal0: { value: new THREE.Vector4(-0.85, 0.42, 0.85, 0.52) },
+        uFocal1: { value: new THREE.Vector4(0.32, -0.45, 0.45, 0.46) },
+        uFocal2: { value: new THREE.Vector4(0.95, 0.25, 0.62, 0.58) },
       },
     });
     this.backdropMesh = new THREE.Mesh(geo, this.backdropMat);
@@ -4817,7 +4978,7 @@ export class DreamscapeEngine {
       this.subjectClock,
       layerDt,
       LAYER_CLOCK_SPEC.subject,
-      (cur) => this._makeSubjectState(this.subjectDeck.next((id) => id === cur.world3d)),
+      (cur) => this._makeSubjectState(this.subjectDeck.next((id) => id === cur.world3d), cur.endZoneIdx),
       () => {
         this.stepCounter += 1;
         this.modeNameIdx = (this.modeNameIdx + 1) % MODE_NAMES.length;
@@ -4882,7 +5043,38 @@ export class DreamscapeEngine {
     const wPollen = this.atmosWeights.pollen;
     const wGlyphDust = this.atmosWeights.glyphDust;
 
-    // 2. Update Layer 1 GLSL Canvas Backdrop Uniforms (Clock 1)
+    // 2. Update Layer 1 GLSL Canvas Backdrop Uniforms (Clock 1 + 3 Asynchronous Off-Center Breathing Focals)
+    const aspectX = THREE.MathUtils.clamp(
+      window.innerWidth / Math.max(window.innerHeight, 1),
+      0.65,
+      2.2
+    );
+    const focalScaleX = aspectX / 1.68;
+    for (let i = 0; i < this.bgFocals.length; i++) {
+      const f = this.bgFocals[i];
+      f.elapsed += safeDt;
+      if (f.elapsed >= f.period) {
+        f.elapsed -= f.period;
+        // At the softest ebb of this spot's breath, pick a new off-center territory so fractals/mandalas
+        // re-emerge in fresh places across the wide screen without jumping visibly
+        f.fromX = f.toX;
+        f.fromY = f.toY;
+        const nextZoneIdx = (f.zoneIdx + 1 + Math.floor(Math.random() * (BG_FOCAL_ZONES.length - 1))) % BG_FOCAL_ZONES.length;
+        f.zoneIdx = nextZoneIdx;
+        const z = BG_FOCAL_ZONES[nextZoneIdx];
+        f.toX = z.xMin + Math.random() * (z.xMax - z.xMin);
+        f.toY = z.yMin + Math.random() * (z.yMax - z.yMin);
+      }
+      const pCycle = f.elapsed / f.period;
+      // Soft ebb-and-swell breath envelope (0.26..1.0 — never goes fully dark)
+      f.breath = 0.26 + 0.74 * (0.5 - 0.5 * Math.cos(pCycle * Math.PI * 2));
+      const moveEase = THREE.MathUtils.smootherstep(pCycle, 0.0, 0.35);
+      const wanderX = Math.sin(this.elapsed * 0.045 + f.driftPhase) * 0.18;
+      const wanderY = Math.cos(this.elapsed * 0.038 + f.driftPhase * 1.3) * 0.14;
+      f.x = (THREE.MathUtils.lerp(f.fromX, f.toX, moveEase) + wanderX) * focalScaleX;
+      f.y = THREE.MathUtils.lerp(f.fromY, f.toY, moveEase) + wanderY;
+    }
+
     const u = this.backdropMat.uniforms;
     u.uTime.value = this.elapsed;
     u.uSceneA.value = this.canvasClock.current.shader;
@@ -4896,6 +5088,9 @@ export class DreamscapeEngine {
     u.uPalB.value.copy(this._curPalB);
     u.uPalC.value.copy(this._curPalC);
     u.uPalD.value.copy(this._curPalD);
+    u.uFocal0.value.set(this.bgFocals[0].x, this.bgFocals[0].y, this.bgFocals[0].breath, this.bgFocals[0].falloff);
+    u.uFocal1.value.set(this.bgFocals[1].x, this.bgFocals[1].y, this.bgFocals[1].breath, this.bgFocals[1].falloff);
+    u.uFocal2.value.set(this.bgFocals[2].x, this.bgFocals[2].y, this.bgFocals[2].breath, this.bgFocals[2].falloff);
 
     // 3. Gentle meditative camera float
     const t = this.elapsed;
@@ -5321,8 +5516,8 @@ export class DreamscapeEngine {
       this.glyphDustMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // 5. Compute smooth Layer 3 Subject weights (Clock 3, 0..20; world 5 = Open Vista)
-    // Gentle dip-and-glide fade keeps at most 1 hero prominent so screen density stays calm & uncluttered
+    // 5. Compute smooth Layer 3 Subject weights & independent off-center slow-glide paths (Clock 3, 0..17; world 5 = Open Vista)
+    // Gentle dip-and-glide fade keeps at most 1 hero prominent while gliding off-center across the wide stage
     const subjOut = smoothSubject <= 0.001 ? 1.0 : 1.0 - THREE.MathUtils.smootherstep(smoothSubject, 0.0, 0.62);
     const subjIn = smoothSubject <= 0.001 ? 0.0 : THREE.MathUtils.smootherstep(smoothSubject, 0.38, 1.0);
     for (let i = 0; i < THREE_WORLDS.length; i++) {
@@ -5332,16 +5527,17 @@ export class DreamscapeEngine {
       this.worldWeights[i] = THREE.MathUtils.clamp(target, 0, 1);
     }
 
-    const sideBias = THREE.MathUtils.lerp(
-      this.subjectClock.current.sideBias,
-      this.subjectClock.next.sideBias,
-      smoothSubject
-    );
+    const stageScaleX = THREE.MathUtils.clamp(aspectX / 1.65, 0.38, 1.18);
+    const subjProgA = THREE.MathUtils.clamp(this.subjectClock.elapsed / Math.max(this.subjectClock.duration, 1.0), 0, 1);
+    const subjProgB = smoothSubject * 0.18;
+    this._evalSubjectAnchor(this.subjectClock.current, subjProgA, stageScaleX, this._subjAnchorA);
+    this._evalSubjectAnchor(this.subjectClock.next, subjProgB, stageScaleX, this._subjAnchorB);
 
-    // World 0: Sacred Geometry Tunnel
+    // World 0: Sacred Geometry Tunnel (roaming off-center vanishing axis)
     const wTunnel = this.worldWeights[0];
     this.tunnelGroup.visible = wTunnel > 0.008;
     if (this.tunnelGroup.visible) {
+      const anch = this._getWorldAnchor(0);
       this.tunnelOuterMat.uniforms.uOpacity.value = wTunnel * 0.26;
       this.tunnelOuterMat.uniforms.uColorA.value.copy(this._curKey);
       this.tunnelOuterMat.uniforms.uColorB.value.copy(this._curRim);
@@ -5353,10 +5549,10 @@ export class DreamscapeEngine {
       this.tunnelLineMat.uniforms.uOpacity.value = wTunnel * 0.13;
       this.tunnelLineMat.uniforms.uColor.value.copy(this._curRim);
 
-      const farCenterX = -1.8 + Math.sin(t * 0.037) * 4.8 + Math.cos(t * 0.017) * 1.9;
-      const farCenterY = Math.cos(t * 0.031) * 3.2 + Math.sin(t * 0.019) * 1.3;
-      const nearCenterX = -1.4 + Math.sin(t * 0.029 + 1.4) * 2.4;
-      const nearCenterY = Math.cos(t * 0.023 + 0.9) * 1.7;
+      const farCenterX = anch.x * 1.15 + Math.sin(t * 0.037) * 3.2 + Math.cos(t * 0.017) * 1.4;
+      const farCenterY = anch.y * 0.95 + Math.cos(t * 0.031) * 2.2 + Math.sin(t * 0.019) * 1.0;
+      const nearCenterX = anch.x * 0.78 + Math.sin(t * 0.029 + 1.4) * 1.8;
+      const nearCenterY = anch.y * 0.72 + Math.cos(t * 0.023 + 0.9) * 1.3;
 
       const flowSpeed = 1.45;
       const archCount = this.tunnelArchetypes.length;
@@ -5401,14 +5597,15 @@ export class DreamscapeEngine {
       }
     }
 
-    // World 1: Procedural Ringed Exoplanet (grand fly-by depth arc)
+    // World 1: Procedural Ringed Exoplanet (off-center wide slow glide + grand fly-by depth arc)
     const wPlanet = this.worldWeights[1];
     this.planetGroup.visible = wPlanet > 0.008;
     if (this.planetGroup.visible) {
+      const anch = this._getWorldAnchor(1);
       const flyWave = 0.5 - 0.5 * Math.cos(t * 0.058);
-      const planetZ = THREE.MathUtils.lerp(-16.5, 2.4, flyWave * wPlanet);
-      const planetX = sideBias + Math.sin(t * 0.041) * 2.2 - flyWave * 0.7;
-      const planetY = Math.cos(t * 0.036) * 1.35;
+      const planetZ = THREE.MathUtils.lerp(-16.5, 2.0, flyWave * wPlanet);
+      const planetX = anch.x + Math.sin(t * 0.041) * 1.35 - flyWave * 0.45;
+      const planetY = anch.y + Math.cos(t * 0.036) * 0.85;
 
       this.planetCoreMat.uniforms.uTime.value = t;
       this.planetCoreMat.uniforms.uOpacity.value = wPlanet * 0.92;
@@ -5439,10 +5636,13 @@ export class DreamscapeEngine {
       this.moonB.position.set(Math.cos(-t * 0.24 + 2.0) * 3.8, Math.sin(-t * 0.24 + 2.0) * 1.6, Math.sin(-t * 0.24 + 2.0) * 3.1);
     }
 
-    // World 2: Underwater Bioluminescence Reef
+    // World 2: Underwater Bioluminescence Reef (slow drifting pelagic glide)
     const wBio = this.worldWeights[2];
     this.biolumGroup.visible = wBio > 0.008;
     if (this.biolumGroup.visible) {
+      const anch = this._getWorldAnchor(2);
+      this.biolumGroup.position.set(anch.x * 0.58, anch.y * 0.45, 0);
+
       this.jellyBellMat.uniforms.uTime.value = t;
       this.jellyBellMat.uniforms.uOpacity.value = wBio * 0.85;
       this.jellyBellMat.uniforms.uColorA.value.copy(this._curRim);
@@ -5482,14 +5682,15 @@ export class DreamscapeEngine {
       this.planktonMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // World 3: Supernova & Relativistic Accretion Vortex
+    // World 3: Supernova & Relativistic Accretion Vortex (off-center slow glide)
     const wVortex = this.worldWeights[3];
     this.vortexGroup.visible = wVortex > 0.008;
     if (this.vortexGroup.visible) {
+      const anch = this._getWorldAnchor(3);
       const vortexDepthWave = 0.5 - 0.5 * Math.cos(t * 0.052 + 1.1);
-      const vortexZ = THREE.MathUtils.lerp(-15.0, 1.6, vortexDepthWave * wVortex);
-      const vortexX = sideBias + Math.sin(t * 0.038 + 0.7) * 2.0;
-      const vortexY = Math.cos(t * 0.032) * 1.25;
+      const vortexZ = THREE.MathUtils.lerp(-15.0, 1.4, vortexDepthWave * wVortex);
+      const vortexX = anch.x + Math.sin(t * 0.038 + 0.7) * 1.3;
+      const vortexY = anch.y + Math.cos(t * 0.032) * 0.85;
 
       this.vortexPointsMat.opacity = wVortex * 0.85;
       this.vortexPoints.rotation.y = t * 0.065;
@@ -5511,14 +5712,15 @@ export class DreamscapeEngine {
       this.vortexGroup.scale.setScalar(0.76 + 0.28 * wVortex);
     }
 
-    // World 4: Celestial Crystal Orrery
+    // World 4: Celestial Crystal Orrery (off-center slow glide)
     const wOrrery = this.worldWeights[4];
     this.orreryGroup.visible = wOrrery > 0.008;
     if (this.orreryGroup.visible) {
+      const anch = this._getWorldAnchor(4);
       const orreryDepthWave = 0.5 - 0.5 * Math.cos(t * 0.055 + 2.3);
-      const orreryZ = THREE.MathUtils.lerp(-16.0, 2.2, orreryDepthWave * wOrrery);
-      const orreryX = sideBias + Math.cos(t * 0.039) * 2.1;
-      const orreryY = Math.sin(t * 0.034) * 1.3;
+      const orreryZ = THREE.MathUtils.lerp(-16.0, 2.0, orreryDepthWave * wOrrery);
+      const orreryX = anch.x + Math.cos(t * 0.039) * 1.4;
+      const orreryY = anch.y + Math.sin(t * 0.034) * 0.85;
 
       this.orreryRingMat.uniforms.uOpacity.value = wOrrery * 0.42;
       this.orreryRingMat.uniforms.uColorA.value.copy(this._curKey);
@@ -5564,10 +5766,11 @@ export class DreamscapeEngine {
       this.orreryGroup.scale.setScalar(0.75 + 0.28 * wOrrery);
     }
 
-    // World 6: Psychedelic Bioluminescent Mushroom Grove
+    // World 6: Psychedelic Bioluminescent Mushroom Grove (wide horizontal glide along the lower horizon)
     const wMush = this.worldWeights[6];
     this.mushroomGroup.visible = wMush > 0.008;
     if (this.mushroomGroup.visible) {
+      const anch = this._getWorldAnchor(6);
       this.mushroomCapMat.uniforms.uTime.value = t;
       this.mushroomCapMat.uniforms.uOpacity.value = wMush * 0.82;
       this.mushroomCapMat.uniforms.uColorA.value.copy(this._curRim);
@@ -5578,14 +5781,16 @@ export class DreamscapeEngine {
       this.mushroomStemMat.uniforms.uColorA.value.copy(this._curAccent);
       this.mushroomStemMat.uniforms.uColorB.value.copy(this._curRim);
 
-      // Gentle forest floor breathing & depth glide
+      // Gentle forest floor breathing & off-center horizontal glide
       const groveZ = Math.sin(t * 0.048) * 3.8;
+      const mushShiftX = (anch.x + 1.8) * 0.65;
+      const mushShiftY = anch.y * 0.22;
       for (let i = 0; i < this.mushrooms.length; i++) {
         const sh = this.mushrooms[i];
         const ud = sh.userData;
         sh.position.set(
-          ud.basePos.x + Math.sin(t * 0.09 + ud.phase) * 0.35,
-          ud.basePos.y + Math.sin(t * 0.18 + ud.phase) * 0.25,
+          ud.basePos.x + mushShiftX + Math.sin(t * 0.09 + ud.phase) * 0.35,
+          ud.basePos.y + mushShiftY + Math.sin(t * 0.18 + ud.phase) * 0.25,
           ud.basePos.z + groveZ + Math.cos(t * 0.06 + ud.phase) * 1.4
         );
         sh.rotation.z = Math.sin(t * 0.22 + ud.phase) * 0.07;
@@ -5593,10 +5798,13 @@ export class DreamscapeEngine {
       }
     }
 
-    // World 7: Swaying Weeping Willow Veil & Unfurling Fractal Fern Fronds
+    // World 7: Swaying Weeping Willow Veil & Unfurling Fractal Fern Fronds (gentle wide canopy drift)
     const wWillow = this.worldWeights[7];
     this.willowGroup.visible = wWillow > 0.008;
     if (this.willowGroup.visible) {
+      const anch = this._getWorldAnchor(7);
+      this.willowGroup.position.set((anch.x + 1.6) * 0.55, anch.y * 0.16, 0);
+
       for (let i = 0; i < this.willowStrands.length; i++) {
         const st = this.willowStrands[i];
         st.mat.uniforms.uTime.value = t;
@@ -5619,10 +5827,13 @@ export class DreamscapeEngine {
       }
     }
 
-    // World 8: Crystalline Icicle Sanctuary
+    // World 8: Crystalline Icicle Sanctuary (gentle lateral glacial drift)
     const wIce = this.worldWeights[8];
     this.icicleGroup.visible = wIce > 0.008;
     if (this.icicleGroup.visible) {
+      const anch = this._getWorldAnchor(8);
+      this.icicleGroup.position.set((anch.x + 1.6) * 0.55, anch.y * 0.16, 0);
+
       this.iceCrystalMat.uniforms.uTime.value = t;
       this.iceCrystalMat.uniforms.uOpacity.value = wIce * 0.62;
       this.iceCrystalMat.uniforms.uColorA.value.copy(this._iceTint).lerp(this._curRim, 0.35);
@@ -5648,14 +5859,15 @@ export class DreamscapeEngine {
       }
     }
 
-    // World 9: Grand Tilted Spiral Galaxy
+    // World 9: Grand Tilted Spiral Galaxy (off-center slow glide)
     const wGalaxy = this.worldWeights[9];
     this.galaxyGroup.visible = wGalaxy > 0.008;
     if (this.galaxyGroup.visible) {
+      const anch = this._getWorldAnchor(9);
       const depthSweep = Math.sin(t * 0.048) * 3.4;
       this.galaxyGroup.position.set(
-        sideBias * 0.72 + Math.sin(t * 0.065) * 1.1,
-        Math.cos(t * 0.055) * 0.75,
+        anch.x + Math.sin(t * 0.065) * 0.95,
+        anch.y + Math.cos(t * 0.055) * 0.65,
         -10.2 + depthSweep
       );
       this.galaxyPivot.rotation.x = 1.04 + Math.sin(t * 0.045) * 0.16;
@@ -5671,10 +5883,11 @@ export class DreamscapeEngine {
       this.galaxyHaloMat.color.copy(this._curRim);
     }
 
-    // World 10: Luminous Sculpted Hearts (calm meditative heartbeat pulse)
+    // World 10: Luminous Sculpted Hearts (off-center slow glide + calm meditative heartbeat pulse)
     const wHearts = this.worldWeights[10];
     this.heartsGroup.visible = wHearts > 0.008;
     if (this.heartsGroup.visible) {
+      const anch = this._getWorldAnchor(10);
       this.heartRibbonMat.uniforms.uTime.value = t;
       this.heartRibbonMat.uniforms.uOpacity.value = wHearts * 0.72;
       this.heartRibbonMat.uniforms.uColorA.value.copy(this._heartRose).lerp(this._curKey, 0.48);
@@ -5693,9 +5906,11 @@ export class DreamscapeEngine {
         const beat2 = Math.exp(-Math.pow((beatPhase - 0.28) * 16.0, 2)) * 0.65;
         const pulseScale = ud.baseScale * (1.0 + (beat1 + beat2) * 0.085);
 
+        const weightX = i === 0 ? 0.85 : 0.45;
+        const weightY = i === 0 ? 0.75 : 0.42;
         h.position.set(
-          ud.basePos.x + sideBias * (i === 0 ? 0.55 : 0.25) + Math.sin(t * 0.11 + ud.phase) * 0.9,
-          ud.basePos.y + Math.cos(t * 0.14 + ud.phase) * 0.65,
+          ud.basePos.x + (anch.x + 1.5) * weightX + Math.sin(t * 0.11 + ud.phase) * 0.75,
+          ud.basePos.y + anch.y * weightY + Math.cos(t * 0.14 + ud.phase) * 0.55,
           ud.basePos.z + Math.sin(t * 0.055 + ud.phase) * 2.8
         );
         h.scale.setScalar(pulseScale);
@@ -5705,10 +5920,11 @@ export class DreamscapeEngine {
       }
     }
 
-    // World 11: Living Star-Map Constellations
+    // World 11: Living Star-Map Constellations (off-center slow glide)
     const wConst = this.worldWeights[11];
     this.constellationGroup.visible = wConst > 0.008;
     if (this.constellationGroup.visible) {
+      const anch = this._getWorldAnchor(11);
       this.constellationLineMat.uniforms.uTime.value = t;
       this.constellationLineMat.uniforms.uOpacity.value = wConst * 0.52;
       this.constellationLineMat.uniforms.uColorA.value.copy(this._eclipseGold).lerp(this._curKey, 0.45);
@@ -5719,8 +5935,8 @@ export class DreamscapeEngine {
       this.astrolabeMat.color.copy(this._curRim);
 
       this.constellationGroup.position.set(
-        sideBias * 0.35 + Math.sin(t * 0.04) * 0.65,
-        Math.cos(t * 0.035) * 0.45,
+        anch.x * 0.78 + Math.sin(t * 0.04) * 0.55,
+        anch.y * 0.68 + Math.cos(t * 0.035) * 0.42,
         Math.sin(t * 0.032) * 1.8
       );
       this.constellationGroup.rotation.y = Math.sin(t * 0.035) * 0.10;
@@ -5729,14 +5945,15 @@ export class DreamscapeEngine {
       this.astrolabeRingB.rotation.y = 0.45 - t * 0.018;
     }
 
-    // World 12: Solar Eclipse & Diamond Corona
+    // World 12: Solar Eclipse & Diamond Corona (off-center slow glide)
     const wEclipse = this.worldWeights[12];
     this.eclipseGroup.visible = wEclipse > 0.008;
     if (this.eclipseGroup.visible) {
+      const anch = this._getWorldAnchor(12);
       const depthSweep = Math.sin(t * 0.045) * 2.4;
       this.eclipseGroup.position.set(
-        sideBias * 0.78 + Math.sin(t * 0.055) * 1.15,
-        0.35 + Math.cos(t * 0.048) * 0.65,
+        anch.x + Math.sin(t * 0.055) * 0.85,
+        anch.y + Math.cos(t * 0.048) * 0.55,
         -9.6 + depthSweep
       );
       this.eclipseCoronaMat.uniforms.uTime.value = t;
@@ -5750,17 +5967,18 @@ export class DreamscapeEngine {
       this.eclipseRim.scale.setScalar(1.0 + Math.sin(t * 0.5) * 0.008);
     }
 
-    // World 13: Gliding Bioluminescent Manta Ray
+    // World 13: Gliding Bioluminescent Manta Ray (wide off-center pelagic sweep)
     const wManta = this.worldWeights[13];
     this.mantaGroup.visible = wManta > 0.008;
     if (this.mantaGroup.visible) {
+      const anch = this._getWorldAnchor(13);
       for (let i = 0; i < this.mantas.length; i++) {
         const m = this.mantas[i];
         const { cfg, mat, spineMat } = m.userData;
         const a = t * cfg.speed + cfg.phase;
-        // Wide graceful figure-eight underwater/astral gliding arc
-        const px = cfg.offset.x + sideBias * (i === 0 ? 0.55 : 0.25) + Math.sin(a) * cfg.radiusX;
-        const py = cfg.offset.y + Math.sin(a * 1.5) * cfg.radiusY;
+        // Wide graceful figure-eight underwater/astral gliding arc centered on roaming off-center anchor
+        const px = cfg.offset.x + (anch.x + 1.5) * (i === 0 ? 0.78 : 0.42) + Math.sin(a) * cfg.radiusX;
+        const py = cfg.offset.y + anch.y * (i === 0 ? 0.65 : 0.38) + Math.sin(a * 1.5) * cfg.radiusY;
         const pz = cfg.offset.z + Math.cos(a * 0.85) * cfg.radiusZ;
 
         // Tangent heading along glide path so the manta always banks naturally into turns
@@ -5782,10 +6000,11 @@ export class DreamscapeEngine {
       }
     }
 
-    // World 14: Famous Math Symbols & Equations
+    // World 14: Famous Math Symbols & Equations (off-center slow glide)
     const wMath = this.worldWeights[14];
     this.mathGroup.visible = wMath > 0.008;
     if (this.mathGroup.visible) {
+      const anch = this._getWorldAnchor(14);
       this.mathBorderMat.opacity = wMath * 0.34;
       this.mathBorderMat.color.copy(this._curRim).lerp(this._iceTint, 0.5);
       this.mathHelixMat.uniforms.uTime.value = t;
@@ -5795,16 +6014,18 @@ export class DreamscapeEngine {
       this.mathRungMat.opacity = wMath * 0.28;
       this.mathRungMat.color.copy(this._eclipseGold).lerp(this._curKey, 0.4);
 
-      this.mathHelixGroup.position.x = -2.0 + sideBias * 0.55;
+      this.mathHelixGroup.position.set(anch.x * 0.92, anch.y * 0.58, 0);
       this.mathHelixGroup.rotation.y = t * 0.22;
 
+      const mathShiftX = (anch.x + 1.8) * 0.72;
+      const mathShiftY = anch.y * 0.55;
       for (let i = 0; i < this.mathPlaques.length; i++) {
         const pl = this.mathPlaques[i];
         const ud = pl.userData;
         ud.mat.opacity = wMath * 0.86;
         pl.position.set(
-          ud.basePos.x + sideBias * 0.42 + Math.sin(t * 0.11 + ud.phase) * 0.62,
-          ud.basePos.y + Math.cos(t * 0.13 + ud.phase) * 0.50,
+          ud.basePos.x + mathShiftX + Math.sin(t * 0.11 + ud.phase) * 0.62,
+          ud.basePos.y + mathShiftY + Math.cos(t * 0.13 + ud.phase) * 0.50,
           ud.basePos.z + Math.sin(t * 0.048 + ud.phase) * 2.2
         );
         pl.rotation.y = Math.sin(t * 0.09 + ud.phase) * 0.24;
@@ -5812,22 +6033,25 @@ export class DreamscapeEngine {
       }
     }
 
-    // World 15: Ancient Ruined Stones & Monoliths
+    // World 15: Ancient Ruined Stones & Monoliths (off-center slow glide)
     const wRuins = this.worldWeights[15];
     this.ruinsGroup.visible = wRuins > 0.008;
     if (this.ruinsGroup.visible) {
+      const anch = this._getWorldAnchor(15);
       this.ruinStoneMat.opacity = wRuins * 0.72;
       this.ruinStoneMat.color.copy(this._stoneGlow).lerp(this._curRim, 0.28);
       this.ruinStoneMat.emissive.copy(this._curKey).multiplyScalar(0.28);
       this.ruinRimMat.opacity = wRuins * 0.36;
       this.ruinRimMat.color.copy(this._curRim).lerp(this._iceTint, 0.4);
 
+      const ruinShiftX = (anch.x + 1.8) * 0.76;
+      const ruinShiftY = anch.y * 0.55;
       for (let i = 0; i < this.ruinPieces.length; i++) {
         const rp = this.ruinPieces[i];
         const ud = rp.userData;
         rp.position.set(
-          ud.basePos.x + sideBias * 0.45 + Math.sin(t * 0.06 + ud.phase) * 0.45,
-          ud.basePos.y + Math.sin(t * 0.15 + ud.phase) * ud.amp,
+          ud.basePos.x + ruinShiftX + Math.sin(t * 0.06 + ud.phase) * 0.45,
+          ud.basePos.y + ruinShiftY + Math.sin(t * 0.15 + ud.phase) * ud.amp,
           ud.basePos.z + Math.cos(t * 0.045 + ud.phase) * 1.6
         );
         rp.rotation.y += safeDt * ud.spin;
@@ -5837,10 +6061,11 @@ export class DreamscapeEngine {
       }
     }
 
-    // World 16: Schools of Glass Fish
+    // World 16: Schools of Glass Fish (wide off-center pelagic sweep)
     const wFish = this.worldWeights[16];
     this.fishGroup.visible = wFish > 0.008;
     if (this.fishGroup.visible) {
+      const anch = this._getWorldAnchor(16);
       this.fishMat.uniforms.uTime.value = t;
       this.fishMat.uniforms.uOpacity.value = wFish * 0.78;
       this.fishMat.uniforms.uColorA.value.copy(this._mantaGlow).lerp(this._curAccent, 0.38);
@@ -5849,12 +6074,12 @@ export class DreamscapeEngine {
       for (let i = 0; i < this.fishData.length; i++) {
         const f = this.fishData[i];
         const a = t * 0.19 * f.speedScale + f.phaseOffset;
-        const px = -1.6 + sideBias * 0.5 + Math.sin(a) * 6.4 + f.laneX;
-        const py = Math.sin(a * 1.5) * 2.25 + f.laneY;
+        const px = anch.x * 0.88 + Math.sin(a) * 6.0 + f.laneX;
+        const py = anch.y * 0.68 + Math.sin(a * 1.5) * 2.0 + f.laneY;
         const pz = -9.6 + Math.cos(a * 0.85) * 4.2 + f.laneZ;
 
-        const dx = Math.cos(a) * 6.4 * 0.19 * f.speedScale;
-        const dy = Math.cos(a * 1.5) * 2.25 * 0.285 * f.speedScale;
+        const dx = Math.cos(a) * 6.0 * 0.19 * f.speedScale;
+        const dy = Math.cos(a * 1.5) * 2.0 * 0.285 * f.speedScale;
         const dz = -Math.sin(a * 0.85) * 4.2 * 0.1615 * f.speedScale;
 
         this._dummy.position.set(px, py, pz);
@@ -5870,10 +6095,11 @@ export class DreamscapeEngine {
       this.fishMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // World 17: Nautilus Shell Spiral
+    // World 17: Nautilus Shell Spiral (off-center hero glide + counter-balanced distant echo)
     const wNautilus = this.worldWeights[17];
     this.nautilusGroup.visible = wNautilus > 0.008;
     if (this.nautilusGroup.visible) {
+      const anch = this._getWorldAnchor(17);
       this.nautilusShellMat.uniforms.uTime.value = t;
       this.nautilusShellMat.uniforms.uOpacity.value = wNautilus * 0.72;
       this.nautilusShellMat.uniforms.uColorA.value.copy(this._eclipseGold).lerp(this._curKey, 0.45);
@@ -5884,8 +6110,8 @@ export class DreamscapeEngine {
       this.nautilusSiphonMat.color.copy(this._curKey).lerp(this._eclipseGold, 0.5);
 
       this.nautilusHero.position.set(
-        -1.5 + sideBias * 0.6 + Math.sin(t * 0.08) * 0.85,
-        0.15 + Math.cos(t * 0.09) * 0.55,
+        anch.x + Math.sin(t * 0.08) * 0.75,
+        anch.y + Math.cos(t * 0.09) * 0.50,
         -8.2 + Math.sin(t * 0.048) * 2.4
       );
       this.nautilusHero.rotation.set(
@@ -5894,9 +6120,10 @@ export class DreamscapeEngine {
         t * 0.065
       );
 
+      // Counter-balance distant echo shell in the opposite quadrant
       this.nautilusEcho.position.set(
-        -5.8 + sideBias * 0.25 + Math.cos(t * 0.07) * 0.75,
-        2.1 + Math.sin(t * 0.10) * 0.55,
+        (-anch.x * 0.52 - 2.0) * stageScaleX + Math.cos(t * 0.07) * 0.75,
+        -anch.y * 0.48 + 0.65 + Math.sin(t * 0.10) * 0.55,
         -13.2 + Math.cos(t * 0.042) * 2.0
       );
       this.nautilusEcho.rotation.set(
