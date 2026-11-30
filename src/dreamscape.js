@@ -210,7 +210,7 @@ const ATMOS_TYPES = [
   'lanterns', 'comets', 'mist', 'pollen', 'glyphDust',
 ];
 
-// Layer 3: Subjects — Top Interchangeable Translucent 3D Elements (0..20)
+// Layer 3: Subjects — Top Interchangeable Translucent 3D Elements (0..17)
 const THREE_WORLDS = [
   { id: 0, key: 'tunnel', noun: 'Sanctuary', realm: 'science', aquatic: false },
   { id: 1, key: 'planet', noun: 'Horizon', realm: 'space', aquatic: false },
@@ -226,13 +226,10 @@ const THREE_WORLDS = [
   { id: 11, key: 'constellations', noun: 'Constellation', realm: 'space', aquatic: false },
   { id: 12, key: 'eclipse', noun: 'Corona', realm: 'space', aquatic: false },
   { id: 13, key: 'manta', noun: 'Manta', realm: 'sea', aquatic: true },
-  { id: 14, key: 'periodic', noun: 'Elements', realm: 'science', aquatic: false },
-  { id: 15, key: 'mathSymbols', noun: 'Theorem', realm: 'science', aquatic: false },
-  { id: 16, key: 'chess', noun: 'Gambit', realm: 'artifacts', aquatic: false },
-  { id: 17, key: 'dominoes', noun: 'Cascade', realm: 'artifacts', aquatic: false },
-  { id: 18, key: 'ruinedStones', noun: 'Monolith', realm: 'earth', aquatic: false },
-  { id: 19, key: 'glassFish', noun: 'Shoal', realm: 'sea', aquatic: true },
-  { id: 20, key: 'nautilus', noun: 'Nautilus', realm: 'sea', aquatic: true },
+  { id: 14, key: 'mathSymbols', noun: 'Theorem', realm: 'science', aquatic: false },
+  { id: 15, key: 'ruinedStones', noun: 'Monolith', realm: 'earth', aquatic: false },
+  { id: 16, key: 'glassFish', noun: 'Shoal', realm: 'sea', aquatic: true },
+  { id: 17, key: 'nautilus', noun: 'Nautilus', realm: 'sea', aquatic: true },
 ];
 
 // 4-Clock Asynchronous Polyrhythmic Timings (prime-offset durations + +/-7..9s jitter per transition)
@@ -1946,7 +1943,7 @@ export class DreamscapeEngine {
     this._initPollenFX();
     this._initGlyphDustFX();
 
-    // Layer 3: 20 Active 3D Top Subjects (+ world 5 Open Vista = 21 cards)
+    // Layer 3: 17 Active 3D Top Subjects (+ world 5 Open Vista = 18 cards)
     this._initSacredTunnel();
     this._initExoplanet();
     this._initBioluminescence();
@@ -1960,10 +1957,7 @@ export class DreamscapeEngine {
     this._initConstellations();
     this._initSolarEclipse();
     this._initMantaRay();
-    this._initPeriodicElements();
     this._initMathSymbols();
-    this._initAstralChess();
-    this._initGlassDominoes();
     this._initRuinedStones();
     this._initGlassFish();
     this._initNautilusSpiral();
@@ -4172,162 +4166,7 @@ export class DreamscapeEngine {
     this.scene.add(this.mantaGroup);
   }
 
-  // 3D WORLD 14: Periodic Table Element Tiles (8 translucent frosted-glass luminous element tiles + orbital rings)
-  _initPeriodicElements() {
-    this.periodicGroup = new THREE.Group();
-    this.periodicTiles = [];
-
-    const elements = [
-      { num: '79', sym: 'Au', name: 'GOLD', mass: '196.97', accent: '#fde68a', pos: [-1.8, 0.85, -7.2] },
-      { num: '2',  sym: 'He', name: 'HELIUM', mass: '4.003', accent: '#bae6fd', pos: [-5.6, 2.35, -10.8] },
-      { num: '6',  sym: 'C',  name: 'CARBON', mass: '12.011', accent: '#cbd5e1', pos: [1.9, 2.2, -10.2] },
-      { num: '10', sym: 'Ne', name: 'NEON', mass: '20.180', accent: '#f9a8d4', pos: [-5.9, -1.65, -9.6] },
-      { num: '8',  sym: 'O',  name: 'OXYGEN', mass: '15.999', accent: '#7dd3fc', pos: [1.5, -1.85, -9.4] },
-      { num: '26', sym: 'Fe', name: 'IRON', mass: '55.845', accent: '#fdba74', pos: [-2.1, -2.55, -12.6] },
-      { num: '47', sym: 'Ag', name: 'SILVER', mass: '107.87', accent: '#e2e8f0', pos: [-8.2, 0.25, -13.4] },
-      { num: '22', sym: 'Ti', name: 'TITANIUM', mass: '47.867', accent: '#a5b4fc', pos: [4.2, 0.35, -13.2] },
-    ];
-
-    const tileGeo = new THREE.BoxGeometry(1.52, 1.88, 0.065);
-    const faceGeo = new THREE.PlaneGeometry(1.48, 1.84);
-    const frameGeo = new THREE.EdgesGeometry(tileGeo);
-    const orbitGeo = new THREE.TorusGeometry(1.18, 0.012, 8, 64);
-
-    this.periodicGlassMat = new THREE.MeshPhysicalMaterial({
-      color: 0xdbeafe,
-      emissive: 0x1e293b,
-      emissiveIntensity: 0.22,
-      roughness: 0.16,
-      metalness: 0.15,
-      clearcoat: 1.0,
-      transparent: true,
-      opacity: 0.0,
-      depthWrite: false,
-    });
-    this.periodicEdgeMat = new THREE.LineBasicMaterial({
-      color: 0xe0f2fe,
-      transparent: true,
-      opacity: 0.0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    this.periodicOrbitMat = new THREE.MeshBasicMaterial({
-      color: 0xfde68a,
-      transparent: true,
-      opacity: 0.0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-
-    const maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
-    for (let i = 0; i < elements.length; i++) {
-      const el = elements[i];
-      const canvas = document.createElement('canvas');
-      canvas.width = 256;
-      canvas.height = 320;
-      const ctx = canvas.getContext('2d');
-      ctx.clearRect(0, 0, 256, 320);
-
-      // Soft translucent luminous card wash
-      const grad = ctx.createLinearGradient(0, 0, 256, 320);
-      grad.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
-      grad.addColorStop(1, 'rgba(148, 163, 184, 0.04)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(10, 10, 236, 300);
-
-      // Delicate inner hairline border
-      ctx.strokeStyle = el.accent;
-      ctx.globalAlpha = 0.65;
-      ctx.lineWidth = 2.5;
-      ctx.strokeRect(14, 14, 228, 292);
-      ctx.globalAlpha = 1.0;
-
-      // Atomic number & mass
-      ctx.fillStyle = el.accent;
-      ctx.font = '600 28px system-ui, -apple-system, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillText(el.num, 26, 26);
-
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-      ctx.font = '400 18px ui-monospace, monospace';
-      ctx.textAlign = 'right';
-      ctx.fillText(el.mass, 230, 30);
-
-      // Hero element symbol
-      ctx.shadowColor = el.accent;
-      ctx.shadowBlur = 18;
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '300 112px Georgia, "Times New Roman", serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(el.sym, 128, 156);
-      ctx.shadowBlur = 0;
-
-      // Element name
-      ctx.fillStyle = el.accent;
-      ctx.font = '600 20px system-ui, -apple-system, sans-serif';
-      ctx.fillText(el.name, 128, 252);
-
-      // Subtle decorative atomic orbital ticks at bottom
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(64, 278);
-      ctx.lineTo(192, 278);
-      ctx.stroke();
-
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = maxAniso;
-      tex.needsUpdate = true;
-      this._ownedTextures.push(tex);
-
-      const faceMat = new THREE.MeshBasicMaterial({
-        map: tex,
-        transparent: true,
-        opacity: 0.0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      });
-
-      const holder = new THREE.Group();
-      const glassSlab = new THREE.Mesh(tileGeo, this.periodicGlassMat);
-      const frontFace = new THREE.Mesh(faceGeo, faceMat);
-      frontFace.position.z = 0.036;
-      const backFace = new THREE.Mesh(faceGeo, faceMat);
-      backFace.position.z = -0.036;
-      backFace.rotation.y = Math.PI;
-      const edgeFrame = new THREE.LineSegments(frameGeo, this.periodicEdgeMat);
-      holder.add(glassSlab, frontFace, backFace, edgeFrame);
-
-      let orbitRing = null;
-      if (i < 3) {
-        orbitRing = new THREE.Mesh(orbitGeo, this.periodicOrbitMat);
-        orbitRing.rotation.set(0.95 + i * 0.3, 0.35 * i, 0.25);
-        holder.add(orbitRing);
-      }
-
-      const basePos = new THREE.Vector3(el.pos[0], el.pos[1], el.pos[2]);
-      holder.position.copy(basePos);
-      holder.userData = {
-        basePos,
-        faceMat,
-        orbitRing,
-        phase: i * 1.15 + Math.random() * 0.6,
-        bobSpeed: 0.14 + (i % 3) * 0.03,
-        rotSpeed: (i % 2 === 0 ? 1 : -1) * (0.08 + (i % 4) * 0.02),
-      };
-      this.periodicGroup.add(holder);
-      this.periodicTiles.push(holder);
-    }
-
-    this.periodicGroup.visible = false;
-    this.scene.add(this.periodicGroup);
-  }
-
-  // 3D WORLD 15: Famous Math & Science Symbols / Equations (6 etched glass plaques + sculpted glowing double-helix)
+  // 3D WORLD 14: Famous Math & Science Symbols / Equations (6 etched glass plaques + sculpted glowing double-helix)
   _initMathSymbols() {
     this.mathGroup = new THREE.Group();
     this.mathPlaques = [];
@@ -4479,272 +4318,7 @@ export class DreamscapeEngine {
     this.scene.add(this.mathGroup);
   }
 
-  // 3D WORLD 16: Astral Chess Set (5 lathe-sculpted translucent crystal chess pieces drifting in calm zero-G)
-  _initAstralChess() {
-    this.chessGroup = new THREE.Group();
-    this.chessPieces = [];
-
-    this.chessGlassMat = new THREE.ShaderMaterial({
-      vertexShader: ICE_CRYSTAL_VERTEX_SHADER,
-      fragmentShader: ICE_CRYSTAL_FRAGMENT_SHADER,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      uniforms: {
-        uTime: { value: 0 },
-        uColorA: { value: new THREE.Color('#e0f2fe') },
-        uColorB: { value: new THREE.Color('#c084fc') },
-        uOpacity: { value: 0.0 },
-      },
-    });
-    this.chessRingMat = new THREE.MeshBasicMaterial({
-      color: 0xfde68a,
-      transparent: true,
-      opacity: 0.0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-
-    const makeLathe = (pts) => {
-      const vecs = pts.map(([r, y]) => new THREE.Vector2(r, y));
-      const g = new THREE.LatheGeometry(vecs, 28);
-      g.center();
-      return g;
-    };
-
-    // 1. King (stepped pedestal, slender stem, flared crown + delicate sculpted finial cross)
-    const buildKing = () => {
-      const grp = new THREE.Group();
-      const body = new THREE.Mesh(makeLathe([
-        [0.0, 0.0], [0.68, 0.0], [0.66, 0.18], [0.54, 0.32], [0.46, 0.48],
-        [0.28, 0.85], [0.24, 1.55], [0.42, 1.72], [0.30, 1.84], [0.46, 2.30], [0.34, 2.52], [0.0, 2.58],
-      ]), this.chessGlassMat);
-      const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.48, 0.11), this.chessGlassMat);
-      crossV.position.y = 1.54;
-      const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.11, 0.11), this.chessGlassMat);
-      crossH.position.y = 1.60;
-      const baseHalo = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.015, 8, 48), this.chessRingMat);
-      baseHalo.rotation.x = Math.PI / 2;
-      baseHalo.position.y = -1.26;
-      grp.add(body, crossV, crossH, baseHalo);
-      return grp;
-    };
-
-    // 2. Queen (graceful hourglass spire + coronet + 6 pearl crown orbs)
-    const buildQueen = () => {
-      const grp = new THREE.Group();
-      const body = new THREE.Mesh(makeLathe([
-        [0.0, 0.0], [0.64, 0.0], [0.60, 0.16], [0.48, 0.34], [0.26, 0.92],
-        [0.22, 1.50], [0.40, 1.68], [0.28, 1.82], [0.48, 2.24], [0.22, 2.38], [0.0, 2.44],
-      ]), this.chessGlassMat);
-      const orbGeo = new THREE.SphereGeometry(0.065, 12, 10);
-      for (let k = 0; k < 6; k++) {
-        const a = (k / 6) * Math.PI * 2;
-        const orb = new THREE.Mesh(orbGeo, this.chessGlassMat);
-        orb.position.set(Math.cos(a) * 0.44, 1.12, Math.sin(a) * 0.44);
-        grp.add(orb);
-      }
-      const crownOrb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), this.chessGlassMat);
-      crownOrb.position.y = 1.32;
-      const baseHalo = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.015, 8, 48), this.chessRingMat);
-      baseHalo.rotation.x = Math.PI / 2;
-      baseHalo.position.y = -1.20;
-      grp.add(body, crownOrb, baseHalo);
-      return grp;
-    };
-
-    // 3. Rook (flared bastion tower + 4 beveled crenelations)
-    const buildRook = () => {
-      const grp = new THREE.Group();
-      const body = new THREE.Mesh(makeLathe([
-        [0.0, 0.0], [0.60, 0.0], [0.56, 0.18], [0.46, 0.32], [0.36, 0.56],
-        [0.32, 1.48], [0.48, 1.62], [0.48, 1.92], [0.36, 1.92], [0.0, 1.92],
-      ]), this.chessGlassMat);
-      const merlonGeo = new THREE.BoxGeometry(0.22, 0.24, 0.16);
-      for (let k = 0; k < 4; k++) {
-        const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
-        const m = new THREE.Mesh(merlonGeo, this.chessGlassMat);
-        m.position.set(Math.cos(a) * 0.38, 1.06, Math.sin(a) * 0.38);
-        m.rotation.y = -a;
-        grp.add(m);
-      }
-      const baseHalo = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.014, 8, 44), this.chessRingMat);
-      baseHalo.rotation.x = Math.PI / 2;
-      baseHalo.position.y = -0.94;
-      grp.add(body, baseHalo);
-      return grp;
-    };
-
-    // 4. Bishop (slender tall stem + mitre bulb + top finial sphere)
-    const buildBishop = () => {
-      const grp = new THREE.Group();
-      const body = new THREE.Mesh(makeLathe([
-        [0.0, 0.0], [0.56, 0.0], [0.52, 0.16], [0.42, 0.32], [0.24, 0.86],
-        [0.22, 1.38], [0.36, 1.52], [0.24, 1.64], [0.36, 1.92], [0.26, 2.24], [0.0, 2.40],
-      ]), this.chessGlassMat);
-      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 12), this.chessGlassMat);
-      finial.position.y = 1.28;
-      const baseHalo = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.014, 8, 44), this.chessRingMat);
-      baseHalo.rotation.x = Math.PI / 2;
-      baseHalo.position.y = -1.18;
-      grp.add(body, finial, baseHalo);
-      return grp;
-    };
-
-    // 5. Pawn (sculpted classic base + curved stem + collar + crystal sphere head)
-    const buildPawn = () => {
-      const grp = new THREE.Group();
-      const body = new THREE.Mesh(makeLathe([
-        [0.0, 0.0], [0.48, 0.0], [0.45, 0.14], [0.36, 0.28], [0.20, 0.78],
-        [0.18, 1.10], [0.30, 1.20], [0.18, 1.28], [0.0, 1.30],
-      ]), this.chessGlassMat);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 16), this.chessGlassMat);
-      head.position.y = 0.88;
-      const baseHalo = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.013, 8, 40), this.chessRingMat);
-      baseHalo.rotation.x = Math.PI / 2;
-      baseHalo.position.y = -0.64;
-      grp.add(body, head, baseHalo);
-      return grp;
-    };
-
-    const specs = [
-      { piece: buildKing(),   pos: [-1.8, 0.2, -7.8],  scale: 1.18, tilt: 0.14, phase: 0.0 },
-      { piece: buildQueen(),  pos: [-5.4, 1.4, -10.6], scale: 1.05, tilt: -0.18, phase: 1.4 },
-      { piece: buildBishop(), pos: [2.2, 1.5, -10.8],  scale: 0.98, tilt: 0.20, phase: 2.8 },
-      { piece: buildRook(),   pos: [-5.6, -2.0, -12.4], scale: 0.95, tilt: -0.15, phase: 4.1 },
-      { piece: buildPawn(),   pos: [1.6, -2.1, -9.2],  scale: 0.96, tilt: 0.24, phase: 5.3 },
-    ];
-
-    for (let i = 0; i < specs.length; i++) {
-      const sp = specs[i];
-      const basePos = new THREE.Vector3(sp.pos[0], sp.pos[1], sp.pos[2]);
-      sp.piece.position.copy(basePos);
-      sp.piece.scale.setScalar(sp.scale);
-      sp.piece.userData = { basePos, tilt: sp.tilt, phase: sp.phase, spinSpeed: 0.12 + (i % 3) * 0.04 };
-      this.chessGroup.add(sp.piece);
-      this.chessPieces.push(sp.piece);
-    }
-
-    this.chessGroup.visible = false;
-    this.scene.add(this.chessGroup);
-  }
-
-  // 3D WORLD 17: Zero-G Glass Dominoes (7 beveled translucent obsidian-glass dominoes gliding along a gentle S-curve)
-  _initGlassDominoes() {
-    this.dominoGroup = new THREE.Group();
-    this.dominoes = [];
-
-    // Beveled rounded-rectangle domino body
-    const w = 0.88, h = 1.76, r = 0.12;
-    const shape = new THREE.Shape();
-    shape.moveTo(-w / 2 + r, -h / 2);
-    shape.lineTo(w / 2 - r, -h / 2);
-    shape.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r);
-    shape.lineTo(w / 2, h / 2 - r);
-    shape.quadraticCurveTo(w / 2, h / 2, w / 2 - r, h / 2);
-    shape.lineTo(-w / 2 + r, h / 2);
-    shape.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r);
-    shape.lineTo(-w / 2, -h / 2 + r);
-    shape.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
-
-    const bodyGeo = new THREE.ExtrudeGeometry(shape, {
-      depth: 0.16,
-      bevelEnabled: true,
-      bevelThickness: 0.045,
-      bevelSize: 0.04,
-      bevelSegments: 2,
-      curveSegments: 8,
-    });
-    bodyGeo.center();
-
-    const edgeGeo = new THREE.EdgesGeometry(bodyGeo, 24);
-    const barGeo = new THREE.BoxGeometry(0.68, 0.032, 0.27);
-    const pipGeo = new THREE.SphereGeometry(0.068, 12, 10);
-
-    this.dominoBodyMat = new THREE.MeshPhysicalMaterial({
-      color: 0x0f172a,
-      emissive: 0x1e293b,
-      emissiveIntensity: 0.35,
-      roughness: 0.12,
-      metalness: 0.25,
-      clearcoat: 1.0,
-      transparent: true,
-      opacity: 0.0,
-      depthWrite: false,
-    });
-    this.dominoEdgeMat = new THREE.LineBasicMaterial({
-      color: 0xbae6fd,
-      transparent: true,
-      opacity: 0.0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    this.dominoPipMat = new THREE.MeshBasicMaterial({
-      color: 0xfef08a,
-      transparent: true,
-      opacity: 0.0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-
-    const pipLayouts = {
-      1: [[0, 0]],
-      2: [[-0.22, 0.22], [0.22, -0.22]],
-      3: [[-0.22, 0.22], [0, 0], [0.22, -0.22]],
-      4: [[-0.22, 0.22], [0.22, 0.22], [-0.22, -0.22], [0.22, -0.22]],
-      5: [[-0.22, 0.22], [0.22, 0.22], [0, 0], [-0.22, -0.22], [0.22, -0.22]],
-      6: [[-0.22, 0.24], [0.22, 0.24], [-0.22, 0], [0.22, 0], [-0.22, -0.24], [0.22, -0.24]],
-    };
-
-    const pairs = [
-      [6, 4], [5, 5], [3, 2], [6, 1], [4, 3], [5, 2], [2, 1],
-    ];
-
-    for (let i = 0; i < pairs.length; i++) {
-      const [topVal, botVal] = pairs[i];
-      const tile = new THREE.Group();
-      const body = new THREE.Mesh(bodyGeo, this.dominoBodyMat);
-      const edges = new THREE.LineSegments(edgeGeo, this.dominoEdgeMat);
-      const divider = new THREE.Mesh(barGeo, this.dominoPipMat);
-      tile.add(body, edges, divider);
-
-      const addHalfPips = (val, yCenter) => {
-        const pts = pipLayouts[val] || [];
-        for (let p = 0; p < pts.length; p++) {
-          const [px, py] = pts[p];
-          const frontPip = new THREE.Mesh(pipGeo, this.dominoPipMat);
-          frontPip.position.set(px, yCenter + py, 0.125);
-          const backPip = new THREE.Mesh(pipGeo, this.dominoPipMat);
-          backPip.position.set(px, yCenter + py, -0.125);
-          tile.add(frontPip, backPip);
-        }
-      };
-      addHalfPips(topVal, 0.44);
-      addHalfPips(botVal, -0.44);
-
-      const frac = i / (pairs.length - 1);
-      const basePos = new THREE.Vector3(
-        -6.6 + frac * 9.8,
-        Math.sin(frac * Math.PI * 1.45 - 0.4) * 2.15,
-        -7.2 - Math.cos(frac * Math.PI) * 3.4 - 2.0
-      );
-      tile.position.copy(basePos);
-      tile.userData = {
-        basePos,
-        frac,
-        phase: i * 0.85,
-        baseTiltZ: -0.35 + frac * 0.72,
-      };
-      this.dominoGroup.add(tile);
-      this.dominoes.push(tile);
-    }
-
-    this.dominoGroup.visible = false;
-    this.scene.add(this.dominoGroup);
-  }
-
-  // 3D WORLD 18: Ancient Ruined Stones & Monoliths (floating weathered archway, fluted broken columns & rune monoliths)
+  // 3D WORLD 15: Ancient Ruined Stones & Monoliths (floating weathered archway, fluted broken columns & rune monoliths)
   _initRuinedStones() {
     this.ruinsGroup = new THREE.Group();
     this.ruinPieces = [];
@@ -6208,36 +5782,8 @@ export class DreamscapeEngine {
       }
     }
 
-    // World 14: Periodic Table Element Tiles
-    const wPeriodic = this.worldWeights[14];
-    this.periodicGroup.visible = wPeriodic > 0.008;
-    if (this.periodicGroup.visible) {
-      this.periodicGlassMat.opacity = wPeriodic * 0.18;
-      this.periodicGlassMat.emissive.copy(this._curRim);
-      this.periodicEdgeMat.opacity = wPeriodic * 0.44;
-      this.periodicEdgeMat.color.copy(this._curRim).lerp(this._iceTint, 0.45);
-      this.periodicOrbitMat.opacity = wPeriodic * 0.24;
-      this.periodicOrbitMat.color.copy(this._eclipseGold).lerp(this._curKey, 0.45);
-
-      for (let i = 0; i < this.periodicTiles.length; i++) {
-        const tile = this.periodicTiles[i];
-        const ud = tile.userData;
-        ud.faceMat.opacity = wPeriodic * 0.88;
-        tile.position.set(
-          ud.basePos.x + sideBias * 0.45 + Math.sin(t * ud.bobSpeed + ud.phase) * 0.55,
-          ud.basePos.y + Math.cos(t * ud.bobSpeed * 1.15 + ud.phase) * 0.48,
-          ud.basePos.z + Math.sin(t * 0.05 + ud.phase) * 2.1
-        );
-        tile.rotation.y = Math.sin(t * ud.rotSpeed + ud.phase) * 0.34;
-        tile.rotation.x = Math.cos(t * 0.09 + ud.phase) * 0.12;
-        if (ud.orbitRing) {
-          ud.orbitRing.rotation.z = t * 0.32 + ud.phase;
-        }
-      }
-    }
-
-    // World 15: Famous Math Symbols & Equations
-    const wMath = this.worldWeights[15];
+    // World 14: Famous Math Symbols & Equations
+    const wMath = this.worldWeights[14];
     this.mathGroup.visible = wMath > 0.008;
     if (this.mathGroup.visible) {
       this.mathBorderMat.opacity = wMath * 0.34;
@@ -6266,61 +5812,8 @@ export class DreamscapeEngine {
       }
     }
 
-    // World 16: Astral Chess Set
-    const wChess = this.worldWeights[16];
-    this.chessGroup.visible = wChess > 0.008;
-    if (this.chessGroup.visible) {
-      this.chessGlassMat.uniforms.uTime.value = t;
-      this.chessGlassMat.uniforms.uOpacity.value = wChess * 0.72;
-      this.chessGlassMat.uniforms.uColorA.value.copy(this._iceTint).lerp(this._curKey, 0.42);
-      this.chessGlassMat.uniforms.uColorB.value.copy(this._curAccent).lerp(this._curRim, 0.52);
-      this.chessRingMat.opacity = wChess * 0.34;
-      this.chessRingMat.color.copy(this._eclipseGold).lerp(this._curKey, 0.4);
-
-      for (let i = 0; i < this.chessPieces.length; i++) {
-        const p = this.chessPieces[i];
-        const ud = p.userData;
-        p.position.set(
-          ud.basePos.x + sideBias * 0.45 + Math.sin(t * 0.09 + ud.phase) * 0.65,
-          ud.basePos.y + Math.cos(t * 0.13 + ud.phase) * 0.55,
-          ud.basePos.z + Math.sin(t * 0.05 + ud.phase) * 2.4
-        );
-        p.rotation.y = t * ud.spinSpeed + ud.phase;
-        p.rotation.z = ud.tilt + Math.sin(t * 0.14 + ud.phase) * 0.08;
-        p.rotation.x = Math.cos(t * 0.11 + ud.phase) * 0.09;
-      }
-    }
-
-    // World 17: Zero-G Glass Dominoes
-    const wDomino = this.worldWeights[17];
-    this.dominoGroup.visible = wDomino > 0.008;
-    if (this.dominoGroup.visible) {
-      this.dominoBodyMat.opacity = wDomino * 0.46;
-      this.dominoBodyMat.emissive.copy(this._curAccent).multiplyScalar(0.35);
-      this.dominoEdgeMat.opacity = wDomino * 0.55;
-      this.dominoEdgeMat.color.copy(this._curRim).lerp(this._iceTint, 0.45);
-      this.dominoPipMat.opacity = wDomino * 0.88;
-      this.dominoPipMat.color.copy(this._eclipseGold).lerp(this._curKey, 0.4);
-
-      for (let i = 0; i < this.dominoes.length; i++) {
-        const dm = this.dominoes[i];
-        const ud = dm.userData;
-        const wave = Math.sin(t * 0.24 - ud.frac * 3.4);
-        dm.position.set(
-          ud.basePos.x + sideBias * 0.42 + Math.sin(t * 0.10 + ud.phase) * 0.55,
-          ud.basePos.y + wave * 0.72,
-          ud.basePos.z + Math.cos(t * 0.06 + ud.phase) * 1.9
-        );
-        dm.rotation.set(
-          Math.sin(t * 0.14 + ud.phase) * 0.34,
-          t * 0.14 + ud.phase,
-          ud.baseTiltZ + wave * 0.28
-        );
-      }
-    }
-
-    // World 18: Ancient Ruined Stones & Monoliths
-    const wRuins = this.worldWeights[18];
+    // World 15: Ancient Ruined Stones & Monoliths
+    const wRuins = this.worldWeights[15];
     this.ruinsGroup.visible = wRuins > 0.008;
     if (this.ruinsGroup.visible) {
       this.ruinStoneMat.opacity = wRuins * 0.72;
@@ -6344,8 +5837,8 @@ export class DreamscapeEngine {
       }
     }
 
-    // World 19: Schools of Glass Fish
-    const wFish = this.worldWeights[19];
+    // World 16: Schools of Glass Fish
+    const wFish = this.worldWeights[16];
     this.fishGroup.visible = wFish > 0.008;
     if (this.fishGroup.visible) {
       this.fishMat.uniforms.uTime.value = t;
@@ -6377,8 +5870,8 @@ export class DreamscapeEngine {
       this.fishMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // World 20: Nautilus Shell Spiral
-    const wNautilus = this.worldWeights[20];
+    // World 17: Nautilus Shell Spiral
+    const wNautilus = this.worldWeights[17];
     this.nautilusGroup.visible = wNautilus > 0.008;
     if (this.nautilusGroup.visible) {
       this.nautilusShellMat.uniforms.uTime.value = t;
