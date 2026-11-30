@@ -179,45 +179,59 @@ const PALETTES = [
   },
 ];
 
-// Layer 1 Full-Screen Procedural Shader Worlds (0..12)
+// ============================================================
+// 3-LAYER VISUAL FOUNDATION (Back -> Middle -> Front)
+// Strictly 1 Canvas + 1 Atmosphere + 1 Subject/Open Vista at a time
+// ============================================================
+
+// Layer 1: Canvas — Full-Screen Procedural Foundation Graphics (0..15)
 const SHADER_WORLDS = [
-  { id: 0, key: 'julia', noun: 'Filament', aquatic: false },
-  { id: 1, key: 'kaleidoscope', noun: 'Mandala', aquatic: false },
-  { id: 2, key: 'stainedGlass', noun: 'Cathedral', aquatic: false },
-  { id: 3, key: 'nebula', noun: 'Supernova', aquatic: false },
-  { id: 4, key: 'caustics', noun: 'Caustics', aquatic: true },
-  { id: 5, key: 'aurora', noun: 'Aurora', aquatic: false },
-  { id: 6, key: 'liquidOil', noun: 'Mirage', aquatic: false },
-  { id: 7, key: 'prismGeode', noun: 'Prism', aquatic: false },
-  { id: 8, key: 'mycelium', noun: 'Mycelium', aquatic: false },
-  { id: 9, key: 'canopy', noun: 'Canopy', aquatic: false },
-  { id: 10, key: 'cloudscape', noun: 'Cirrus', aquatic: false },
-  { id: 11, key: 'silkFire', noun: 'Ember', aquatic: false },
-  { id: 12, key: 'stormLightning', noun: 'Tempest', aquatic: false },
+  { id: 0, key: 'julia', noun: 'Filament', realm: 'abstract', aquatic: false },
+  { id: 1, key: 'kaleidoscope', noun: 'Mandala', realm: 'abstract', aquatic: false },
+  { id: 2, key: 'stainedGlass', noun: 'Cathedral', realm: 'abstract', aquatic: false },
+  { id: 3, key: 'nebula', noun: 'Supernova', realm: 'space', aquatic: false },
+  { id: 4, key: 'caustics', noun: 'Caustics', realm: 'sea', aquatic: true },
+  { id: 5, key: 'aurora', noun: 'Aurora', realm: 'space', aquatic: false },
+  { id: 6, key: 'liquidOil', noun: 'Mirage', realm: 'abstract', aquatic: false },
+  { id: 7, key: 'prismGeode', noun: 'Prism', realm: 'abstract', aquatic: false },
+  { id: 8, key: 'mycelium', noun: 'Mycelium', realm: 'earth', aquatic: false },
+  { id: 9, key: 'canopy', noun: 'Canopy', realm: 'earth', aquatic: false },
+  { id: 10, key: 'cloudscape', noun: 'Cirrus', realm: 'earth', aquatic: false },
+  { id: 11, key: 'silkFire', noun: 'Ember', realm: 'abstract', aquatic: false },
+  { id: 12, key: 'stormLightning', noun: 'Tempest', realm: 'earth', aquatic: false },
+  { id: 13, key: 'dunes', noun: 'Dunes', realm: 'earth', aquatic: false },
+  { id: 14, key: 'inkWash', noun: 'Sumi', realm: 'abstract', aquatic: false },
+  { id: 15, key: 'cathedralBeams', noun: 'Solstice', realm: 'earth', aquatic: false },
 ];
 
-// Layer 2 Translucent 3D Worlds (0..13)
+// Layer 2: Atmosphere — Middle Environmental Layer Keys (0..10)
+const ATMOS_TYPES = [
+  'stars', 'underwater', 'forest', 'snow', 'rain', 'embers',
+  'lanterns', 'comets', 'mist', 'pollen', 'glyphDust',
+];
+
+// Layer 3: Subjects — Top Interchangeable Translucent 3D Elements (0..13)
 const THREE_WORLDS = [
-  { id: 0, key: 'tunnel', noun: 'Sanctuary', aquatic: false },
-  { id: 1, key: 'planet', noun: 'Horizon', aquatic: false },
-  { id: 2, key: 'biolum', noun: 'Reef', aquatic: true },
-  { id: 3, key: 'supernova', noun: 'Singularity', aquatic: false },
-  { id: 4, key: 'orrery', noun: 'Orrery', aquatic: false },
-  { id: 5, key: 'openVista', noun: 'Expanse', aquatic: false },
-  { id: 6, key: 'mushrooms', noun: 'Mycelia', aquatic: false },
-  { id: 7, key: 'willow', noun: 'Willow', aquatic: false },
-  { id: 8, key: 'icicles', noun: 'Glacier', aquatic: false },
-  { id: 9, key: 'galaxy', noun: 'Andromeda', aquatic: false },
-  { id: 10, key: 'hearts', noun: 'Pulse', aquatic: false },
-  { id: 11, key: 'constellations', noun: 'Constellation', aquatic: false },
-  { id: 12, key: 'eclipse', noun: 'Corona', aquatic: false },
-  { id: 13, key: 'manta', noun: 'Manta', aquatic: true },
+  { id: 0, key: 'tunnel', noun: 'Sanctuary', realm: 'science', aquatic: false },
+  { id: 1, key: 'planet', noun: 'Horizon', realm: 'space', aquatic: false },
+  { id: 2, key: 'biolum', noun: 'Reef', realm: 'sea', aquatic: true },
+  { id: 3, key: 'supernova', noun: 'Singularity', realm: 'space', aquatic: false },
+  { id: 4, key: 'orrery', noun: 'Orrery', realm: 'space', aquatic: false },
+  { id: 5, key: 'openVista', noun: 'Expanse', realm: 'vista', aquatic: false },
+  { id: 6, key: 'mushrooms', noun: 'Mycelia', realm: 'earth', aquatic: false },
+  { id: 7, key: 'willow', noun: 'Willow', realm: 'earth', aquatic: false },
+  { id: 8, key: 'icicles', noun: 'Glacier', realm: 'earth', aquatic: false },
+  { id: 9, key: 'galaxy', noun: 'Andromeda', realm: 'space', aquatic: false },
+  { id: 10, key: 'hearts', noun: 'Pulse', realm: 'artifacts', aquatic: false },
+  { id: 11, key: 'constellations', noun: 'Constellation', realm: 'space', aquatic: false },
+  { id: 12, key: 'eclipse', noun: 'Corona', realm: 'space', aquatic: false },
+  { id: 13, key: 'manta', noun: 'Manta', realm: 'sea', aquatic: true },
 ];
 
-// Layer 3 Modular Atmospheric FX Keys (0..7)
-const ATMOS_TYPES = ['stars', 'underwater', 'forest', 'snow', 'rain', 'embers', 'lanterns', 'comets'];
+// Thematic Subject Realms for balanced cross-category rotation
+const SUBJECT_REALMS = ['space', 'sea', 'earth', 'science', 'artifacts', 'vista'];
 
-// Harmonious 3D pairings per shader world (~70% of draws; ~30% use subtle cross-realm Dream Skew)
+// Harmonious Layer 3 Subject pairings per Layer 1 Canvas (~70% Harmonious; ~30% cross-realm Dream Skew)
 const SHADER_AFFINITY = {
   0: [0, 3, 4, 10, 11, 5],       // Julia Fractal -> Tunnel, Vortex, Orrery, Hearts, Constellations, Open Vista
   1: [0, 4, 10, 6, 3, 5],        // Kaleidoscope -> Tunnel, Orrery, Hearts, Mushrooms, Vortex, Open Vista
@@ -232,6 +246,9 @@ const SHADER_AFFINITY = {
   10: [12, 5, 11, 10, 8, 7, 1],  // Drifting Cloudscape -> Eclipse, Open Vista, Constellations, Hearts, Icicles, Willow, Exoplanet
   11: [5, 10, 12, 0, 3, 4],      // Silk Fire / Solar Flames -> Open Vista, Hearts, Eclipse, Tunnel, Vortex, Orrery
   12: [5, 11, 12, 8, 1, 9],      // Deep Storm & Silent Lightning -> Open Vista, Constellations, Eclipse, Icicles, Exoplanet, Galaxy
+  13: [5, 12, 11, 1, 10, 0],     // Desert Heat Dunes -> Open Vista, Eclipse, Constellations, Exoplanet, Hearts, Tunnel
+  14: [5, 7, 13, 10, 0, 6],      // Ink-in-Water Wash -> Open Vista, Willow, Manta, Hearts, Tunnel, Mushrooms
+  15: [5, 7, 6, 10, 0, 8],       // Sunlit Cathedral Beams -> Open Vista, Willow, Mushrooms, Hearts, Tunnel, Icicles
 };
 
 // Meditative lava-lamp timings (offset so worlds & color moods continually recombine)
@@ -823,6 +840,108 @@ const BACKDROP_FRAGMENT_SHADER = `
     return col * 0.90;
   }
 
+  // World 13: Desert Heat Dunes (layered wind-sculpted twilight sand ridges & gentle thermal horizon shimmer)
+  vec3 renderDesertDunes(vec2 p, float t) {
+    // Subtle rising heat-mirage shimmer close to the horizon
+    float mirageZone = exp(-abs(p.y + 0.08) * 3.8);
+    vec2 sp = p;
+    sp.x += sin(p.y * 18.0 - t * 1.15 + p.x * 3.0) * 0.012 * mirageZone;
+
+    // Warm desert twilight sky gradient with a soft glowing horizon band
+    float skyT = smoothstep(-0.25, 1.0, sp.y);
+    vec3 skyTop = palette(0.72 + t * 0.008) * 0.28;
+    vec3 skyHorizon = mix(palette(0.14 + t * 0.012), vec3(0.98, 0.64, 0.34), 0.36) * 0.78;
+    vec3 col = mix(skyHorizon, skyTop, pow(skyT, 0.78));
+
+    // Soft low desert sun/moon aura resting slightly left of center
+    float sunDist = length(sp - vec2(-0.42 + sin(t * 0.03) * 0.14, 0.24));
+    col += mix(palette(0.08), vec3(1.0, 0.86, 0.56), 0.48) * exp(-sunDist * 2.9) * 0.45;
+
+    // 4 parallax receding sculpted sand ridges with wind-ripple shading
+    for (int i = 0; i < 4; i++) {
+      float fi = float(i);
+      float drift = t * (0.014 + fi * 0.011);
+      float xCoord = sp.x * (0.85 + fi * 0.32) + drift + fi * 2.1;
+      float ridgeY = 0.06 - fi * 0.24
+        + sin(xCoord * 1.35) * (0.14 - fi * 0.015)
+        + cos(xCoord * 2.45 + fi * 1.4) * 0.055
+        + (fbm(vec2(xCoord * 0.9, fi * 3.1)) - 0.5) * 0.08;
+
+      float mask = smoothstep(ridgeY + 0.022, ridgeY - 0.012, sp.y);
+      float crestRim = exp(-abs(sp.y - ridgeY) * 24.0) * smoothstep(ridgeY + 0.05, ridgeY - 0.02, sp.y);
+      float slopeShadow = smoothstep(ridgeY, ridgeY - 0.42, sp.y);
+      float ripples = 0.88 + 0.12 * sin((sp.x * 16.0 + sp.y * 28.0) * (1.0 + fi * 0.2) + fbm(sp * 4.5 + fi) * 4.0);
+
+      vec3 duneTone = mix(
+        mix(palette(0.24 + fi * 0.11 + t * 0.01), vec3(0.76, 0.42, 0.22), 0.35),
+        palette(0.68 + fi * 0.06) * 0.22,
+        slopeShadow * 0.72 + (3.0 - fi) * 0.08
+      ) * ripples;
+      vec3 rimLight = mix(palette(0.08 + t * 0.015), vec3(1.0, 0.82, 0.50), 0.42) * crestRim * (0.35 + fi * 0.12);
+
+      col = mix(col, duneTone + rimLight, mask);
+    }
+
+    return col * 0.92;
+  }
+
+  // World 14: Ink-in-Water Wash (calm painterly sumi-e & watercolor plumes unfurling in liquid light)
+  vec3 renderInkWash(vec2 p, float t) {
+    float slow = t * 0.052;
+    vec2 q = p * 0.78;
+    // Double domain-warped liquid ink diffusion
+    vec2 warp1 = vec2(
+      fbm(q * 1.25 + vec2(slow, -slow * 0.6) + 1.7),
+      fbm(q * 1.25 + vec2(-slow * 0.7, slow * 0.5) + 5.2)
+    );
+    vec2 warp2 = vec2(
+      fbm(q * 1.75 + warp1 * 1.65 + vec2(0.0, slow * 0.4)),
+      fbm(q * 1.75 + warp1 * 1.65 + vec2(3.4, -slow * 0.35))
+    );
+    float plume = fbm(q * 1.45 + warp2 * 1.85);
+    float veil = fbm(q * 2.2 - warp1 * 1.15 + slow * 0.25);
+
+    // Delicate dark sumi ink core surrounded by luminous watercolor bloom edges
+    float inkDensity = smoothstep(0.34, 0.78, plume);
+    float pigmentEdge = smoothstep(0.28, 0.48, plume) * (1.0 - smoothstep(0.50, 0.74, plume));
+    float washSilk = smoothstep(0.38, 0.82, veil) * 0.55;
+
+    vec3 paperLight = palette(0.78 + p.y * 0.12 + t * 0.008) * 0.26 + vec3(0.04, 0.05, 0.08);
+    vec3 inkCore = palette(0.62 + warp2.x * 0.25) * 0.16;
+    vec3 bloomTint = palette(0.16 + warp1.y * 0.48 + t * 0.014) * (0.72 + 0.35 * washSilk);
+    vec3 goldVein = palette(0.05 + veil * 0.25) * pow(pigmentEdge, 1.4) * 0.78;
+
+    vec3 col = mix(paperLight, bloomTint, smoothstep(0.24, 0.66, plume) * 0.75);
+    col = mix(col, inkCore, inkDensity * 0.58);
+    col += goldVein + bloomTint * washSilk * 0.28;
+    return col * 0.94;
+  }
+
+  // World 15: Sunlit Cathedral Beams (diagonal volumetric god-rays streaming gently through deep atmospheric haze)
+  vec3 renderCathedralBeams(vec2 p, float t) {
+    // Rotate coordinates to align with serene diagonal light shafts from upper-left
+    vec2 rp = rot(-0.56) * (p - vec2(-0.45, 0.55));
+
+    // Multi-scale parallel shaft bands softly undulating in slow motion
+    float shaftA = 0.5 + 0.5 * sin(rp.x * 5.8 + sin(t * 0.12) * 0.9);
+    float shaftB = 0.5 + 0.5 * sin(rp.x * 11.4 - t * 0.16 + fbm(vec2(rp.x * 2.2, t * 0.04)) * 2.2);
+    float shaftC = 0.5 + 0.5 * cos(rp.x * 3.1 + t * 0.08);
+    float beams = pow(shaftA * 0.55 + shaftB * 0.30 + shaftC * 0.15, 2.2);
+
+    // Distance attenuation along the ray axis + atmospheric dust haze modulation
+    float alongRay = smoothstep(-1.45, 0.85, rp.y);
+    float haze = 0.55 + 0.45 * fbm(p * 1.45 + vec2(t * 0.025, -t * 0.018));
+    float rayIntensity = beams * alongRay * haze;
+
+    // Deep velvety cathedral interior backdrop
+    vec3 deepAir = palette(0.74 + p.y * 0.18 + t * 0.008) * (0.16 + 0.14 * smoothstep(-1.0, 1.0, p.y));
+    vec3 warmShaft = mix(palette(0.10 + shaftC * 0.18 + t * 0.012), vec3(1.0, 0.88, 0.62), 0.44);
+    vec3 haloBounce = palette(0.32 + haze * 0.3) * 0.22 * alongRay;
+
+    vec3 col = deepAir + haloBounce + warmShaft * rayIntensity * 0.98;
+    return col * 0.92;
+  }
+
   vec3 sampleWorld(float id, vec2 p, float t) {
     if (id < 0.5) return renderJulia(p, t);
     if (id < 1.5) return renderKaleidoscope(p, t);
@@ -836,7 +955,10 @@ const BACKDROP_FRAGMENT_SHADER = `
     if (id < 9.5) return renderCanopy(p, t);
     if (id < 10.5) return renderCloudscape(p, t);
     if (id < 11.5) return renderSilkFire(p, t);
-    return renderStormLightning(p, t);
+    if (id < 12.5) return renderStormLightning(p, t);
+    if (id < 13.5) return renderDesertDunes(p, t);
+    if (id < 14.5) return renderInkWash(p, t);
+    return renderCathedralBeams(p, t);
   }
 
   void main() {
@@ -1510,6 +1632,86 @@ const CONSTELLATION_LINE_FRAGMENT_SHADER = `
   }
 `;
 
+// Layer 2 Atmosphere: Soft Drifting Mist & Cloud Wisps Shader
+const MIST_WISP_VERTEX_SHADER = `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const MIST_WISP_FRAGMENT_SHADER = `
+  precision highp float;
+  varying vec2 vUv;
+  uniform float uTime;
+  uniform float uSeed;
+  uniform vec3 uColorA;
+  uniform vec3 uColorB;
+  uniform float uOpacity;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+  float vnoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+      mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+      u.y
+    );
+  }
+  void main() {
+    vec2 c = (vUv - 0.5) * 2.0;
+    float r = length(c * vec2(0.95, 1.25));
+    float radial = smoothstep(1.0, 0.12, r);
+    vec2 q = vUv * vec2(3.2, 2.2) + vec2(uTime * 0.045 + uSeed * 7.3, uSeed * 3.1);
+    float n1 = vnoise(q);
+    float n2 = vnoise(q * 2.1 - vec2(uTime * 0.03, n1 * 0.8));
+    float wisp = smoothstep(0.24, 0.86, n1 * 0.62 + n2 * 0.48) * radial * radial;
+    vec3 col = mix(uColorA, uColorB, vUv.y * 0.65 + n2 * 0.35);
+    float alpha = clamp(wisp * uOpacity, 0.0, 0.52);
+    if (alpha < 0.004) discard;
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+// Layer 2 Atmosphere: Instanced Faint Mathematical Glyph Stardust Shader
+const GLYPH_DUST_VERTEX_SHADER = `
+  attribute vec2 aCellOffset;
+  attribute float aSeed;
+  varying vec2 vAtlasUv;
+  varying float vSeed;
+  void main() {
+    vAtlasUv = uv * vec2(0.25, 0.5) + aCellOffset;
+    vSeed = aSeed;
+    gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+  }
+`;
+
+const GLYPH_DUST_FRAGMENT_SHADER = `
+  precision highp float;
+  varying vec2 vAtlasUv;
+  varying float vSeed;
+  uniform sampler2D uAtlas;
+  uniform float uTime;
+  uniform vec3 uColorA;
+  uniform vec3 uColorB;
+  uniform float uOpacity;
+  void main() {
+    vec4 tex = texture2D(uAtlas, vAtlasUv);
+    float twinkle = 0.52 + 0.48 * sin(uTime * 0.55 + vSeed * 29.0);
+    vec3 col = mix(uColorA, uColorB, fract(vSeed * 7.13));
+    float alpha = tex.a * twinkle * uOpacity;
+    if (alpha < 0.008) discard;
+    gl_FragColor = vec4(col * tex.rgb, alpha);
+  }
+`;
+
 // ============================================================
 // DREAMSCAPE ENGINE CLASS
 // ============================================================
@@ -1534,6 +1736,7 @@ export class DreamscapeEngine {
     this._eclipseGold = new THREE.Color('#fde68a');
     this._heartRose = new THREE.Color('#fb7185');
     this._mantaGlow = new THREE.Color('#38bdf8');
+    this._pollenGold = new THREE.Color('#fef08a');
     this._curPalA = new THREE.Vector3();
     this._curPalB = new THREE.Vector3();
     this._curPalC = new THREE.Vector3();
@@ -1558,9 +1761,10 @@ export class DreamscapeEngine {
     this.highFpsStreak = 0;
     this.upgradeCount = 0;
 
-    // Anti-repeat variety director history
+    // Anti-repeat realm-balanced variety director history
     this.recentShaders = [];
     this.recentWorlds3d = [];
+    this.recentRealms = [];
     this.recentAtmos = [];
 
     // Choreography timers
@@ -1580,7 +1784,7 @@ export class DreamscapeEngine {
     this.modeNameIdx = Math.floor(Math.random() * MODE_NAMES.length);
     this.lastTitleKey = '';
 
-    // 3D World weights (0..13) & 8 Atmospheric FX weights
+    // Layer 3 Subject weights (0..13) & Layer 2 Atmosphere weights (0..10)
     this.worldWeights = new Array(THREE_WORLDS.length).fill(0);
     this.atmosWeights = {
       stars: 0,
@@ -1591,6 +1795,9 @@ export class DreamscapeEngine {
       embers: 0,
       lanterns: 0,
       comets: 0,
+      mist: 0,
+      pollen: 0,
+      glyphDust: 0,
     };
     this.atmosWeights[this.stepA.atmos] = 1.0;
     this.warpClock = Math.random() * 110;
@@ -1599,7 +1806,7 @@ export class DreamscapeEngine {
     this._initScene();
     this._initBackdrop();
 
-    // Layer 3: 8 Modular Atmospheric FX Layers
+    // Layer 2: 11 Modular Atmospheric Middle Layers
     this._initWarpStarfield();
     this._initUnderwaterFX();
     this._initForestFX();
@@ -1608,8 +1815,11 @@ export class DreamscapeEngine {
     this._initEmberFX();
     this._initLanternFX();
     this._initCometFX();
+    this._initMistFX();
+    this._initPollenFX();
+    this._initGlyphDustFX();
 
-    // Layer 2: 13 Active 3D Centerpiece Worlds (+ world 5 Open Vista)
+    // Layer 3: 13 Active 3D Top Subjects (+ world 5 Open Vista)
     this._initSacredTunnel();
     this._initExoplanet();
     this._initBioluminescence();
@@ -1724,32 +1934,42 @@ export class DreamscapeEngine {
   }
 
   _pickAtmosphereForScene(shader, world3d, isDreamSkew = false) {
-    // Harmonious realm pairings by default; on ~30% Dream Skew draws, allow poetic cross-realm atmosphere blends
+    // Layer 2 Atmosphere selection: harmonious realm pairings (~70%) or poetic cross-realm Dream Skew (~30%)
+    const subjectMeta = THREE_WORLDS[world3d] || { realm: 'vista' };
     let pool = [];
+
     if (isDreamSkew) {
-      pool = ['stars', 'comets', 'lanterns', 'snow', 'embers', 'forest', 'underwater', 'rain'];
-    } else if (shader === 4 || world3d === 2 || world3d === 13) {
-      pool = ['underwater', 'underwater', 'lanterns'];
+      pool = ATMOS_TYPES;
+    } else if (shader === 4 || subjectMeta.realm === 'sea') {
+      pool = ['underwater', 'underwater', 'mist', 'lanterns'];
+    } else if (subjectMeta.realm === 'science') {
+      pool = ['glyphDust', 'glyphDust', 'stars', 'comets', 'pollen'];
+    } else if (subjectMeta.realm === 'artifacts') {
+      pool = ['pollen', 'lanterns', 'mist', 'glyphDust', 'stars'];
+    } else if (shader === 13) {
+      pool = ['pollen', 'pollen', 'mist', 'embers', 'comets'];
+    } else if (shader === 14) {
+      pool = ['mist', 'mist', 'pollen', 'lanterns', 'glyphDust'];
+    } else if (shader === 15) {
+      pool = ['pollen', 'pollen', 'mist', 'forest', 'glyphDust'];
     } else if (world3d === 6 || world3d === 7 || shader === 8 || shader === 9) {
-      pool = ['forest', 'forest', 'lanterns', 'rain', 'embers'];
+      pool = ['forest', 'forest', 'pollen', 'mist', 'lanterns', 'rain'];
     } else if (world3d === 8) {
-      pool = ['snow', 'snow', 'stars', 'comets'];
+      pool = ['snow', 'snow', 'mist', 'stars', 'comets'];
     } else if (shader === 11) {
-      pool = ['embers', 'embers', 'lanterns', 'comets'];
+      pool = ['embers', 'embers', 'lanterns', 'pollen', 'comets'];
     } else if (shader === 12) {
-      pool = ['rain', 'rain', 'comets', 'stars', 'lanterns'];
+      pool = ['rain', 'rain', 'mist', 'comets', 'stars'];
     } else if (shader === 10) {
-      pool = ['rain', 'snow', 'lanterns', 'comets', 'stars'];
+      pool = ['mist', 'rain', 'snow', 'lanterns', 'comets'];
     } else if (shader === 5 || shader === 7) {
-      pool = ['snow', 'comets', 'stars', 'lanterns'];
-    } else if (shader === 3 || world3d === 1 || world3d === 3 || world3d === 9 || world3d === 11 || world3d === 12) {
-      pool = ['stars', 'comets', 'comets', 'embers'];
-    } else if (world3d === 10) {
-      pool = ['lanterns', 'stars', 'snow', 'comets', 'embers'];
+      pool = ['snow', 'comets', 'stars', 'glyphDust', 'lanterns'];
+    } else if (shader === 3 || subjectMeta.realm === 'space') {
+      pool = ['stars', 'comets', 'comets', 'glyphDust', 'embers'];
     } else if (shader === 6) {
-      pool = ['embers', 'lanterns', 'forest', 'stars'];
+      pool = ['embers', 'pollen', 'lanterns', 'mist', 'forest'];
     } else {
-      pool = ['stars', 'comets', 'lanterns', 'embers', 'forest', 'rain', 'snow'];
+      pool = ['stars', 'comets', 'lanterns', 'pollen', 'mist', 'glyphDust', 'embers', 'forest', 'rain', 'snow'];
     }
 
     // Prefer an atmosphere that wasn't just active
@@ -1759,53 +1979,67 @@ export class DreamscapeEngine {
       : pool[Math.floor(Math.random() * pool.length)];
 
     this.recentAtmos.push(chosen);
-    if (this.recentAtmos.length > 2) this.recentAtmos.shift();
+    if (this.recentAtmos.length > 3) this.recentAtmos.shift();
     return chosen;
   }
 
   _pickNextStep(prevStep) {
-    const shaderCandidates = [];
-    for (let s = 0; s < SHADER_WORLDS.length; s++) {
-      if (!this.recentShaders.includes(s)) shaderCandidates.push(s);
-    }
-    const shader = shaderCandidates.length > 0
-      ? shaderCandidates[Math.floor(Math.random() * shaderCandidates.length)]
-      : Math.floor(Math.random() * SHADER_WORLDS.length);
+    // 1. Realm-Balanced Layer 3 Subject selection (pick an unplayed Realm first so Space never dominates)
+    let realmCandidates = SUBJECT_REALMS.filter((r) => !this.recentRealms.includes(r));
+    if (realmCandidates.length === 0) realmCandidates = SUBJECT_REALMS;
+    const chosenRealm = realmCandidates[Math.floor(Math.random() * realmCandidates.length)];
 
-    const affinity = SHADER_AFFINITY[shader] || [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
-    // ~30% subtle cross-realm "Dream Skew" fusion: pair a centerpiece from another realm while preserving 1+1+1 calm density
+    const realmSubjects = [];
+    for (let w = 0; w < THREE_WORLDS.length; w++) {
+      if (THREE_WORLDS[w].realm === chosenRealm) realmSubjects.push(w);
+    }
+    let subjectCandidates = realmSubjects.filter((w) => !this.recentWorlds3d.includes(w));
+    if (subjectCandidates.length === 0) {
+      subjectCandidates = realmSubjects.filter((w) => !prevStep || w !== prevStep.world3d);
+    }
+    if (subjectCandidates.length === 0) subjectCandidates = realmSubjects;
+    const world3d = subjectCandidates[Math.floor(Math.random() * subjectCandidates.length)];
+
+    // 2. Layer 1 Canvas selection (~70% Harmonious with chosen Subject, ~30% subtle cross-realm Dream Skew)
     const isDreamSkew = prevStep !== null && Math.random() < 0.30;
-    let worldPool = affinity;
-    if (isDreamSkew) {
-      const crossRealm = [];
-      for (let w = 0; w < THREE_WORLDS.length; w++) {
-        if (!affinity.includes(w) && !this.recentWorlds3d.includes(w)) {
-          crossRealm.push(w);
-        }
+    const harmoniousShaders = [];
+    const skewShaders = [];
+    for (let s = 0; s < SHADER_WORLDS.length; s++) {
+      if (this.recentShaders.includes(s)) continue;
+      const aff = SHADER_AFFINITY[s] || [];
+      if (aff.includes(world3d)) harmoniousShaders.push(s);
+      else skewShaders.push(s);
+    }
+
+    let shaderPool = isDreamSkew ? skewShaders : harmoniousShaders;
+    if (shaderPool.length === 0) shaderPool = isDreamSkew ? harmoniousShaders : skewShaders;
+    if (shaderPool.length === 0) {
+      for (let s = 0; s < SHADER_WORLDS.length; s++) {
+        if (!prevStep || s !== prevStep.shader) shaderPool.push(s);
       }
-      if (crossRealm.length > 0) worldPool = crossRealm;
     }
+    const shader = shaderPool[Math.floor(Math.random() * shaderPool.length)];
 
-    let worldCandidates = worldPool.filter((w) => !this.recentWorlds3d.includes(w));
-    if (worldCandidates.length === 0) {
-      worldCandidates = worldPool.filter((w) => !prevStep || w !== prevStep.world3d);
-    }
-    if (worldCandidates.length === 0) worldCandidates = worldPool;
-    const world3d = worldCandidates[Math.floor(Math.random() * worldCandidates.length)];
-
+    // Update anti-repeat director history
+    this.recentRealms.push(chosenRealm);
+    if (this.recentRealms.length > 3) this.recentRealms.shift();
     this.recentShaders.push(shader);
     if (this.recentShaders.length > 4) this.recentShaders.shift();
     this.recentWorlds3d.push(world3d);
     if (this.recentWorlds3d.length > 3) this.recentWorlds3d.shift();
 
+    // 3. Layer 2 Atmosphere selection
     const atmos = this._pickAtmosphereForScene(shader, world3d, isDreamSkew);
 
-    const twist = (shader === 4 || shader === 5 || shader === 9 || shader === 10 || shader === 11 || shader === 12)
-      ? 0.04 + Math.random() * 0.07
-      : 0.12 + Math.random() * 0.22;
+    // Keep architectural/horizon backdrops (Dunes, Cathedral Beams, Clouds, Caustics, Aurora, Fire, Storm) poised
+    const twist = (shader === 13 || shader === 15)
+      ? 0.02 + Math.random() * 0.03
+      : (shader === 4 || shader === 5 || shader === 9 || shader === 10 || shader === 11 || shader === 12 || shader === 14)
+        ? 0.04 + Math.random() * 0.07
+        : 0.12 + Math.random() * 0.22;
     const kaleido = shader === 1
       ? 0.65 + Math.random() * 0.35
-      : (shader === 2 || shader === 7 ? Math.random() * 0.30 : (Math.random() < 0.16 ? 0.18 : 0.0));
+      : (shader === 2 || shader === 7 ? Math.random() * 0.30 : (Math.random() < 0.14 ? 0.16 : 0.0));
 
     const sideBias = -2.8 + Math.random() * 2.4;
     return { shader, world3d, atmos, twist, kaleido, sideBias };
@@ -2443,8 +2677,194 @@ export class DreamscapeEngine {
     };
   }
 
+  // ATMOS I: Drifting Mist & Cloud Wisps (18 layered translucent parallax fog banks)
+  _initMistFX() {
+    this.mistGroup = new THREE.Group();
+    this.mistWisps = [];
+    const geo = new THREE.PlaneGeometry(9.2, 4.6);
+
+    for (let i = 0; i < 18; i++) {
+      const mat = new THREE.ShaderMaterial({
+        vertexShader: MIST_WISP_VERTEX_SHADER,
+        fragmentShader: MIST_WISP_FRAGMENT_SHADER,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uTime: { value: 0 },
+          uSeed: { value: i * 1.37 + Math.random() * 2.0 },
+          uColorA: { value: new THREE.Color('#94a3b8') },
+          uColorB: { value: new THREE.Color('#e2e8f0') },
+          uOpacity: { value: 0 },
+        },
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      const scale = 0.72 + Math.random() * 0.95;
+      mesh.scale.set(scale * 1.35, scale * 0.75, 1);
+      const x = (Math.random() - 0.5) * 32;
+      const y = (Math.random() - 0.5) * 12.5;
+      const z = -4.5 - Math.random() * 14.5;
+      mesh.position.set(x, y, z);
+      this.mistGroup.add(mesh);
+      this.mistWisps.push({
+        mesh,
+        mat,
+        x,
+        baseY: y,
+        z,
+        speed: (0.16 + Math.random() * 0.28) * (i % 3 === 0 ? -1 : 1),
+        bobAmp: 0.25 + Math.random() * 0.45,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+
+    this.mistGroup.visible = false;
+    this.scene.add(this.mistGroup);
+  }
+
+  // ATMOS J: Falling Golden Dust & Pollen (120 weightless warm sunlit motes drifting gently on air currents)
+  _initPollenFX() {
+    this.pollenGroup = new THREE.Group();
+    const count = 120;
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    this.pollenData = [];
+    const c = new THREE.Color();
+
+    for (let i = 0; i < count; i++) {
+      const x = (Math.random() - 0.5) * 28 - 1.0;
+      const y = (Math.random() - 0.5) * 20;
+      const z = -2.5 - Math.random() * 16;
+      positions[i * 3] = x;
+      positions[i * 3 + 1] = y;
+      positions[i * 3 + 2] = z;
+
+      c.setHSL(0.11 + Math.random() * 0.05, 0.78, 0.72 + Math.random() * 0.22);
+      colors[i * 3] = c.r;
+      colors[i * 3 + 1] = c.g;
+      colors[i * 3 + 2] = c.b;
+
+      this.pollenData.push({
+        x,
+        y,
+        z,
+        fallSpeed: 0.14 + Math.random() * 0.26,
+        swayAmp: 0.35 + Math.random() * 0.75,
+        swayFreq: 0.22 + Math.random() * 0.32,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    this.pollenPosAttr = geo.attributes.position;
+
+    this.pollenMat = new THREE.PointsMaterial({
+      map: this.glowTex,
+      size: 0.24,
+      sizeAttenuation: true,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.pollenPoints = new THREE.Points(geo, this.pollenMat);
+    this.pollenPoints.frustumCulled = false;
+    this.pollenGroup.add(this.pollenPoints);
+
+    this.pollenGroup.visible = false;
+    this.scene.add(this.pollenGroup);
+  }
+
+  // ATMOS K: Faint Mathematical Glyph Stardust (42 whisper-soft translucent micro-glyphs in 1 InstancedMesh)
+  _initGlyphDustFX() {
+    this.glyphDustGroup = new THREE.Group();
+    const count = 42;
+
+    // Procedural 4x2 high-resolution CanvasTexture atlas of classic mathematical & scientific symbols
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, 512, 256);
+    const glyphs = ['π', 'φ', '∞', 'Σ', 'Δ', 'Ω', '∫', '√'];
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '300 84px Georgia, "Times New Roman", serif';
+    ctx.shadowColor = 'rgba(255, 255, 255, 0.85)';
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = '#ffffff';
+
+    for (let i = 0; i < glyphs.length; i++) {
+      const col = i % 4;
+      const row = Math.floor(i / 4);
+      const cx = col * 128 + 64;
+      const cy = row * 128 + 64;
+      ctx.fillText(glyphs[i], cx, cy);
+    }
+
+    this.glyphAtlasTex = new THREE.CanvasTexture(canvas);
+    this.glyphAtlasTex.colorSpace = THREE.SRGBColorSpace;
+    this.glyphAtlasTex.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+    this.glyphAtlasTex.needsUpdate = true;
+
+    const geo = new THREE.PlaneGeometry(0.54, 0.54);
+    const cellOffsets = new Float32Array(count * 2);
+    const seeds = new Float32Array(count);
+    this.glyphDustData = [];
+
+    for (let i = 0; i < count; i++) {
+      const glyphIdx = i % glyphs.length;
+      const col = glyphIdx % 4;
+      const row = Math.floor(glyphIdx / 4);
+      cellOffsets[i * 2] = col * 0.25;
+      // Canvas row 0 is top -> flipY=true maps top to v=0.5..1.0
+      cellOffsets[i * 2 + 1] = row === 0 ? 0.5 : 0.0;
+      seeds[i] = Math.random();
+
+      this.glyphDustData.push({
+        x: (Math.random() - 0.5) * 26 - 1.0,
+        y: (Math.random() - 0.5) * 18,
+        z: -4.0 - Math.random() * 14.5,
+        driftSpeed: 0.10 + Math.random() * 0.18,
+        swayAmp: 0.35 + Math.random() * 0.55,
+        scale: 0.55 + Math.random() * 0.82,
+        tiltSpeed: (Math.random() - 0.5) * 0.16,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+
+    geo.setAttribute('aCellOffset', new THREE.InstancedBufferAttribute(cellOffsets, 2));
+    geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 1));
+
+    this.glyphDustMat = new THREE.ShaderMaterial({
+      vertexShader: GLYPH_DUST_VERTEX_SHADER,
+      fragmentShader: GLYPH_DUST_FRAGMENT_SHADER,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uAtlas: { value: this.glyphAtlasTex },
+        uTime: { value: 0 },
+        uColorA: { value: new THREE.Color('#fef08a') },
+        uColorB: { value: new THREE.Color('#bae6fd') },
+        uOpacity: { value: 0 },
+      },
+    });
+
+    this.glyphDustMesh = new THREE.InstancedMesh(geo, this.glyphDustMat, count);
+    this.glyphDustMesh.frustumCulled = false;
+    this.glyphDustGroup.add(this.glyphDustMesh);
+
+    this.glyphDustGroup.visible = false;
+    this.scene.add(this.glyphDustGroup);
+  }
+
   // ============================================================
-  // LAYER 2: 3D FOREGROUND WORLDS (0..13)
+  // LAYER 3: TOP INTERCHANGEABLE 3D SUBJECTS (0..13)
   // ============================================================
 
   // 3D WORLD 0: Sacred Geometry Tunnel (7 varied gossamer polygon archetypes with shifting centers)
@@ -3861,6 +4281,9 @@ export class DreamscapeEngine {
     const wEmbers = this.atmosWeights.embers;
     const wLanterns = this.atmosWeights.lanterns;
     const wComets = this.atmosWeights.comets;
+    const wMist = this.atmosWeights.mist;
+    const wPollen = this.atmosWeights.pollen;
+    const wGlyphDust = this.atmosWeights.glyphDust;
 
     // 2. Update Layer 1 GLSL Backdrop Uniforms
     const u = this.backdropMat.uniforms;
@@ -4231,7 +4654,77 @@ export class DreamscapeEngine {
       this.cometHeadPosAttr.needsUpdate = true;
     }
 
-    // 5. Compute smooth 3D Layer weights (0..13; world 5 = Open Vista)
+    // 4I. ATMOS: Drifting Mist & Cloud Wisps
+    this.mistGroup.visible = wMist > 0.015;
+    if (this.mistGroup.visible) {
+      for (let i = 0; i < this.mistWisps.length; i++) {
+        const mw = this.mistWisps[i];
+        mw.x += safeDt * mw.speed;
+        if (mw.x > 18) mw.x = -18;
+        else if (mw.x < -18) mw.x = 18;
+        mw.mesh.position.set(
+          mw.x,
+          mw.baseY + Math.sin(t * 0.14 + mw.phase) * mw.bobAmp,
+          mw.z
+        );
+        mw.mat.uniforms.uTime.value = t;
+        mw.mat.uniforms.uOpacity.value = wMist * 0.24;
+        mw.mat.uniforms.uColorA.value.copy(this._curRim).lerp(this._whiteColor, 0.35);
+        mw.mat.uniforms.uColorB.value.copy(this._curKey).lerp(this._iceTint, 0.45);
+      }
+    }
+
+    // 4J. ATMOS: Falling Golden Dust & Pollen
+    this.pollenGroup.visible = wPollen > 0.015;
+    if (this.pollenGroup.visible) {
+      this.pollenMat.opacity = wPollen * 0.68;
+      this.pollenMat.color.copy(this._pollenGold).lerp(this._curKey, 0.32);
+      const pArr = this.pollenPosAttr.array;
+
+      for (let i = 0; i < this.pollenData.length; i++) {
+        const pl = this.pollenData[i];
+        pl.y -= safeDt * pl.fallSpeed;
+        if (pl.y < -10.5) {
+          pl.y = 10.5 + Math.random() * 1.5;
+          pl.x = (Math.random() - 0.5) * 28 - 1.0;
+        }
+        const i3 = i * 3;
+        pArr[i3] = pl.x + Math.sin(t * pl.swayFreq + pl.phase) * pl.swayAmp;
+        pArr[i3 + 1] = pl.y;
+        pArr[i3 + 2] = pl.z + Math.cos(t * pl.swayFreq * 0.7 + pl.phase) * pl.swayAmp * 0.5;
+      }
+      this.pollenPosAttr.needsUpdate = true;
+    }
+
+    // 4K. ATMOS: Faint Mathematical Glyph Stardust
+    this.glyphDustGroup.visible = wGlyphDust > 0.015;
+    if (this.glyphDustGroup.visible) {
+      this.glyphDustMat.uniforms.uTime.value = t;
+      this.glyphDustMat.uniforms.uOpacity.value = wGlyphDust * 0.36;
+      this.glyphDustMat.uniforms.uColorA.value.copy(this._eclipseGold).lerp(this._curKey, 0.4);
+      this.glyphDustMat.uniforms.uColorB.value.copy(this._iceTint).lerp(this._curRim, 0.45);
+
+      for (let i = 0; i < this.glyphDustData.length; i++) {
+        const gd = this.glyphDustData[i];
+        gd.y += safeDt * gd.driftSpeed;
+        if (gd.y > 10.2) {
+          gd.y = -10.2 - Math.random() * 1.5;
+          gd.x = (Math.random() - 0.5) * 26 - 1.0;
+        }
+        this._dummy.position.set(
+          gd.x + Math.sin(t * 0.18 + gd.phase) * gd.swayAmp,
+          gd.y,
+          gd.z + Math.cos(t * 0.14 + gd.phase) * gd.swayAmp * 0.45
+        );
+        this._dummy.rotation.set(0, 0, Math.sin(t * gd.tiltSpeed + gd.phase) * 0.24);
+        this._dummy.scale.setScalar(gd.scale);
+        this._dummy.updateMatrix();
+        this.glyphDustMesh.setMatrixAt(i, this._dummy.matrix);
+      }
+      this.glyphDustMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // 5. Compute smooth Layer 3 Subject weights (0..13; world 5 = Open Vista)
     for (let i = 0; i < THREE_WORLDS.length; i++) {
       let target = 0;
       if (this.stepA.world3d === i) target += 1.0 - smoothMorph;
@@ -4726,6 +5219,7 @@ export class DreamscapeEngine {
     }
 
     if (this.glowTex) this.glowTex.dispose();
+    if (this.glyphAtlasTex) this.glyphAtlasTex.dispose();
     if (this.envRT) this.envRT.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement && this.renderer.domElement.parentNode) {
