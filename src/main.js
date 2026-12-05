@@ -84,7 +84,7 @@ function updateClock() {
  * Current Application Build Version (Updated with every release & feature update)
  * Format: v1.MMDDYYYY.HHmm
  */
-export const APP_BUILD_VERSION = 'v1.12052026.0826';
+export const APP_BUILD_VERSION = 'v1.12052026.1147';
 
 function formatBuildStamp() {
   return APP_BUILD_VERSION;
@@ -1704,12 +1704,24 @@ function activateFallbackWakeVideo() {
   } catch (e) {}
 }
 
-// Auto-reacquire Wake Lock on visibility change (when TV input switches back or window resumes)
+// Pause WebGL cleanly when hidden (prevents browser tab-switch GPU wedging) & resume smoothly on return
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') {
+  if (document.visibilityState === 'hidden') {
+    if (dreamscapeEngine) {
+      dreamscapeEngine.pause();
+    }
+  } else if (document.visibilityState === 'visible') {
     requestScreenWakeLock();
     // Proactively query phone-home update on window resume
     checkPhoneHomeUpdate(false);
+    if (isDreamscapeMode && dreamscapeEngine) {
+      // Yield 1 frame so the browser finishes tab-switch repaint before WebGL resumes
+      requestAnimationFrame(() => {
+        if (document.visibilityState === 'visible' && isDreamscapeMode && dreamscapeEngine) {
+          dreamscapeEngine.start();
+        }
+      });
+    }
   }
 });
 
