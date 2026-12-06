@@ -84,7 +84,7 @@ function updateClock() {
  * Current Application Build Version (Updated with every release & feature update)
  * Format: v1.MMDDYYYY.HHmm
  */
-export const APP_BUILD_VERSION = 'v1.12052026.1933';
+export const APP_BUILD_VERSION = 'v1.12052026.1941';
 
 function formatBuildStamp() {
   return APP_BUILD_VERSION;
@@ -696,13 +696,13 @@ async function fetchLOCPhotography() {
     },
     {
       slug: 'photochrom-prints',
-      maxPage: 650,
+      maxPage: 500,
       defaultArtist: 'Photochrom Print Archive',
       sourceLabel: 'Library of Congress Photochrom',
     },
     {
       slug: 'fsa-owi-color-photographs',
-      maxPage: 150,
+      maxPage: 108,
       defaultArtist: 'FSA / OWI Photographer',
       sourceLabel: 'Library of Congress 1940s Color',
     },
