@@ -2324,7 +2324,7 @@ export class DreamscapeEngine {
     this.paletteDeck = new ShuffleDeck(PALETTES.map((_, idx) => idx));
 
     // Independent asynchronous clocks — staggered initial offsets so no two layers transition together
-    this.clock = new THREE.Clock(false);
+    this._lastFrameMs = 0;
     this.elapsed = Math.random() * 140;
     this.stepCounter = 0;
     this.nudgeParity = 0;
@@ -6267,8 +6267,7 @@ export class DreamscapeEngine {
     this.perfWarmupSec = 0;
     this.perfWindowSec = 0;
     this.perfWindowFrames = 0;
-    this.clock.start();
-    this.clock.getDelta();
+    this._lastFrameMs = performance.now();
     this._handleResize();
     if (this.isSoftwareGl) {
       this._afterDraw(this._tick);
@@ -6279,7 +6278,7 @@ export class DreamscapeEngine {
 
   pause() {
     this.isRunning = false;
-    this.clock.stop();
+    this._lastFrameMs = 0;
     if (this.frameId) {
       cancelAnimationFrame(this.frameId);
       clearTimeout(this.frameId);
@@ -7744,7 +7743,9 @@ export class DreamscapeEngine {
       this.frameId = requestAnimationFrame(this._tick);
       return;
     }
-    const dt = this.clock.getDelta();
+    const nowMs = performance.now();
+    const dt = this._lastFrameMs > 0 ? Math.max(0, (nowMs - this._lastFrameMs) * 0.001) : 0.016;
+    this._lastFrameMs = nowMs;
     this._update(dt);
     this.renderer.render(this.scene, this.camera);
 

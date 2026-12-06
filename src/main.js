@@ -84,7 +84,7 @@ function updateClock() {
  * Current Application Build Version (Updated with every release & feature update)
  * Format: v1.MMDDYYYY.HHmm
  */
-export const APP_BUILD_VERSION = 'v1.12052026.1153';
+export const APP_BUILD_VERSION = 'v1.12052026.1933';
 
 function formatBuildStamp() {
   return APP_BUILD_VERSION;
@@ -269,70 +269,70 @@ const MIN_TV_SHORT_EDGE = 480;
  */
 const BASELINE_MASTERWORKS = [
   {
-    id: 'aic-nighthawks',
-    title: 'Nighthawks',
-    artist: 'Edward Hopper',
-    year: '1942',
-    source: 'Art Institute of Chicago',
-    sourceIcon: '🏛️',
-    providerKey: 'aic',
-    aspectRatio: 1.83,
-    imageUrl: 'https://www.artic.edu/iiif/2/831a05de-d3f6-f4fa-a460-23008dd58dda/full/1200,/0/default.jpg',
-  },
-  {
-    id: 'aic-grande-jatte',
-    title: 'A Sunday on La Grande Jatte — 1884',
-    artist: 'Georges Seurat',
-    year: '1884–86',
-    source: 'Art Institute of Chicago',
-    sourceIcon: '🏛️',
-    providerKey: 'aic',
-    aspectRatio: 1.49,
-    imageUrl: 'https://www.artic.edu/iiif/2/2d484387-2509-5e8e-2c43-22f9981972eb/full/1200,/0/default.jpg',
-  },
-  {
-    id: 'aic-monet-lilies',
-    title: 'Water Lilies',
-    artist: 'Claude Monet',
-    year: '1906',
-    source: 'Art Institute of Chicago',
-    sourceIcon: '🏛️',
-    providerKey: 'aic',
-    aspectRatio: 1.25,
-    imageUrl: 'https://www.artic.edu/iiif/2/3c27b499-af56-f0d5-93b5-a7f2f1ad5813/full/1200,/0/default.jpg',
-  },
-  {
-    id: 'aic-bedroom',
-    title: 'The Bedroom',
+    id: 'met-436535',
+    title: 'Wheat Field with Cypresses',
     artist: 'Vincent van Gogh',
     year: '1889',
-    source: 'Art Institute of Chicago',
+    source: 'The Metropolitan Museum of Art',
     sourceIcon: '🏛️',
-    providerKey: 'aic',
-    aspectRatio: 1.25,
-    imageUrl: 'https://www.artic.edu/iiif/2/6644829f-f292-c5c4-a73c-0356a6fdbf0d/full/1200,/0/default.jpg',
+    providerKey: 'met',
+    aspectRatio: 1.27,
+    imageUrl: 'https://images.metmuseum.org/CRDImages/ep/web-large/DP-42549-001.jpg',
   },
   {
-    id: 'aic-wheat',
-    title: 'Stacks of Wheat (End of Summer)',
-    artist: 'Claude Monet',
-    year: '1891',
-    source: 'Art Institute of Chicago',
+    id: 'met-436528',
+    title: 'Irises',
+    artist: 'Vincent van Gogh',
+    year: '1890',
+    source: 'The Metropolitan Museum of Art',
     sourceIcon: '🏛️',
-    providerKey: 'aic',
-    aspectRatio: 1.44,
-    imageUrl: 'https://www.artic.edu/iiif/2/a38e2828-ec6f-ece1-a30f-70243449197b/full/1200,/0/default.jpg',
+    providerKey: 'met',
+    aspectRatio: 1.26,
+    imageUrl: 'https://images.metmuseum.org/CRDImages/ep/web-large/DP346474.jpg',
   },
   {
-    id: 'aic-train',
-    title: 'Arrival of the Normandy Train, Gare Saint-Lazare',
+    id: 'cma-125234',
+    title: 'Low Tide at Pourville, near Dieppe',
     artist: 'Claude Monet',
-    year: '1877',
-    source: 'Art Institute of Chicago',
+    year: '1882',
+    source: 'Cleveland Museum of Art',
     sourceIcon: '🏛️',
-    providerKey: 'aic',
+    providerKey: 'cma',
+    aspectRatio: 1.36,
+    imageUrl: 'https://openaccess-cdn.clevelandart.org/1947.196/1947.196_web.jpg',
+  },
+  {
+    id: 'cma-95272',
+    title: "Gardener's House at Antibes",
+    artist: 'Claude Monet',
+    year: '1888',
+    source: 'Cleveland Museum of Art',
+    sourceIcon: '🏛️',
+    providerKey: 'cma',
+    aspectRatio: 1.41,
+    imageUrl: 'https://openaccess-cdn.clevelandart.org/1916.1044/1916.1044_web.jpg',
+  },
+  {
+    id: 'cma-122351',
+    title: 'The Burning of the Houses of Lords and Commons',
+    artist: 'Joseph Mallord William Turner',
+    year: '1835',
+    source: 'Cleveland Museum of Art',
+    sourceIcon: '🏛️',
+    providerKey: 'cma',
     aspectRatio: 1.35,
-    imageUrl: 'https://www.artic.edu/iiif/2/0f1cc0e0-e42e-be16-3f71-2022da38cb93/full/1200,/0/default.jpg',
+    imageUrl: 'https://openaccess-cdn.clevelandart.org/1942.647/1942.647_web.jpg',
+  },
+  {
+    id: 'cma-131338',
+    title: 'Flüelen, from the Lake of Lucerne',
+    artist: 'Joseph Mallord William Turner',
+    year: '1845',
+    source: 'Cleveland Museum of Art',
+    sourceIcon: '🏛️',
+    providerKey: 'cma',
+    aspectRatio: 1.64,
+    imageUrl: 'https://openaccess-cdn.clevelandart.org/1954.129/1954.129_web.jpg',
   },
   {
     id: 'nasa-carina',
@@ -409,14 +409,16 @@ function hasRecentlySeen(id) {
  * 3. Hard cooldown: never repeat a provider back-to-back (4-slide window) or an artist within 8 slides.
  * 4. No tail dump: stops dealing once < 3 distinct providers remain, triggering an early fresh refill.
  */
-const PROVIDER_KEYS = ['met', 'aic', 'cma', 'smk', 'smithsonian', 'loc', 'nasa', 'wikimedia'];
+const IS_STATIC_HOST = /(?:github\.io|pages\.dev|netlify\.app|vercel\.app)$/i.test(window.location.hostname);
+const PROVIDER_KEYS = IS_STATIC_HOST
+  ? ['met', 'cma', 'smk', 'loc', 'nasa', 'wikimedia']
+  : ['met', 'cma', 'smk', 'smithsonian', 'loc', 'nasa', 'wikimedia'];
 const MAX_ITEMS_PER_PROVIDER = 6;
 const PROVIDER_COOLDOWN_WINDOW = 4;
 const ARTIST_COOLDOWN_WINDOW = 8;
 
 const providerPools = {
   met: [],
-  aic: [],
   cma: [],
   smk: [],
   smithsonian: [],
@@ -427,7 +429,6 @@ const providerPools = {
 const queuedIds = new Set();
 const usedPages = {
   met: new Set(),
-  aic: new Set(),
   cma: new Set(),
   smk: new Set(),
   smithsonian: new Set(),
@@ -573,44 +574,7 @@ async function fetchMetArtworks() {
   }
 }
 
-/**
- * 2. Art Institute of Chicago (AIC) - Deep Public-Domain / IIIF
- */
-async function fetchAICArtworks() {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const page = pickUniqueRandomPage('aic', 1, 450);
-      const url = `https://api.artic.edu/api/v1/artworks?page=${page}&limit=25&fields=id,title,artist_title,date_display,image_id,thumbnail`;
-      const res = await fetchWithTimeout(url, { cache: 'no-store' }, 6500);
-      if (!res.ok) throw new Error(`AIC status: ${res.status}`);
-      const json = await res.json();
-      const items = (json.data || [])
-        .filter((d) => {
-          if (!d.image_id || !d.title || !d.thumbnail?.width || !d.thumbnail?.height) return false;
-          return d.thumbnail.width / d.thumbnail.height >= MIN_ASPECT_RATIO;
-        })
-        .map((d) => {
-          const targetWidth = d.thumbnail.width >= 1200 ? 1200 : 843;
-          return {
-            id: `aic-${d.id}`,
-            title: d.title || 'Untitled',
-            artist: d.artist_title || 'Unknown Artist',
-            year: d.date_display || '',
-            source: 'Art Institute of Chicago',
-            sourceIcon: '🏛️',
-            providerKey: 'aic',
-            aspectRatio: d.thumbnail.width / d.thumbnail.height,
-            imageUrl: `https://www.artic.edu/iiif/2/${d.image_id}/full/${targetWidth},/0/default.jpg`,
-          };
-        });
-      if (items.length > 0) return items;
-    } catch (e) {
-      console.warn('[Art] AIC fetch failed:', e);
-      return [];
-    }
-  }
-  return [];
-}
+// (Art Institute of Chicago retired from direct client fetch due to Cloudflare bot/CORS blocking on artic.edu)
 
 /**
  * 3. Cleveland Museum of Art (CMA) - Deep CC0 Open Access
@@ -702,6 +666,8 @@ async function fetchSMKArtworks() {
  * 5. Smithsonian Open Access (via server-side /api/smithsonian proxy)
  */
 async function fetchSmithsonianArtworks() {
+  // Skip server-side Express proxy route on static hosts (e.g., GitHub Pages) to avoid 404 console noise
+  if (IS_STATIC_HOST) return [];
   try {
     const units = ['HMSG', 'SAAM', 'NASM', 'CHNDM', 'FSG', 'NPG'];
     const unit = units[Math.floor(Math.random() * units.length)];
@@ -1247,7 +1213,7 @@ function dealBalancedDeckFromPools(allowPartialDrain = false) {
   if (artworkQueue.length > currentQueueIndex + 1) {
     const unplayedTail = artworkQueue.splice(currentQueueIndex + 1);
     unplayedTail.forEach((item) => {
-      const key = PROVIDER_KEYS.includes(item.providerKey) ? item.providerKey : 'aic';
+      const key = PROVIDER_KEYS.includes(item.providerKey) ? item.providerKey : 'met';
       providerPools[key].push(item);
     });
   }
@@ -1350,7 +1316,7 @@ function dealBalancedDeckFromPools(allowPartialDrain = false) {
  */
 function ingestProviderBatch(providerKey, newItems, isLiveRemote = false) {
   if (!Array.isArray(newItems) || newItems.length === 0) return;
-  const key = PROVIDER_KEYS.includes(providerKey) ? providerKey : 'aic';
+  const key = PROVIDER_KEYS.includes(providerKey) ? providerKey : 'met';
 
   const uniqueFresh = shuffleArray(newItems)
     .filter((item) => item && item.id && item.imageUrl && !queuedIds.has(item.id) && !hasRecentlySeen(item.id))
@@ -1394,14 +1360,15 @@ async function replenishArtworkQueue() {
 
   const providerJobs = [
     ['met', fetchMetArtworks()],
-    ['aic', fetchAICArtworks()],
     ['cma', fetchCMAArtworks()],
     ['smk', fetchSMKArtworks()],
-    ['smithsonian', fetchSmithsonianArtworks()],
     ['loc', fetchLOCPhotography()],
     ['nasa', fetchNASAPhotography()],
     ['wikimedia', fetchWikimediaUnified()],
   ];
+  if (!IS_STATIC_HOST) {
+    providerJobs.push(['smithsonian', fetchSmithsonianArtworks()]);
+  }
 
   try {
     await Promise.allSettled(
