@@ -13,12 +13,10 @@ const IS_PROD =
   (process.env.NODE_ENV !== 'development' && fs.existsSync(path.join(DIST_DIR, 'index.html')));
 
 const SMITHSONIAN_UNITS = [
-  { code: 'HMSG', name: 'Hirshhorn Museum (Smithsonian)', maxStart: 3500 },
-  { code: 'SAAM', name: 'Smithsonian American Art Museum', maxStart: 12000 },
-  { code: 'NASM', name: 'National Air & Space Museum', maxStart: 8000 },
-  { code: 'CHNDM', name: 'Cooper Hewitt Design Museum', maxStart: 12000 },
-  { code: 'FSG', name: 'National Museum of Asian Art', maxStart: 8000 },
-  { code: 'NPG', name: 'National Portrait Gallery (Smithsonian)', maxStart: 8000 },
+  { code: 'HMSG', name: 'Hirshhorn Museum (Smithsonian)', maxStart: 320 },
+  { code: 'SAAM', name: 'Smithsonian American Art Museum', maxStart: 10000 },
+  { code: 'NASM', name: 'National Air & Space Museum', maxStart: 900 },
+  { code: 'CHNDM', name: 'Cooper Hewitt Design Museum', maxStart: 10000 },
 ];
 
 function cleanSmithsonianCreator(raw) {
@@ -99,7 +97,7 @@ async function createApp() {
       const rawStart = Number(req.query.start);
       const start =
         Number.isFinite(rawStart) && rawStart >= 0
-          ? Math.min(Math.floor(rawStart), unitInfo.maxStart)
+          ? Math.floor(rawStart) % Math.max(1, unitInfo.maxStart)
           : Math.floor(Math.random() * unitInfo.maxStart);
 
       const query = encodeURIComponent(`online_media_type:Images AND unit_code:${unitInfo.code}`);
