@@ -388,6 +388,9 @@ const BACKDROP_FRAGMENT_SHADER = `
   varying vec2 vUv;
 
   uniform float uTime;
+  uniform float uBgTime;
+  uniform float uColorTime;
+  uniform vec2 uMoonPos;
   uniform vec2 uResolution;
   uniform float uSceneA;
   uniform float uSceneB;
@@ -498,9 +501,9 @@ const BACKDROP_FRAGMENT_SHADER = `
     float n = iterSmooth / float(maxIter);
     float glow = exp(-2.8 * sqrt(trapMin));
     float silk = exp(-6.5 * trapLine);
-    vec3 col = palette(n * 1.45 + t * 0.025 + glow * 0.45);
+    vec3 col = palette(n * 1.45 + uColorTime * 0.015 + glow * 0.45);
     col *= (0.28 + 0.95 * pow(n, 0.72));
-    col += palette(glow + 0.28 + t * 0.03) * (glow * 0.58 + silk * 0.45);
+    col += palette(glow + 0.28 + uColorTime * 0.016) * (glow * 0.58 + silk * 0.45);
     return col * 0.85;
   }
 
@@ -520,7 +523,7 @@ const BACKDROP_FRAGMENT_SHADER = `
     float rings = 0.5 + 0.5 * sin(r * 11.0 - t * 0.24 + field * 6.0);
     float filigree = pow(1.0 - abs(sin(kp.y * 14.0 + field * 4.0)), 6.0);
 
-    vec3 col = palette(field * 1.3 + r * 0.35 + t * 0.02);
+    vec3 col = palette(field * 1.3 + r * 0.35 + uColorTime * 0.014);
     col *= (0.42 + 0.65 * rings);
     col += palette(field + 0.42) * filigree * 0.48;
     col *= smoothstep(1.9, 0.15, r * 0.85);
@@ -567,7 +570,7 @@ const BACKDROP_FRAGMENT_SHADER = `
     float cellId = hash21(bestCell);
     float glassLight = 0.55 + 0.45 * sin(md1 * 5.0 - t * 0.2 + cellId * TAU);
 
-    vec3 glassCol = palette(cellId * 1.15 + r * 0.25 + t * 0.022);
+    vec3 glassCol = palette(cellId * 1.15 + r * 0.25 + uColorTime * 0.014);
     float shimmer = fbm(uv * 1.8 + vec2(t * 0.06, -t * 0.04));
     glassCol *= (0.55 + 0.72 * glassLight * (0.7 + 0.5 * shimmer));
     glassCol += palette(cellId + 0.5) * bevelGlow;
@@ -596,16 +599,16 @@ const BACKDROP_FRAGMENT_SHADER = `
     float shock = exp(-pow((r - waveR) * 8.5, 2.0)) * (1.0 - wavePhase) * (0.5 + 0.8 * cloud);
     float core = exp(-r * 2.6) * (0.65 + 0.5 * warp1.x);
 
-    vec3 col = palette(cloud * 1.4 + warp2.x * 0.45 + t * 0.018);
+    vec3 col = palette(cloud * 1.4 + warp2.x * 0.45 + uColorTime * 0.014);
     col *= smoothstep(0.18, 0.88, cloud) * 0.95;
     col += palette(warp1.y + 0.35) * shock * 0.9;
-    col += palette(0.15 + t * 0.02) * core * 0.72;
+    col += palette(0.15 + uColorTime * 0.014) * core * 0.72;
 
     vec2 sg = floor(q * 28.0);
     vec2 sf = fract(q * 28.0) - 0.5;
     float rnd = hash21(sg);
     if (rnd > 0.965) {
-      float twinkle = 0.55 + 0.45 * sin(t * 1.8 + rnd * 90.0);
+      float twinkle = 0.55 + 0.45 * sin(uTime * 1.8 + rnd * 90.0);
       float star = smoothstep(0.14, 0.01, length(sf)) * twinkle;
       col += vec3(0.95, 0.97, 1.0) * star * 0.85;
     }
@@ -636,15 +639,15 @@ const BACKDROP_FRAGMENT_SHADER = `
     rays *= smoothstep(-0.95, 0.98, p.y);
     float surfaceGlow = exp(-pow((1.05 - p.y) * 2.2, 2.0)) * (0.35 + 0.65 * caustic);
 
-    vec3 abyss = palette(0.68 + deepWater * 0.35 + t * 0.012) * (0.26 + 0.40 * deepWater);
-    vec3 web = palette(0.22 + caustic * 0.45 + t * 0.018) * caustic * 0.96;
-    vec3 rayCol = palette(0.40 + t * 0.015) * (rays * 0.38 + surfaceGlow * 0.45);
+    vec3 abyss = palette(0.68 + deepWater * 0.35 + uColorTime * 0.012) * (0.26 + 0.40 * deepWater);
+    vec3 web = palette(0.22 + caustic * 0.45 + uColorTime * 0.014) * caustic * 0.96;
+    vec3 rayCol = palette(0.40 + uColorTime * 0.013) * (rays * 0.38 + surfaceGlow * 0.45);
     return abyss + web + rayCol;
   }
 
   // World 5: Silk Aurora Curtains
   vec3 renderAurora(vec2 p, float t) {
-    vec3 col = palette(0.75 + p.y * 0.18 + t * 0.008) * (0.14 + 0.16 * smoothstep(-1.0, 0.9, p.y));
+    vec3 col = palette(0.75 + p.y * 0.18 + uColorTime * 0.010) * (0.14 + 0.16 * smoothstep(-1.0, 0.9, p.y));
 
     for (int i = 0; i < 3; i++) {
       float fi = float(i);
@@ -658,12 +661,12 @@ const BACKDROP_FRAGMENT_SHADER = `
       float upwardTrail = smoothstep(-0.45, 0.25, yRel) * exp(-max(yRel, 0.0) * 1.45);
       float shimmer = 0.55 + 0.45 * sin(xFlow * 11.0 + fold * 7.0 - t * 0.35);
 
-      vec3 ribbonCol = palette(0.18 + fi * 0.27 + fold * 0.55 + yRel * 0.35 + t * 0.02);
+      vec3 ribbonCol = palette(0.18 + fi * 0.27 + fold * 0.55 + yRel * 0.35 + uColorTime * 0.014);
       col += ribbonCol * (curtain * 0.55 + upwardTrail * fold * 0.42) * shimmer * (0.72 - fi * 0.12);
     }
 
     float horizon = exp(-pow((p.y + 0.82) * 3.0, 2.0));
-    col += palette(0.35 + t * 0.015) * horizon * 0.22;
+    col += palette(0.35 + uColorTime * 0.012) * horizon * 0.22;
     return col * 0.92;
   }
 
@@ -684,7 +687,7 @@ const BACKDROP_FRAGMENT_SHADER = `
     float ridge = pow(smoothstep(0.45, 0.96, contour), 3.0);
     float sheen = pow(max(0.0, 1.0 - abs(v2.x - v2.y) * 2.8), 4.0);
 
-    vec3 base = palette(pool * 1.55 + v1.y * 0.55 + t * 0.024);
+    vec3 base = palette(pool * 1.55 + v1.y * 0.55 + uColorTime * 0.014);
     vec3 irid = palette(pool * 2.2 + 0.42 + v2.x * 0.5);
     vec3 col = base * (0.44 + 0.62 * contour) + irid * (ridge * 0.42 + sheen * 0.58);
     return col * 0.86;
@@ -730,7 +733,7 @@ const BACKDROP_FRAGMENT_SHADER = `
     float spec = pow(max(0.0, dot(facetN, beamDir)), 3.2);
     float edgeHighlight = exp(-facetEdge * 18.0);
 
-    vec3 facetCol = palette(cellId * 1.4 + dot(facetN, vec2(0.5, 0.8)) * 0.25 + t * 0.02);
+    vec3 facetCol = palette(cellId * 1.4 + dot(facetN, vec2(0.5, 0.8)) * 0.25 + uColorTime * 0.014);
     vec3 prismSpark = palette(cellId + spec * 0.65 + 0.33);
     vec3 col = facetCol * (0.42 + 0.58 * (1.0 - d1 * 0.65))
       + prismSpark * (spec * 0.68 + edgeHighlight * 0.52);
@@ -778,8 +781,8 @@ const BACKDROP_FRAGMENT_SHADER = `
     float pulse = 0.45 + 0.55 * sin(length(p) * 3.8 - t * 0.55 + warp.x * 5.0);
     float sporeNode = exp(-md1 * 7.0) * (0.5 + 0.5 * sin(t * 0.7 + hash21(bestCell) * TAU));
 
-    vec3 soil = palette(0.72 + warp.y * 0.32 + t * 0.01) * (0.16 + 0.24 * warp.x);
-    vec3 webCol = palette(0.24 + warp.x * 0.5 + pulse * 0.28 + t * 0.018);
+    vec3 soil = palette(0.72 + warp.y * 0.32 + uColorTime * 0.010) * (0.16 + 0.24 * warp.x);
+    vec3 webCol = palette(0.24 + warp.x * 0.5 + pulse * 0.28 + uColorTime * 0.014);
     vec3 col = soil
       + webCol * (strandMain * (0.75 + 0.65 * pulse) + strandSoft * 0.28)
       + palette(0.55 + warp.y * 0.4) * (fineThreads * 0.42 + sporeNode * 0.85);
@@ -807,8 +810,8 @@ const BACKDROP_FRAGMENT_SHADER = `
     float sunDapple = pow(fbm(q * 2.3 + vec2(sin(t * 0.04) * 0.6, cos(t * 0.035) * 0.5)), 2.2) * 1.6;
     float bokeh = exp(-abs(spiral1 + spiral2 * 0.5) * 3.2) * 0.45;
 
-    vec3 foliage = palette(0.32 + sway * 0.52 + veins * 0.35 + t * 0.015) * (0.30 + 0.72 * veins);
-    vec3 sunlit = palette(0.12 + sunDapple * 0.4 + t * 0.02) * (sunDapple * 0.55 + bokeh * 0.55);
+    vec3 foliage = palette(0.32 + sway * 0.52 + veins * 0.35 + uColorTime * 0.013) * (0.30 + 0.72 * veins);
+    vec3 sunlit = palette(0.12 + sunDapple * 0.4 + uColorTime * 0.015) * (sunDapple * 0.55 + bokeh * 0.55);
     return (foliage + sunlit) * 0.88;
   }
 
@@ -832,9 +835,9 @@ const BACKDROP_FRAGMENT_SHADER = `
     float wispMask = smoothstep(0.42, 0.85, cirrus) * 0.55;
 
     // Sky twilight vertical gradient
-    vec3 sky = palette(0.68 + p.y * 0.22 + t * 0.012) * (0.28 + 0.26 * smoothstep(-1.0, 1.0, p.y));
-    vec3 cloudBody = palette(0.28 + cumulus * 0.55 + t * 0.018) * (0.45 + 0.65 * cloudMask);
-    vec3 rimGlow = palette(0.08 + t * 0.02) * (silverLining * 0.78 + wispMask * 0.45);
+    vec3 sky = palette(0.68 + p.y * 0.22 + uColorTime * 0.012) * (0.28 + 0.26 * smoothstep(-1.0, 1.0, p.y));
+    vec3 cloudBody = palette(0.28 + cumulus * 0.55 + uColorTime * 0.014) * (0.45 + 0.65 * cloudMask);
+    vec3 rimGlow = palette(0.08 + uColorTime * 0.015) * (silverLining * 0.78 + wispMask * 0.45);
 
     vec3 col = mix(sky, cloudBody, cloudMask * 0.82) + rimGlow;
     return col * 0.92;
@@ -861,9 +864,9 @@ const BACKDROP_FRAGMENT_SHADER = `
     float silkEdge = smoothstep(0.42, 0.72, w2) * smoothstep(0.92, -0.55, p.y) * 0.45;
 
     // Velvety dark backdrop enriched by active palette warmed toward molten amber/crimson
-    vec3 deepBg = palette(0.74 + p.y * 0.14 + t * 0.01) * (0.14 + 0.16 * emberBase);
-    vec3 fireMid = mix(palette(0.18 + w1 * 0.45 + t * 0.015), vec3(0.95, 0.34, 0.12), 0.36);
-    vec3 fireGold = mix(palette(0.06 + w2 * 0.25 + t * 0.02), vec3(1.0, 0.78, 0.38), 0.42);
+    vec3 deepBg = palette(0.74 + p.y * 0.14 + uColorTime * 0.010) * (0.14 + 0.16 * emberBase);
+    vec3 fireMid = mix(palette(0.18 + w1 * 0.45 + uColorTime * 0.013), vec3(0.95, 0.34, 0.12), 0.36);
+    vec3 fireGold = mix(palette(0.06 + w2 * 0.25 + uColorTime * 0.015), vec3(1.0, 0.78, 0.38), 0.42);
 
     vec3 col = deepBg + fireMid * flameVeil * 0.78 + fireGold * (hotCore * 0.85 + silkEdge * 0.42);
     return col * 0.92;
@@ -879,8 +882,8 @@ const BACKDROP_FRAGMENT_SHADER = `
     float cloudA = fbm(q1 * 1.6 + warp * 1.25);
     float cloudB = fbm((p * vec2(1.4, 1.9) - drift2) * 1.7 + warp * 0.65);
 
-    // Organic non-metronomic storm rhythm (~7–10s per cycle, smooth bloom & long soft afterglow)
-    float cycle = t * 0.122 + sin(t * 0.043) * 0.34;
+    // Organic non-metronomic storm rhythm (~7–10s per cycle on real uTime so lightning remains crisp & natural)
+    float cycle = uTime * 0.122 + sin(uTime * 0.043) * 0.34;
     float epoch = floor(cycle);
     float phase = fract(cycle);
 
@@ -988,10 +991,10 @@ const BACKDROP_FRAGMENT_SHADER = `
       cloudScatter += exp(-length(p - sheetLobeB) * 1.05) * (0.45 + 0.72 * cloudB) * 0.85;
     }
 
-    vec3 twilightSky = palette(0.76 + p.y * 0.18 + t * 0.008) * 0.22;
+    vec3 twilightSky = palette(0.76 + p.y * 0.18 + uColorTime * 0.010) * 0.22;
     vec3 stormClouds = palette(0.54 + cloudA * 0.32 + cloudB * 0.16) * (0.20 + 0.38 * smoothstep(0.28, 0.82, cloudA));
     vec3 spectralShift = mix(vec3(0.78, 0.90, 1.0), vec3(0.95, 0.84, 1.0), hTint);
-    vec3 boltTint = mix(palette(0.14 + hTint * 0.18 + t * 0.012), spectralShift, 0.54);
+    vec3 boltTint = mix(palette(0.14 + hTint * 0.18 + uColorTime * 0.012), spectralShift, 0.54);
 
     vec3 col = mix(twilightSky, stormClouds, 0.78);
     col += boltTint * cloudScatter * afterglow * (isSheet ? 0.86 : 0.64);
@@ -1008,12 +1011,12 @@ const BACKDROP_FRAGMENT_SHADER = `
 
     // Warm desert twilight sky gradient with a soft glowing horizon band
     float skyT = smoothstep(-0.25, 1.0, sp.y);
-    vec3 skyTop = palette(0.72 + t * 0.008) * 0.28;
-    vec3 skyHorizon = mix(palette(0.14 + t * 0.012), vec3(0.98, 0.64, 0.34), 0.36) * 0.78;
+    vec3 skyTop = palette(0.72 + uColorTime * 0.010) * 0.28;
+    vec3 skyHorizon = mix(palette(0.14 + uColorTime * 0.012), vec3(0.98, 0.64, 0.34), 0.36) * 0.78;
     vec3 col = mix(skyHorizon, skyTop, pow(skyT, 0.78));
 
-    // Soft low desert sun/moon aura slowly roaming horizontally across the wide twilight sky
-    float sunDist = length(sp - vec2(uFocal0.x * 0.62, 0.24 + sin(t * 0.025) * 0.08));
+    // Soft low desert sun/moon aura gliding steadily right-to-left across the twilight sky
+    float sunDist = length(sp - vec2(uMoonPos.x, max(0.22, uMoonPos.y - 0.10)));
     col += mix(palette(0.08), vec3(1.0, 0.86, 0.56), 0.48) * exp(-sunDist * 2.9) * 0.45;
 
     // 4 parallax receding sculpted sand ridges with wind-ripple shading
@@ -1032,11 +1035,11 @@ const BACKDROP_FRAGMENT_SHADER = `
       float ripples = 0.88 + 0.12 * sin((sp.x * 16.0 + sp.y * 28.0) * (1.0 + fi * 0.2) + fbm(sp * 4.5 + fi) * 4.0);
 
       vec3 duneTone = mix(
-        mix(palette(0.24 + fi * 0.11 + t * 0.01), vec3(0.76, 0.42, 0.22), 0.35),
+        mix(palette(0.24 + fi * 0.11 + uColorTime * 0.010), vec3(0.76, 0.42, 0.22), 0.35),
         palette(0.68 + fi * 0.06) * 0.22,
         slopeShadow * 0.72 + (3.0 - fi) * 0.08
       ) * ripples;
-      vec3 rimLight = mix(palette(0.08 + t * 0.015), vec3(1.0, 0.82, 0.50), 0.42) * crestRim * (0.35 + fi * 0.12);
+      vec3 rimLight = mix(palette(0.08 + uColorTime * 0.012), vec3(1.0, 0.82, 0.50), 0.42) * crestRim * (0.35 + fi * 0.12);
 
       col = mix(col, duneTone + rimLight, mask);
     }
@@ -1065,9 +1068,9 @@ const BACKDROP_FRAGMENT_SHADER = `
     float pigmentEdge = smoothstep(0.28, 0.48, plume) * (1.0 - smoothstep(0.50, 0.74, plume));
     float washSilk = smoothstep(0.38, 0.82, veil) * 0.55;
 
-    vec3 paperLight = palette(0.78 + p.y * 0.12 + t * 0.008) * 0.26 + vec3(0.04, 0.05, 0.08);
+    vec3 paperLight = palette(0.78 + p.y * 0.12 + uColorTime * 0.010) * 0.26 + vec3(0.04, 0.05, 0.08);
     vec3 inkCore = palette(0.62 + warp2.x * 0.25) * 0.16;
-    vec3 bloomTint = palette(0.16 + warp1.y * 0.48 + t * 0.014) * (0.72 + 0.35 * washSilk);
+    vec3 bloomTint = palette(0.16 + warp1.y * 0.48 + uColorTime * 0.013) * (0.72 + 0.35 * washSilk);
     vec3 goldVein = palette(0.05 + veil * 0.25) * pow(pigmentEdge, 1.4) * 0.78;
 
     vec3 col = mix(paperLight, bloomTint, smoothstep(0.24, 0.66, plume) * 0.75);
@@ -1093,8 +1096,8 @@ const BACKDROP_FRAGMENT_SHADER = `
     float rayIntensity = beams * alongRay * haze;
 
     // Deep velvety cathedral interior backdrop
-    vec3 deepAir = palette(0.74 + p.y * 0.18 + t * 0.008) * (0.16 + 0.14 * smoothstep(-1.0, 1.0, p.y));
-    vec3 warmShaft = mix(palette(0.10 + shaftC * 0.18 + t * 0.012), vec3(1.0, 0.88, 0.62), 0.44);
+    vec3 deepAir = palette(0.74 + p.y * 0.18 + uColorTime * 0.010) * (0.16 + 0.14 * smoothstep(-1.0, 1.0, p.y));
+    vec3 warmShaft = mix(palette(0.10 + shaftC * 0.18 + uColorTime * 0.012), vec3(1.0, 0.88, 0.62), 0.44);
     vec3 haloBounce = palette(0.32 + haze * 0.3) * 0.22 * alongRay;
 
     vec3 col = deepAir + haloBounce + warmShaft * rayIntensity * 0.98;
@@ -1118,17 +1121,17 @@ const BACKDROP_FRAGMENT_SHADER = `
     float skyBloom = smoothstep(0.32, 0.72, skyWash);
     float skyTideEdge = exp(-abs(skyWash - 0.52) * 14.0) * 0.32;
 
-    vec3 paperSkyLow = mix(palette(0.16 + t * 0.008), vec3(0.46, 0.38, 0.44), 0.30) * 0.62;
-    vec3 paperSkyHigh = palette(0.72 + t * 0.006) * 0.28;
+    vec3 paperSkyLow = mix(palette(0.16 + uColorTime * 0.010), vec3(0.46, 0.38, 0.44), 0.30) * 0.62;
+    vec3 paperSkyHigh = palette(0.72 + uColorTime * 0.008) * 0.28;
     vec3 col = mix(paperSkyLow, paperSkyHigh, pow(skyT, 0.78));
-    col = mix(col, palette(0.28 + skyWash * 0.25 + t * 0.01) * 0.54, skyBloom * 0.38);
+    col = mix(col, palette(0.28 + skyWash * 0.25 + uColorTime * 0.011) * 0.54, skyBloom * 0.38);
     // Subtle darker capillary tide-mark where upper wet sky wash pools
     col *= (1.0 - skyTideEdge * 0.24);
 
-    // Off-center soft watercolor moon/sun bleed glowing through damp mist
-    vec2 sunPos = vec2(uFocal0.x * 0.66, 0.36 + sin(t * 0.025) * 0.08);
+    // Soft watercolor moon/sun bleed gliding right-to-left through damp mist
+    vec2 sunPos = uMoonPos;
     float sunWash = exp(-length(p - sunPos) * 2.25);
-    col += mix(palette(0.08 + t * 0.01), vec3(1.0, 0.88, 0.72), 0.48) * sunWash * 0.40;
+    col += mix(palette(0.08 + uColorTime * 0.011), vec3(1.0, 0.88, 0.72), 0.48) * sunWash * 0.40;
 
     // Shared wet paper granulation evaluated once outside the ridge loop
     float sharedGran = fbm2(p * 3.1 + vec2(t * 0.014, -t * 0.008));
@@ -1152,8 +1155,8 @@ const BACKDROP_FRAGMENT_SHADER = `
       float valleyMist = smoothstep(0.18, 0.95, depthBelow) * (0.55 - fi * 0.10);
       float wetGran = 0.84 + 0.30 * (0.5 + 0.5 * sin(sharedGran * 5.0 + fi * 1.9 + p.x * 1.6));
 
-      vec3 ridgePigment = palette(0.56 + fi * 0.11 + t * 0.009) * (0.48 - fi * 0.085) * wetGran;
-      vec3 mistTone = mix(palette(0.24 + t * 0.008), vec3(0.76, 0.80, 0.92), 0.35) * 0.42;
+      vec3 ridgePigment = palette(0.56 + fi * 0.11 + uColorTime * 0.010) * (0.48 - fi * 0.085) * wetGran;
+      vec3 mistTone = mix(palette(0.24 + uColorTime * 0.009), vec3(0.76, 0.80, 0.92), 0.35) * 0.42;
       vec3 layerCol = mix(ridgePigment, mistTone, valleyMist);
       layerCol *= (1.0 - crestRim * 0.36);
 
@@ -1176,19 +1179,19 @@ const BACKDROP_FRAGMENT_SHADER = `
     float washB = fbm2(skyP * 2.4 - vec2(t * 0.025, 4.7));
     float skyBand = smoothstep(-0.1, 0.95, p.y);
 
-    vec3 duskZenith = palette(0.74 + t * 0.008) * 0.28;
-    vec3 duskAmber = mix(palette(0.12 + washA * 0.16 + t * 0.01), vec3(0.95, 0.66, 0.48), 0.34) * 0.72;
-    vec3 cloudPigment = palette(0.44 + washB * 0.22 + t * 0.008) * 0.46;
+    vec3 duskZenith = palette(0.74 + uColorTime * 0.009) * 0.28;
+    vec3 duskAmber = mix(palette(0.12 + washA * 0.16 + uColorTime * 0.011), vec3(0.95, 0.66, 0.48), 0.34) * 0.72;
+    vec3 cloudPigment = palette(0.44 + washB * 0.22 + uColorTime * 0.009) * 0.46;
 
     vec3 skyCol = mix(duskAmber, duskZenith, pow(skyBand, 0.72));
     skyCol = mix(skyCol, cloudPigment, smoothstep(0.38, 0.76, washA) * 0.48);
     float cloudEdge = exp(-abs(washA - 0.56) * 16.0);
     skyCol *= (1.0 - cloudEdge * 0.22);
 
-    // Off-center glowing twilight sun/moon wash above horizon
-    float glowX = uFocal0.x * 0.65;
-    float sunGlow = exp(-length(vec2((p.x - glowX) * 0.78, (p.y - (horizonY + 0.22)) * 1.15)) * 2.1);
-    vec3 warmBloom = mix(palette(0.08 + t * 0.012), vec3(1.0, 0.86, 0.66), 0.45);
+    // Glowing twilight sun/moon wash gliding right-to-left above horizon
+    float glowX = uMoonPos.x;
+    float sunGlow = exp(-length(vec2((p.x - glowX) * 0.78, (p.y - max(horizonY + 0.20, uMoonPos.y - 0.08)) * 1.15)) * 2.1);
+    vec3 warmBloom = mix(palette(0.08 + uColorTime * 0.012), vec3(1.0, 0.86, 0.66), 0.45);
     skyCol += warmBloom * sunGlow * 0.46;
 
     // Wet reflected coastal tidebands below the horizon with soft horizontal brush streaks
@@ -1197,7 +1200,7 @@ const BACKDROP_FRAGMENT_SHADER = `
     float tideStreak = fbm2(wUv + vec2(washB * 0.6, 0.0));
     float rippleBrush = 0.5 + 0.5 * sin(waterDepth * 38.0 - t * 0.55 + tideStreak * 5.2);
 
-    vec3 seaDeep = palette(0.66 + waterDepth * 0.18 + t * 0.009) * (0.34 - waterDepth * 0.12);
+    vec3 seaDeep = palette(0.66 + waterDepth * 0.18 + uColorTime * 0.010) * (0.34 - waterDepth * 0.12);
     vec3 seaRefl = mix(duskAmber * 0.72, cloudPigment * 0.85, smoothstep(0.0, 0.65, waterDepth));
     vec3 waterCol = mix(seaRefl, seaDeep, 0.38 + 0.48 * smoothstep(0.05, 0.95, waterDepth));
     waterCol += warmBloom * exp(-abs(p.x - glowX) * (1.85 - waterDepth * 0.65)) * (0.22 + 0.42 * rippleBrush) * exp(-waterDepth * 1.15);
@@ -1214,7 +1217,7 @@ const BACKDROP_FRAGMENT_SHADER = `
   // World 18: Nocturnal Wet-on-Wet Pigment Blooms (drops of watercolor bleeding across damp paper from 3 off-center spots)
   vec3 renderWatercolorBlooms(vec2 p, float t) {
     float grain = paperGrain(p);
-    vec3 col = palette(0.76 + p.y * 0.10 + t * 0.006) * (0.17 + 0.05 * grain);
+    vec3 col = palette(0.76 + p.y * 0.10 + uColorTime * 0.008) * (0.17 + 0.05 * grain);
 
     // Shared organic domain-warp & granulation computed once outside loop for 60fps smoothness
     vec2 baseWarp = vec2(
@@ -1240,16 +1243,16 @@ const BACKDROP_FRAGMENT_SHADER = `
       float wetEdge = exp(-pow((warpedR - targetRadius * 0.92) / 0.095, 2.0));
       float granulation = 0.74 + 0.38 * (0.5 + 0.5 * sin(baseGran * 6.0 + fi * 2.2));
 
-      vec3 washTint = palette(0.14 + fi * 0.28 + warp.x * 0.18 + t * 0.012);
+      vec3 washTint = palette(0.14 + fi * 0.28 + warp.x * 0.18 + uColorTime * 0.012);
       vec3 bodyCol = washTint * (0.42 + 0.22 * swell) * granulation;
-      vec3 edgeCol = mix(washTint * 0.85, palette(0.05 + fi * 0.30 + t * 0.012), 0.35) * 0.78;
+      vec3 edgeCol = mix(washTint * 0.85, palette(0.05 + fi * 0.30 + uColorTime * 0.012), 0.35) * 0.78;
 
       col = mix(col, col * 0.52 + bodyCol, inside * 0.72);
       col += edgeCol * wetEdge * (0.34 + 0.26 * swell);
     }
 
     float backrun = smoothstep(0.54, 0.78, baseGran);
-    col += palette(0.32 + t * 0.01) * backrun * 0.14;
+    col += palette(0.32 + uColorTime * 0.011) * backrun * 0.14;
     col *= (1.0 + grain * 0.16);
     return col * 0.94;
   }
@@ -1285,9 +1288,9 @@ const BACKDROP_FRAGMENT_SHADER = `
                    * smoothstep(0.08, 0.30, cellF2.y) * smoothstep(0.92, 0.70, cellF2.y);
 
     float swirlEnergy = exp(-r0 * 1.25) + exp(-r1 * 1.30);
-    vec3 baseCoat = palette(0.72 + fbm2(p * 1.1 + t * 0.015) * 0.24 + t * 0.008) * 0.26;
-    vec3 dabCol1 = palette(0.14 + hStroke * 0.42 + swirlEnergy * 0.24 + t * 0.010) * (0.48 + 0.38 * swirlEnergy);
-    vec3 dabCol2 = palette(0.32 + hStroke2 * 0.38 + p.y * 0.15 + t * 0.010) * (0.42 + 0.32 * swirlEnergy);
+    vec3 baseCoat = palette(0.72 + fbm2(p * 1.1 + t * 0.015) * 0.24 + uColorTime * 0.010) * 0.26;
+    vec3 dabCol1 = palette(0.14 + hStroke * 0.42 + swirlEnergy * 0.24 + uColorTime * 0.011) * (0.48 + 0.38 * swirlEnergy);
+    vec3 dabCol2 = palette(0.32 + hStroke2 * 0.38 + p.y * 0.15 + uColorTime * 0.011) * (0.42 + 0.32 * swirlEnergy);
 
     vec3 col = mix(baseCoat, dabCol2, dabMask2 * 0.62);
     col = mix(col, dabCol1, dabMask * 0.76);
@@ -1343,7 +1346,7 @@ const BACKDROP_FRAGMENT_SHADER = `
     float glazeMottle = fbm2(p * 2.8 + cellId * 5.0 + vec2(t * 0.01, -t * 0.008));
     float fineRidge = abs(glazeMottle - 0.44);
 
-    vec3 plateCol = palette(0.54 + cellId * 0.28 + glazeMottle * 0.14 + t * 0.008) * (0.20 + 0.18 * glazeMottle);
+    vec3 plateCol = palette(0.54 + cellId * 0.28 + glazeMottle * 0.14 + uColorTime * 0.010) * (0.20 + 0.18 * glazeMottle);
     plateCol *= smoothstep(0.0, 0.10, seamD) * 0.55 + 0.45;
 
     float goldShimmer = 0.72 + 0.28 * sin(p.x * 4.5 + p.y * 3.2 - t * 0.65 + warp.x * 4.0);
@@ -1351,8 +1354,8 @@ const BACKDROP_FRAGMENT_SHADER = `
     float mainHalo = exp(-seamD * 8.5) * 0.34;
     float hairlineVein = exp(-fineRidge * 62.0) * 0.28 * goldShimmer;
 
-    vec3 goldCore = mix(vec3(1.0, 0.85, 0.44), palette(0.08 + t * 0.01), 0.20);
-    vec3 goldWarm = mix(vec3(0.88, 0.60, 0.22), palette(0.14 + t * 0.01), 0.25);
+    vec3 goldCore = mix(vec3(1.0, 0.85, 0.44), palette(0.08 + uColorTime * 0.011), 0.20);
+    vec3 goldWarm = mix(vec3(0.88, 0.60, 0.22), palette(0.14 + uColorTime * 0.011), 0.25);
 
     vec3 col = plateCol + goldWarm * mainHalo + goldCore * (mainVein * 0.98 + hairlineVein);
     col *= (1.0 + grain * 0.09);
@@ -1364,14 +1367,14 @@ const BACKDROP_FRAGMENT_SHADER = `
     float grain = paperGrain(p * vec2(0.75, 1.45));
     // Soft twilight mulberry washi sky with classic woodblock bokashi gradient
     float skyGrad = smoothstep(-0.25, 1.0, p.y);
-    vec3 skyLow = mix(palette(0.16 + t * 0.008), vec3(0.74, 0.66, 0.58), 0.28) * 0.56;
-    vec3 skyHigh = palette(0.70 + t * 0.007) * 0.26;
+    vec3 skyLow = mix(palette(0.16 + uColorTime * 0.010), vec3(0.74, 0.66, 0.58), 0.28) * 0.56;
+    vec3 skyHigh = palette(0.70 + uColorTime * 0.009) * 0.26;
     vec3 col = mix(skyLow, skyHigh, pow(skyGrad, 0.76));
 
-    // Pale off-center woodblock moon/sun disc partially veiled behind horizontal mist bands
-    vec2 discPos = vec2(uFocal0.x * 0.68, 0.42 + sin(t * 0.022) * 0.06);
+    // Pale woodblock moon/sun disc gliding right-to-left behind horizontal mist bands
+    vec2 discPos = uMoonPos;
     float discMask = smoothstep(0.30, 0.275, length(p - discPos));
-    vec3 discCol = mix(vec3(0.96, 0.88, 0.74), palette(0.08 + t * 0.01), 0.24) * 0.86;
+    vec3 discCol = mix(vec3(0.96, 0.88, 0.74), palette(0.08 + uColorTime * 0.011), 0.24) * 0.86;
     col = mix(col, discCol, discMask * 0.82);
 
     // Classic horizontal drifting woodblock mist ribbons (kasumi) across upper sky
@@ -1379,7 +1382,7 @@ const BACKDROP_FRAGMENT_SHADER = `
                     * smoothstep(-0.2, 0.7, sin(p.x * 1.15 - t * 0.08 + 1.0));
     float mistBand2 = exp(-pow((p.y - 0.14 - cos(p.x * 0.9 - t * 0.05) * 0.025) / 0.070, 2.0))
                     * smoothstep(-0.3, 0.7, cos(p.x * 1.35 + t * 0.06));
-    vec3 kasumiCol = mix(palette(0.22 + t * 0.008), vec3(0.84, 0.82, 0.78), 0.36) * 0.54;
+    vec3 kasumiCol = mix(palette(0.22 + uColorTime * 0.010), vec3(0.84, 0.82, 0.78), 0.36) * 0.54;
     col = mix(col, kasumiCol, clamp(mistBand1 * 0.44 + mistBand2 * 0.38, 0.0, 0.55));
 
     // 4 Layered stylized rolling Ukiyo-e woodblock ocean swells with crisp ink crest lines & pale foam lace
@@ -1396,15 +1399,15 @@ const BACKDROP_FRAGMENT_SHADER = `
       // Curved interior woodblock water-rib striations following the wave contour
       float woodblockRibs = 0.5 + 0.5 * sin((waveY - p.y) * 44.0 + sin(phase) * 1.4);
 
-      vec3 waveTop = mix(palette(0.46 + fi * 0.08 + t * 0.009), vec3(0.32, 0.54, 0.68), 0.32) * (0.58 - fi * 0.06);
-      vec3 waveDeep = palette(0.68 + fi * 0.06 + t * 0.009) * (0.28 - fi * 0.03);
+      vec3 waveTop = mix(palette(0.46 + fi * 0.08 + uColorTime * 0.010), vec3(0.32, 0.54, 0.68), 0.32) * (0.58 - fi * 0.06);
+      vec3 waveDeep = palette(0.68 + fi * 0.06 + uColorTime * 0.010) * (0.28 - fi * 0.03);
       vec3 waveCol = mix(waveTop, waveDeep, smoothstep(0.0, 0.85, depthInWave));
       waveCol *= (0.90 + 0.16 * woodblockRibs);
 
       // Pale woodblock foam trim & fine dark sumi ink outline right along each wave crest
       float foamTrim = smoothstep(0.055, 0.010, abs(p.y - (waveY - 0.018))) * smoothstep(0.15, 0.85, swell);
       float inkLine = exp(-abs(p.y - waveY) * 105.0);
-      vec3 foamCol = mix(vec3(0.95, 0.93, 0.88), palette(0.10 + t * 0.01), 0.16) * 0.84;
+      vec3 foamCol = mix(vec3(0.95, 0.93, 0.88), palette(0.10 + uColorTime * 0.011), 0.16) * 0.84;
 
       vec3 layerCol = mix(waveCol, foamCol, foamTrim * 0.72);
       layerCol = mix(layerCol, vec3(0.05, 0.07, 0.12), inkLine * 0.75);
@@ -1450,10 +1453,10 @@ const BACKDROP_FRAGMENT_SHADER = `
     vec2 aspect = vec2(uResolution.x / max(uResolution.y, 1.0), 1.0);
     vec2 p = (vUv - 0.5) * 2.0 * aspect;
 
-    // Gentle liquid underwater wave sway when aquatic atmosphere is active
+    // Gentle liquid underwater wave sway when aquatic atmosphere is active (calm 2x slower bg tempo)
     if (uUnderwater > 0.01) {
-      p.x += sin(p.y * 2.8 + uTime * 0.48) * 0.028 * uUnderwater;
-      p.y += cos(p.x * 2.3 - uTime * 0.38) * 0.020 * uUnderwater;
+      p.x += sin(p.y * 2.8 + uBgTime * 0.48) * 0.028 * uUnderwater;
+      p.y += cos(p.x * 2.3 - uBgTime * 0.38) * 0.020 * uUnderwater;
     }
 
     // 3 Asynchronous off-center breathing focal pools (never going fully dark; staggered swells across wide canvas)
@@ -1476,7 +1479,7 @@ const BACKDROP_FRAGMENT_SHADER = `
 
     vec2 radialBase = (p - activeCenter) * (1.14 - 0.22 * activeBreath);
     float rDist = length(radialBase);
-    float twistAngle = uTwist * sin(rDist * 1.35 - uTime * 0.065) * 0.45;
+    float twistAngle = uTwist * sin(rDist * 1.35 - uBgTime * 0.065) * 0.45;
     vec2 wpRadial = radialBase * rot(twistAngle);
 
     if (uKaleido > 0.01) {
@@ -1488,16 +1491,16 @@ const BACKDROP_FRAGMENT_SHADER = `
     }
 
     float dist = length(p);
-    vec2 wpHorizon = p * rot(uTwist * 0.20 * sin(dist * 1.15 - uTime * 0.055));
+    vec2 wpHorizon = p * rot(uTwist * 0.20 * sin(dist * 1.15 - uBgTime * 0.055));
 
     // Keep at most 2 sampleWorld() call sites (instead of 4) so GPU shader compilation stays lean & fast
     float idA = uMorph > 0.996 ? uSceneB : uSceneA;
-    vec3 colA = sampleWorld(idA, wpHorizon, wpRadial, breathPool, uTime);
+    vec3 colA = sampleWorld(idA, wpHorizon, wpRadial, breathPool, uBgTime);
     vec3 color = colA;
     if (uMorph > 0.004 && uMorph < 0.996) {
-      vec3 colB = sampleWorld(uSceneB, wpHorizon, wpRadial, breathPool, uTime);
+      vec3 colB = sampleWorld(uSceneB, wpHorizon, wpRadial, breathPool, uBgTime);
 
-      float maskNoise = fbm2(p * 1.45 + vec2(uTime * 0.025, -uTime * 0.02));
+      float maskNoise = fbm2(p * 1.45 + vec2(uBgTime * 0.025, -uBgTime * 0.02));
       float lumB = dot(colB, vec3(0.299, 0.587, 0.114));
       float dissolve = smoothstep(
         uMorph * 1.45 - 0.45,
@@ -2330,12 +2333,12 @@ export class DreamscapeEngine {
     this.nudgeParity = 0;
     this.nudgeBoost = 0.0;
 
-    // 3 Asynchronous off-center breathing focal pools for Layer 1 backdrops (prime-offset periods: 31s, 43s, 59s)
+    // 3 Asynchronous off-center breathing focal pools for Layer 1 backdrops (calm prime-offset periods: 59s, 79s, 107s)
     // Staggered phases guarantee one bloom is always swelling while another ebbs softly (never dark)
     const focalConfigs = [
-      { period: 31.0, phase: 0.15, falloff: 0.52, zoneIdx: 0 },
-      { period: 43.0, phase: 0.48, falloff: 0.46, zoneIdx: 3 },
-      { period: 59.0, phase: 0.81, falloff: 0.58, zoneIdx: 4 },
+      { period: 59.0, phase: 0.15, falloff: 0.52, zoneIdx: 0 },
+      { period: 79.0, phase: 0.48, falloff: 0.46, zoneIdx: 3 },
+      { period: 107.0, phase: 0.81, falloff: 0.58, zoneIdx: 4 },
     ];
     this.bgFocals = focalConfigs.map((cfg) => {
       const z = BG_FOCAL_ZONES[cfg.zoneIdx];
@@ -2734,6 +2737,9 @@ export class DreamscapeEngine {
       depthWrite: false,
       uniforms: {
         uTime: { value: 0 },
+        uBgTime: { value: 0 },
+        uColorTime: { value: 0 },
+        uMoonPos: { value: new THREE.Vector2(0.45, 0.44) },
         uResolution: { value: new THREE.Vector2(window.innerWidth, Math.max(window.innerHeight, 1)) },
         uSceneA: { value: this.canvasClock.current.shader },
         uSceneB: { value: this.canvasClock.next.shader },
@@ -3834,10 +3840,10 @@ export class DreamscapeEngine {
     });
 
     const jellyConfigs = [
-      { pos: [-3.4, -0.6, -2.0], scale: 1.25, phase: 0.0, speed: 0.22 },
-      { pos: [0.6, 1.5, -5.5], scale: 0.95, phase: 2.1, speed: 0.18 },
-      { pos: [-5.6, 2.2, -7.2], scale: 0.82, phase: 4.3, speed: 0.15 },
-      { pos: [-1.2, -2.8, -9.0], scale: 0.72, phase: 5.4, speed: 0.20 },
+      { pos: [-6.8,  2.1, -4.2], scale: 1.24, phase: 0.0, speed: 0.16 },
+      { pos: [ 2.8,  2.4, -7.0], scale: 0.98, phase: 2.1, speed: 0.14 },
+      { pos: [-4.6, -2.5, -8.6], scale: 0.88, phase: 4.3, speed: 0.13 },
+      { pos: [ 1.6, -2.3, -10.8], scale: 0.80, phase: 5.4, speed: 0.15 },
     ];
 
     jellyConfigs.forEach((cfg) => {
@@ -4565,67 +4571,80 @@ export class DreamscapeEngine {
   // 3D WORLD 11: Living Star-Map Constellations (5 mythic/geometric star patterns + gossamer astrolabe arcs)
   _initConstellations() {
     this.constellationGroup = new THREE.Group();
+    this.constellationItems = [];
 
-    // 5 spacious celestial constellations placed across layered depths
+    // 5 spacious celestial constellations placed across layered depths & vertical bands
+    // Each drifts smoothly left-to-right at gentle parallax speeds opposite to right-to-left moons
     const defs = [
       {
-        // Cygnus / Celestial Swan (center-left hero)
-        offset: [-2.4, 0.9, -7.8],
+        // Cygnus / Celestial Swan (mid-lower left hero)
+        offset: [-3.8, -0.6, -8.2],
+        driftSpeed: 0.25,
+        lanePref: -1,
         stars: [
-          [0.0, 2.3, 0.0], [0.0, 0.6, 0.2], [0.0, -1.8, -0.1],
-          [-2.3, 0.4, 0.3], [-1.1, 0.55, 0.15], [1.2, 0.65, 0.1], [2.4, 0.25, -0.2],
+          [0.0, 2.1, 0.0], [0.0, 0.5, 0.2], [0.0, -1.6, -0.1],
+          [-2.1, 0.35, 0.3], [-1.0, 0.5, 0.15], [1.1, 0.6, 0.1], [2.2, 0.2, -0.2],
         ],
         edges: [[0, 1], [1, 2], [3, 4], [4, 1], [1, 5], [5, 6]],
       },
       {
-        // Cassiopeia / Crown (upper-right)
-        offset: [2.6, 2.6, -11.4],
+        // Cassiopeia / Crown (upper-right band)
+        offset: [2.8, 2.3, -11.2],
+        driftSpeed: 0.19,
+        lanePref: 1,
         stars: [
-          [-2.1, 0.5, 0.0], [-1.0, -0.45, 0.2], [0.1, 0.35, -0.1], [1.1, -0.55, 0.15], [2.2, 0.45, -0.2],
+          [-2.0, 0.45, 0.0], [-0.95, -0.4, 0.2], [0.1, 0.35, -0.1], [1.05, -0.5, 0.15], [2.1, 0.4, -0.2],
         ],
         edges: [[0, 1], [1, 2], [2, 3], [3, 4]],
       },
       {
-        // Lyra / Harp (lower-left)
-        offset: [-5.8, -1.6, -10.2],
+        // Lyra / Harp (lower-left band)
+        offset: [-7.2, -2.1, -9.8],
+        driftSpeed: 0.22,
+        lanePref: -1,
         stars: [
-          [0.0, 1.5, 0.1], [-0.85, 0.45, 0.2], [0.75, 0.35, -0.1], [-0.55, -1.1, 0.15], [0.85, -1.2, -0.15],
+          [0.0, 1.45, 0.1], [-0.8, 0.42, 0.2], [0.72, 0.32, -0.1], [-0.52, -1.05, 0.15], [0.8, -1.15, -0.15],
         ],
         edges: [[0, 1], [0, 2], [1, 2], [1, 3], [2, 4], [3, 4]],
       },
       {
-        // Orion / Celestial Bow (mid-depth right-center)
-        offset: [1.4, -1.4, -13.6],
+        // Orion / Celestial Bow (lower-mid right)
+        offset: [6.4, -1.5, -12.6],
+        driftSpeed: 0.17,
+        lanePref: -1,
         stars: [
-          [-1.3, 1.8, 0.0], [1.2, 1.6, -0.2], [-0.55, 0.05, 0.2], [0.0, 0.0, 0.25], [0.55, -0.05, 0.2],
-          [-1.1, -1.7, -0.1], [1.3, -1.6, 0.1],
+          [-1.2, 1.65, 0.0], [1.15, 1.45, -0.2], [-0.52, 0.05, 0.2], [0.0, 0.0, 0.25], [0.52, -0.05, 0.2],
+          [-1.05, -1.55, -0.1], [1.2, -1.45, 0.1],
         ],
         edges: [[0, 2], [1, 4], [2, 3], [3, 4], [2, 5], [4, 6], [0, 1], [5, 6]],
       },
       {
         // Draco / Astral Serpent (upper-left far)
-        offset: [-5.2, 3.1, -14.2],
+        offset: [-0.8, 2.7, -13.6],
+        driftSpeed: 0.15,
+        lanePref: 1,
         stars: [
-          [-2.2, -0.6, 0.0], [-1.3, 0.35, 0.2], [-0.2, 0.85, -0.1], [0.95, 0.25, 0.2], [1.75, -0.45, 0.0], [2.45, 0.2, -0.2],
+          [-2.1, -0.55, 0.0], [-1.25, 0.32, 0.2], [-0.2, 0.78, -0.1], [0.9, 0.22, 0.2], [1.65, -0.42, 0.0], [2.35, 0.18, -0.2],
         ],
         edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]],
       },
     ];
 
-    const linePositions = [];
-    const lineProgress = [];
-    const lineSeeds = [];
-    const starPositions = [];
-    const starColors = [];
     const c = new THREE.Color();
 
     for (let d = 0; d < defs.length; d++) {
       const def = defs[d];
-      const [ox, oy, oz] = def.offset;
+      const itemGroup = new THREE.Group();
+      const linePositions = [];
+      const lineProgress = [];
+      const lineSeeds = [];
+      const starPositions = [];
+      const starColors = [];
+
       for (let s = 0; s < def.stars.length; s++) {
         const st = def.stars[s];
-        starPositions.push(ox + st[0], oy + st[1], oz + st[2]);
-        c.setHSL(0.55 + (d % 2) * 0.06 - 0.05 * (s % 2), 0.45, 0.88);
+        starPositions.push(st[0], st[1], st[2]);
+        c.setHSL(0.54 + (d % 2) * 0.06 - 0.04 * (s % 2), 0.35, 0.92);
         starColors.push(c.r, c.g, c.b);
       }
       for (let e = 0; e < def.edges.length; e++) {
@@ -4633,49 +4652,64 @@ export class DreamscapeEngine {
         const pa = def.stars[aIdx];
         const pb = def.stars[bIdx];
         const seed = (d * 0.23 + e * 0.11) % 1.0;
-        linePositions.push(ox + pa[0], oy + pa[1], oz + pa[2], ox + pb[0], oy + pb[1], oz + pb[2]);
+        linePositions.push(pa[0], pa[1], pa[2], pb[0], pb[1], pb[2]);
         lineProgress.push(0.0, 1.0);
         lineSeeds.push(seed, seed);
       }
+
+      const lineGeo = new THREE.BufferGeometry();
+      lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePositions, 3));
+      lineGeo.setAttribute('aProgress', new THREE.Float32BufferAttribute(lineProgress, 1));
+      lineGeo.setAttribute('aSeed', new THREE.Float32BufferAttribute(lineSeeds, 1));
+
+      const lineMat = new THREE.ShaderMaterial({
+        vertexShader: CONSTELLATION_LINE_VERTEX_SHADER,
+        fragmentShader: CONSTELLATION_LINE_FRAGMENT_SHADER,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uTime: { value: 0 },
+          uColorA: { value: new THREE.Color('#fef08a') },
+          uColorB: { value: new THREE.Color('#7dd3fc') },
+          uOpacity: { value: 0.0 },
+        },
+      });
+      const lines = new THREE.LineSegments(lineGeo, lineMat);
+      itemGroup.add(lines);
+
+      const starGeo = new THREE.BufferGeometry();
+      starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3));
+      starGeo.setAttribute('color', new THREE.Float32BufferAttribute(starColors, 3));
+
+      const starMat = new THREE.PointsMaterial({
+        map: this.glowTex,
+        size: 0.80,
+        sizeAttenuation: true,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const stars = new THREE.Points(starGeo, starMat);
+      itemGroup.add(stars);
+
+      itemGroup.position.set(def.offset[0], def.offset[1], def.offset[2]);
+      this.constellationGroup.add(itemGroup);
+      this.constellationItems.push({
+        group: itemGroup,
+        lineMat,
+        starMat,
+        baseX: def.offset[0],
+        baseY: def.offset[1],
+        baseZ: def.offset[2],
+        driftSpeed: def.driftSpeed,
+        lanePref: def.lanePref,
+        phase: d * 1.45 + 0.6,
+        curOffsetY: 0,
+      });
     }
-
-    const lineGeo = new THREE.BufferGeometry();
-    lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePositions, 3));
-    lineGeo.setAttribute('aProgress', new THREE.Float32BufferAttribute(lineProgress, 1));
-    lineGeo.setAttribute('aSeed', new THREE.Float32BufferAttribute(lineSeeds, 1));
-
-    this.constellationLineMat = new THREE.ShaderMaterial({
-      vertexShader: CONSTELLATION_LINE_VERTEX_SHADER,
-      fragmentShader: CONSTELLATION_LINE_FRAGMENT_SHADER,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      uniforms: {
-        uTime: { value: 0 },
-        uColorA: { value: new THREE.Color('#fef08a') },
-        uColorB: { value: new THREE.Color('#7dd3fc') },
-        uOpacity: { value: 0.0 },
-      },
-    });
-    this.constellationLines = new THREE.LineSegments(lineGeo, this.constellationLineMat);
-    this.constellationGroup.add(this.constellationLines);
-
-    const starGeo = new THREE.BufferGeometry();
-    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3));
-    starGeo.setAttribute('color', new THREE.Float32BufferAttribute(starColors, 3));
-
-    this.constellationStarsMat = new THREE.PointsMaterial({
-      map: this.glowTex,
-      size: 0.68,
-      sizeAttenuation: true,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    this.constellationStars = new THREE.Points(starGeo, this.constellationStarsMat);
-    this.constellationGroup.add(this.constellationStars);
 
     // Subtle background celestial astrolabe arcs
     this.astrolabeMat = new THREE.MeshBasicMaterial({
@@ -4804,8 +4838,8 @@ export class DreamscapeEngine {
     const spineGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(spinePts), 32, 0.026, 6, false);
 
     const configs = [
-      { scale: 1.05, phase: 0.0, offset: new THREE.Vector3(-1.4, 0.3, -8.0), radiusX: 3.6, radiusY: 1.45, radiusZ: 3.2, speed: 0.14 },
-      { scale: 0.56, phase: 2.8, offset: new THREE.Vector3(-4.2, 2.1, -13.5), radiusX: 4.4, radiusY: 1.15, radiusZ: 2.6, speed: 0.11 },
+      { scale: 1.12, phase: 0.0, offset: new THREE.Vector3(-2.4,  0.9, -7.8), radiusX: 5.2, radiusY: 1.9, radiusZ: 3.6, speed: 0.12 },
+      { scale: 0.68, phase: Math.PI, offset: new THREE.Vector3( 2.2, -1.5, -13.2), radiusX: 5.8, radiusY: 1.7, radiusZ: 3.2, speed: 0.095 },
     ];
 
     for (let i = 0; i < configs.length; i++) {
@@ -5148,9 +5182,9 @@ export class DreamscapeEngine {
         { baseR: 0.14, topR: 0.08, shaftH: 0.82, tipH: 0.28, x:  0.34, y: -1.42, z: -0.16, rx:  2.78, ry: 1.8, rz: -0.38, luminous: false, edges: false, growAmp: 0.19, growFreq: 0.25, seed: 19.3 },
       ],
     });
-    this.crystalHero.scale.setScalar(1.06);
+    this.crystalHero.scale.setScalar(1.52);
 
-    // Distant Counter-Balancing Companion Crystal-Basalt Cluster
+    // Distant Counter-Balancing Companion Crystal-Basalt Cluster (larger presence in opposite quadrant)
     this.crystalEcho = buildCluster({
       basaltCols: [
         { r: 0.52, h: 2.20, x:  0.00, y: -0.55, z:  0.00, tx: -0.20, tz:  0.18, rx: -0.06, rz:  0.08, seed: 21.4 },
@@ -5165,29 +5199,69 @@ export class DreamscapeEngine {
         { baseR: 0.15, topR: 0.09, shaftH: 0.86, tipH: 0.30, x: -0.08, y: -1.10, z:  0.08, rx:  2.88, ry: 1.1, rz:  0.28, luminous: true,  edges: false, growAmp: 0.17, growFreq: 0.21, seed: 30.7 },
       ],
     });
-    this.crystalEcho.scale.setScalar(0.62);
+    this.crystalEcho.scale.setScalar(1.06);
 
-    // 6 Small Weightless Detached Double-Terminated Quartz Splinters orbiting lazily around the hero cluster
-    const splinterGeo = buildNaturalCrystalGeo(0.16, 0.12, 0.72, 0.34, 6, 33.3);
-    for (let i = 0; i < 6; i++) {
+    // 8 Large Floating Crystal Clusters & Double-Terminated Prisms drifting outward across the whole canvas while spinning in varied directions
+    const prismGeo = buildNaturalCrystalGeo(0.24, 0.17, 1.05, 0.48, 6, 33.3);
+    const prismEdgesGeo = new THREE.EdgesGeometry(prismGeo, 20);
+    const miniSpireGeo = buildNaturalCrystalGeo(0.18, 0.12, 0.88, 0.38, 6, 41.7);
+    const miniSpireEdgesGeo = new THREE.EdgesGeometry(miniSpireGeo, 20);
+
+    for (let i = 0; i < 8; i++) {
       const sh = new THREE.Group();
-      const topHalf = new THREE.Mesh(splinterGeo, this.crystalQuartzMat);
-      const botHalf = new THREE.Mesh(splinterGeo, this.crystalQuartzMat);
-      botHalf.rotation.x = Math.PI;
-      botHalf.scale.set(0.96, 0.55, 0.96);
-      const glowHalf = new THREE.Mesh(splinterGeo, this.crystalPrismGlowMat);
-      glowHalf.scale.set(1.04, 1.02, 1.04);
-      sh.add(topHalf, botHalf, glowHalf);
-      const sc = 0.45 + (i % 3) * 0.22;
-      sh.scale.setScalar(sc);
+      const isCluster = i % 2 === 0;
+
+      if (isCluster) {
+        // Multi-spire star-burst crystal cluster (4 angled luminous hexagonal crystals fused at a central crystal nucleus)
+        const clusterSpires = [
+          { rx:  0.12, ry: 0.0, rz:  0.18, sc: 1.15 },
+          { rx:  0.72, ry: 1.2, rz: -0.58, sc: 0.88 },
+          { rx: -0.68, ry: 2.4, rz:  0.64, sc: 0.84 },
+          { rx:  2.65, ry: 0.8, rz: -0.35, sc: 0.78 },
+        ];
+        for (let k = 0; k < clusterSpires.length; k++) {
+          const sp = clusterSpires[k];
+          const branch = new THREE.Group();
+          const mesh = new THREE.Mesh(miniSpireGeo, this.crystalQuartzMat);
+          const glow = new THREE.Mesh(miniSpireGeo, this.crystalPrismGlowMat);
+          glow.scale.set(1.05, 1.02, 1.05);
+          const edges = new THREE.LineSegments(miniSpireEdgesGeo, this.crystalEdgeMat);
+          branch.add(mesh, glow, edges);
+          branch.position.y = -0.18;
+          branch.rotation.set(sp.rx, sp.ry, sp.rz);
+          branch.scale.setScalar(sp.sc);
+          sh.add(branch);
+        }
+      } else {
+        // Large double-terminated prismatic quartz crystal with crisp glowing facet edges
+        const topHalf = new THREE.Mesh(prismGeo, this.crystalQuartzMat);
+        const botHalf = new THREE.Mesh(prismGeo, this.crystalQuartzMat);
+        botHalf.rotation.x = Math.PI;
+        botHalf.scale.set(0.98, 0.68, 0.98);
+        const glowTop = new THREE.Mesh(prismGeo, this.crystalPrismGlowMat);
+        glowTop.scale.set(1.05, 1.02, 1.05);
+        const edgeTop = new THREE.LineSegments(prismEdgesGeo, this.crystalEdgeMat);
+        sh.add(topHalf, botHalf, glowTop, edgeTop);
+      }
+
+      const dirAng = (i / 8) * Math.PI * 2.0 + 0.32;
+      const reachX = (6.8 + (i % 3) * 1.9) * Math.cos(dirAng);
+      const reachY = (3.4 + (i % 2) * 1.3) * Math.sin(dirAng);
+      const reachZ = -2.8 + (i % 4) * 1.85;
+      const baseScale = isCluster ? (1.15 + (i % 3) * 0.22) : (1.25 + (i % 3) * 0.20);
+      sh.scale.setScalar(baseScale);
+
       sh.userData = {
-        orbitR: 2.65 + (i % 3) * 1.15,
-        orbitY: -1.3 + (i / 5) * 2.7,
-        orbitZ: -1.2 + (i % 4) * 0.85,
-        orbitSpeed: (i % 2 === 0 ? 1 : -1) * (0.06 + (i % 3) * 0.024),
-        phase: i * 1.18 + 0.5,
-        spinX: (i % 2 === 0 ? 1 : -1) * (0.14 + i * 0.025),
-        spinY: 0.18 + (i % 3) * 0.06,
+        age: i / 8,
+        speed: 0.017 + (i % 3) * 0.0045,
+        dirX: reachX,
+        dirY: reachY,
+        dirZ: reachZ,
+        baseScale,
+        phase: i * 1.37 + 0.5,
+        spinX: (i % 2 === 0 ? 1 : -1) * (0.14 + (i % 3) * 0.055),
+        spinY: (i % 3 === 0 ? -1 : 1) * (0.19 + (i % 4) * 0.045),
+        spinZ: (i % 2 === 1 ? 1 : -1) * (0.11 + (i % 2) * 0.05),
       };
       this.crystalGroup.add(sh);
       this.crystalSplinters.push(sh);
@@ -5201,7 +5275,7 @@ export class DreamscapeEngine {
   // 3D WORLD 19: Schools of Glass Fish (18 translucent glass fish weaving calmly in a single InstancedMesh)
   _initGlassFish() {
     this.fishGroup = new THREE.Group();
-    const count = 18;
+    const count = 12;
 
     // Sculpt a graceful fusiform glass fish with flared dorsal & forked caudal tail fin (nose at +z, tail at -z)
     const geo = new THREE.SphereGeometry(0.45, 18, 12);
@@ -5236,17 +5310,22 @@ export class DreamscapeEngine {
     }
     geo.computeVertexNormals();
 
+    // Stratified wide-canvas lanes so every fish glides in open water instead of bunching in one knot
     const seeds = new Float32Array(count);
     this.fishData = [];
     for (let i = 0; i < count; i++) {
       seeds[i] = Math.random();
+      const row = i % 3;
+      const col = Math.floor(i / 3);
+      const fracX = (col / 3) * 2.0 - 1.0; // -1 .. +1 across 4 wide columns
+      const fracY = (row - 1);              // -1, 0, +1 across 3 heights
       this.fishData.push({
-        phaseOffset: (i / count) * Math.PI * 1.65 + (Math.random() - 0.5) * 0.45,
-        laneX: (Math.random() - 0.5) * 2.8,
-        laneY: (Math.random() - 0.5) * 2.2,
-        laneZ: (Math.random() - 0.5) * 2.4,
-        scale: 0.52 + Math.random() * 0.52,
-        speedScale: 0.92 + Math.random() * 0.16,
+        phaseOffset: (i / count) * Math.PI * 2.0,
+        laneX: fracX * 4.4 + ((i % 2 === 0 ? 1 : -1) * 0.65),
+        laneY: fracY * 2.35 + ((col % 2 === 0 ? 1 : -1) * 0.42),
+        laneZ: -3.2 + (i % 4) * 2.2,
+        scale: 0.74 + (i % 4) * 0.14,
+        speedScale: 0.88 + (i % 3) * 0.08,
       });
     }
     geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 1));
@@ -6157,11 +6236,11 @@ export class DreamscapeEngine {
       return { root, topHinge: null, botHinge: null };
     };
 
-    // 3 Hero Seashells (1 Hinged Fluted Scallop, 1 Hinged Ribbed Clam, 1 Ribbed Spiral Conch) orbiting serenely around anchor
+    // 3 Large Sculpted Hero Seashells (less is more: larger scale & generous spacing to showcase ribs, nacre & inner pearl)
     const heroSpecs = [
-      { kind: 'scallop', scale: 1.28, ox:  0.00, oy:  0.22, oz:  0.40, phase: 0.0, spinX: 0.12, spinY:  0.24, spinZ:  0.08, breatheFreq: 0.42, maxOpen: 0.62 },
-      { kind: 'clam',    scale: 1.05, ox: -2.45, oy: -0.95, oz: -1.45, phase: 2.1, spinX: 0.16, spinY: -0.20, spinZ:  0.11, breatheFreq: 0.34, maxOpen: 0.56 },
-      { kind: 'conch',   scale: 1.12, ox:  2.35, oy: -0.55, oz: -1.95, phase: 4.0, spinX: 0.10, spinY:  0.28, spinZ: -0.14, breatheFreq: 0.0,  maxOpen: 0.0  },
+      { kind: 'scallop', scale: 1.92, ox: -3.40, oy:  1.25, oz:  0.85, phase: 0.0, spinX: 0.08, spinY:  0.17, spinZ:  0.05, breatheFreq: 0.34, maxOpen: 0.68 },
+      { kind: 'clam',    scale: 1.74, ox:  2.35, oy: -1.45, oz: -0.95, phase: 2.2, spinX: 0.10, spinY: -0.14, spinZ:  0.07, breatheFreq: 0.28, maxOpen: 0.62 },
+      { kind: 'conch',   scale: 1.84, ox: -0.45, oy: -1.85, oz: -2.10, phase: 4.1, spinX: 0.07, spinY:  0.19, spinZ: -0.09, breatheFreq: 0.0,  maxOpen: 0.0  },
     ];
     for (let i = 0; i < heroSpecs.length; i++) {
       const sp = heroSpecs[i];
@@ -6175,32 +6254,30 @@ export class DreamscapeEngine {
       this.seashellHeroes.push({ ...built, ...sp });
     }
 
-    // 8 Varied Companion Shells gently floating outward across the wide sea current, spinning, flipping & opening/closing
-    const driftKinds = ['scallop', 'conch', 'clam', 'scallop', 'conch', 'scallop', 'clam', 'conch'];
+    // 2 Large Companion Shells drifting serenely outward on opposite diagonals (5 shells total for uncrowded, detailed viewing)
+    const driftKinds = ['scallop', 'conch'];
     for (let i = 0; i < driftKinds.length; i++) {
       const kind = driftKinds[i];
       const built = kind === 'scallop'
-        ? createBivalve(scallopGeo, i % 2 === 0)
-        : kind === 'clam'
-          ? createBivalve(clamGeo, i % 2 === 1)
-          : createConch();
-      const dirAng = (i / driftKinds.length) * Math.PI * 2.0 + 0.38;
+        ? createBivalve(scallopGeo, true)
+        : createConch();
+      const dirAng = i === 0 ? 0.55 : (Math.PI + 0.55);
       this.seashellGroup.add(built.root);
       this.seashellDrifters.push({
         ...built,
         kind,
-        age: i / driftKinds.length,
-        speed: 0.022 + (i % 3) * 0.007,
-        dirX: Math.cos(dirAng) * (5.2 + (i % 3) * 1.45),
-        dirY: Math.sin(dirAng) * (2.6 + (i % 2) * 0.95),
-        dirZ: -2.4 + (i % 4) * 1.35,
-        baseScale: 0.48 + (i % 3) * 0.16,
-        spinX: (i % 2 === 0 ? 1 : -1) * (0.18 + (i % 3) * 0.07),
-        spinY: (i % 3 === 0 ? -1 : 1) * (0.26 + (i % 4) * 0.06),
-        spinZ: (i % 2 === 1 ? 1 : -1) * (0.12 + (i % 2) * 0.06),
-        breatheFreq: 0.36 + (i % 3) * 0.12,
-        maxOpen: 0.46 + (i % 2) * 0.18,
-        phase: i * 1.37 + 0.5,
+        age: i * 0.5,
+        speed: 0.016 + i * 0.004,
+        dirX: Math.cos(dirAng) * 7.6,
+        dirY: Math.sin(dirAng) * 3.5,
+        dirZ: i === 0 ? -1.8 : 1.4,
+        baseScale: 1.32 + i * 0.12,
+        spinX: (i === 0 ? 1 : -1) * 0.12,
+        spinY: (i === 0 ? -1 : 1) * 0.18,
+        spinZ: (i === 0 ? 1 : -1) * 0.08,
+        breatheFreq: 0.30,
+        maxOpen: 0.58,
+        phase: i * 2.6 + 0.7,
       });
     }
 
@@ -6459,14 +6536,27 @@ export class DreamscapeEngine {
       // Soft ebb-and-swell breath envelope (0.26..1.0 — never goes fully dark)
       f.breath = 0.26 + 0.74 * (0.5 - 0.5 * Math.cos(pCycle * Math.PI * 2));
       const moveEase = THREE.MathUtils.smootherstep(pCycle, 0.0, 0.35);
-      const wanderX = Math.sin(this.elapsed * 0.045 + f.driftPhase) * 0.18;
-      const wanderY = Math.cos(this.elapsed * 0.038 + f.driftPhase * 1.3) * 0.14;
+      const wanderX = Math.sin(this.elapsed * 0.022 + f.driftPhase) * 0.16;
+      const wanderY = Math.cos(this.elapsed * 0.019 + f.driftPhase * 1.3) * 0.12;
       f.x = (THREE.MathUtils.lerp(f.fromX, f.toX, moveEase) + wanderX) * focalScaleX;
       f.y = THREE.MathUtils.lerp(f.fromY, f.toY, moveEase) + wanderY;
     }
 
+    // Serene right-to-left celestial transit for backdrop sky moons (dunes, watercolor, ukiyo-e)
+    // Lifts gently toward the upper sky lane whenever Constellations are active so both stay clearly separated
+    const moonSpanX = Math.max(1.25, aspectX * 0.92);
+    const moonFrac = ((this.elapsed * 0.0068 + 0.28) % 1.0 + 1.0) % 1.0;
+    const moonX = THREE.MathUtils.lerp(moonSpanX, -moonSpanX, moonFrac);
+    const constWeightPrev = this.worldWeights ? (this.worldWeights[11] || 0) : 0;
+    const moonY = THREE.MathUtils.lerp(0.38, 0.58, constWeightPrev) + Math.sin(this.elapsed * 0.018) * 0.05;
+    this._backdropMoonNdcX = moonX / Math.max(aspectX, 0.5);
+    this._backdropMoonNdcY = moonY;
+
     const u = this.backdropMat.uniforms;
     u.uTime.value = this.elapsed;
+    u.uBgTime.value = this.elapsed * 0.50;    // Option C: ~2x slower gentle surface waves & drift
+    u.uColorTime.value = this.elapsed * 0.26; // Option C: ~3.8x slower meditative color-wave sweeps (3+ min)
+    u.uMoonPos.value.set(moonX, moonY);
     u.uSceneA.value = this.canvasClock.current.shader;
     u.uSceneB.value = this.canvasClock.next.shader;
     u.uMorph.value = smoothCanvas;
@@ -7061,12 +7151,12 @@ export class DreamscapeEngine {
       this.moonB.position.set(Math.cos(-t * 0.24 + 2.0) * 3.8, Math.sin(-t * 0.24 + 2.0) * 1.6, Math.sin(-t * 0.24 + 2.0) * 3.1);
     }
 
-    // World 2: Underwater Bioluminescence Reef (slow drifting pelagic glide)
+    // World 2: Underwater Bioluminescence Reef (widely spaced pelagic jellyfish across distinct ocean quadrants)
     const wBio = this.worldWeights[2];
     this.biolumGroup.visible = wBio > 0.008;
     if (this.biolumGroup.visible) {
       const anch = this._getWorldAnchor(2);
-      this.biolumGroup.position.set(anch.x * 0.58, anch.y * 0.45, 0);
+      this.biolumGroup.position.set(anch.x * 0.24, anch.y * 0.20, 0);
 
       this.jellyBellMat.uniforms.uTime.value = t;
       this.jellyBellMat.uniforms.uOpacity.value = wBio * 0.85;
@@ -7081,12 +7171,12 @@ export class DreamscapeEngine {
       for (let i = 0; i < this.jellies.length; i++) {
         const j = this.jellies[i];
         const ud = j.userData;
-        const driftY = Math.sin(t * ud.speed + ud.phase) * 1.85;
-        const driftX = Math.cos(t * ud.speed * 0.7 + ud.phase) * 1.35;
-        const driftZ = Math.sin(t * 0.068 + ud.phase) * 4.6;
-        j.position.set(ud.basePos.x + driftX, ud.basePos.y + driftY, ud.basePos.z + driftZ);
-        j.rotation.z = Math.sin(t * 0.25 + ud.phase) * 0.20;
-        j.rotation.y = t * 0.08 + ud.phase;
+        const driftY = Math.sin(t * ud.speed + ud.phase) * 1.45;
+        const driftX = Math.cos(t * ud.speed * 0.7 + ud.phase) * 1.25;
+        const driftZ = Math.sin(t * 0.055 + ud.phase) * 3.4;
+        j.position.set(ud.basePos.x * stageScaleX + driftX, ud.basePos.y + driftY, ud.basePos.z + driftZ);
+        j.rotation.z = Math.sin(t * 0.22 + ud.phase) * 0.18;
+        j.rotation.y = t * 0.07 + ud.phase;
       }
 
       this.planktonMat.opacity = wBio * 0.78;
@@ -7345,42 +7435,21 @@ export class DreamscapeEngine {
       }
     }
 
-    // World 11: Living Star-Map Constellations (off-center slow glide)
+    // World 12: Solar Eclipse & Diamond Corona (serene right-to-left celestial glide, separated from constellations)
     const wConst = this.worldWeights[11];
-    this.constellationGroup.visible = wConst > 0.008;
-    if (this.constellationGroup.visible) {
-      const anch = this._getWorldAnchor(11);
-      this.constellationLineMat.uniforms.uTime.value = t;
-      this.constellationLineMat.uniforms.uOpacity.value = wConst * 0.52;
-      this.constellationLineMat.uniforms.uColorA.value.copy(this._eclipseGold).lerp(this._curKey, 0.45);
-      this.constellationLineMat.uniforms.uColorB.value.copy(this._curRim).lerp(this._iceTint, 0.45);
-
-      this.constellationStarsMat.opacity = wConst * 0.88;
-      this.astrolabeMat.opacity = wConst * 0.11;
-      this.astrolabeMat.color.copy(this._curRim);
-
-      this.constellationGroup.position.set(
-        anch.x * 0.78 + Math.sin(t * 0.04) * 0.55,
-        anch.y * 0.68 + Math.cos(t * 0.035) * 0.42,
-        Math.sin(t * 0.032) * 1.8
-      );
-      this.constellationGroup.rotation.y = Math.sin(t * 0.035) * 0.10;
-      this.astrolabeRingA.rotation.z = t * 0.025;
-      this.astrolabeRingB.rotation.x = 0.62 + t * 0.022;
-      this.astrolabeRingB.rotation.y = 0.45 - t * 0.018;
-    }
-
-    // World 12: Solar Eclipse & Diamond Corona (off-center slow glide)
     const wEclipse = this.worldWeights[12];
     this.eclipseGroup.visible = wEclipse > 0.008;
     if (this.eclipseGroup.visible) {
       const anch = this._getWorldAnchor(12);
-      const depthSweep = Math.sin(t * 0.045) * 2.4;
-      this.eclipseGroup.position.set(
-        anch.x + Math.sin(t * 0.055) * 0.85,
-        anch.y + Math.cos(t * 0.048) * 0.55,
-        -9.6 + depthSweep
-      );
+      const depthSweep = Math.sin(t * 0.045) * 2.1;
+      // Steady slow right-to-left celestial transit so the moon passes opposite to left-to-right constellations
+      const transitSpan = 10.5 * stageScaleX;
+      const eclipseFrac = ((t * 0.0075 + 0.18) % 1.0 + 1.0) % 1.0;
+      const eclipseX = THREE.MathUtils.lerp(transitSpan * 0.85, -transitSpan * 1.05, eclipseFrac);
+      // When overlapping in transition with constellations, glide calmly in the upper sky lane
+      const eclipseY = THREE.MathUtils.lerp(anch.y + Math.cos(t * 0.042) * 0.50, 2.55, wConst * 0.85);
+      this.eclipseGroup.position.set(eclipseX, eclipseY, -9.6 + depthSweep);
+
       this.eclipseCoronaMat.uniforms.uTime.value = t;
       this.eclipseCoronaMat.uniforms.uOpacity.value = wEclipse * 0.86;
       this.eclipseCoronaMat.uniforms.uColorCore.value.copy(this._eclipseGold).lerp(this._curKey, 0.38);
@@ -7392,6 +7461,85 @@ export class DreamscapeEngine {
       this.eclipseRim.scale.setScalar(1.0 + Math.sin(t * 0.5) * 0.008);
     }
 
+    // World 11: Living Star-Map Constellations (slow left-to-right parallax drift opposite to moons, never overlapping)
+    this.constellationGroup.visible = wConst > 0.008;
+    if (this.constellationGroup.visible) {
+      const curShader = this.canvasClock.current.shader;
+      const nextShader = this.canvasClock.next.shader;
+      const hasBackdropMoon = (
+        curShader === 13 || curShader === 16 || curShader === 17 || curShader === 21 ||
+        (smoothCanvas > 0.02 && (nextShader === 13 || nextShader === 16 || nextShader === 17 || nextShader === 21))
+      );
+
+      // Compute world-space coordinates of any visible right-to-left moon (backdrop moon, 3D eclipse moon, or 3D planet)
+      const bgMoonX = (this._backdropMoonNdcX || 0) * 11.2 * stageScaleX - 0.8;
+      const bgMoonY = (this._backdropMoonNdcY || 0.45) * 6.2;
+
+      const wrapHalf = 11.4 * stageScaleX;
+      const wrapSpan = wrapHalf * 2.0;
+
+      for (let i = 0; i < this.constellationItems.length; i++) {
+        const item = this.constellationItems[i];
+        // Continuous serene left-to-right drift (opposite direction to right-to-left moon transit)
+        const rawX = item.baseX * stageScaleX + t * item.driftSpeed;
+        const wrappedX = ((((rawX + wrapHalf) % wrapSpan) + wrapSpan) % wrapSpan) - wrapHalf;
+
+        // Soft fade at far left/right wrap margins so constellations glide smoothly into and out of view
+        const edgeDist = wrapHalf - Math.abs(wrappedX);
+        const edgeFade = THREE.MathUtils.smoothstep(edgeDist, 0.0, 2.8);
+
+        const baseY = item.baseY + Math.cos(t * 0.032 + item.phase) * 0.35;
+        let targetAvoidY = 0;
+
+        // Helper inline avoidance: smoothly part vertically whenever passing a moon's horizontal corridor
+        const applyMoonAvoid = (mx, my, minSepY, horizWidth, weight) => {
+          if (weight <= 0.01) return;
+          const dx = wrappedX - mx;
+          const prox = Math.exp(-(dx * dx) / horizWidth) * weight;
+          if (prox < 0.01) return;
+          const curY = baseY + targetAvoidY;
+          const dy = curY - my;
+          if (Math.abs(dy) < minSepY) {
+            // Prefer passing cleanly beneath an upper-sky moon, or opposite its vertical side
+            const dir = my > 0.4 ? -1 : (Math.abs(dy) > 0.35 ? Math.sign(dy) : item.lanePref);
+            targetAvoidY += dir * (minSepY - Math.abs(dy)) * prox;
+          }
+        };
+
+        if (hasBackdropMoon) {
+          applyMoonAvoid(bgMoonX, bgMoonY, 4.4, 24.0, 1.0);
+        }
+        if (wEclipse > 0.02) {
+          applyMoonAvoid(this.eclipseGroup.position.x, this.eclipseGroup.position.y, 5.2, 28.0, Math.min(1.0, wEclipse * 1.4));
+        }
+        if (wPlanet > 0.02) {
+          applyMoonAvoid(this.planetGroup.position.x, this.planetGroup.position.y, 4.8, 26.0, Math.min(1.0, wPlanet * 1.4));
+        }
+
+        // Smoothly damp vertical parting so constellations glide organically around moons without sudden jumps
+        item.curOffsetY = THREE.MathUtils.damp(item.curOffsetY, targetAvoidY, 1.4, safeDt);
+        const finalY = THREE.MathUtils.clamp(baseY + item.curOffsetY, -4.4, 4.4);
+        const finalZ = item.baseZ + Math.sin(t * 0.028 + item.phase) * 1.1;
+
+        item.group.position.set(wrappedX, finalY, finalZ);
+        item.group.rotation.y = Math.sin(t * 0.03 + item.phase) * 0.08;
+
+        const vis = wConst * edgeFade;
+        item.lineMat.uniforms.uTime.value = t;
+        item.lineMat.uniforms.uOpacity.value = vis * 0.68;
+        item.lineMat.uniforms.uColorA.value.copy(this._eclipseGold).lerp(this._curKey, 0.35);
+        item.lineMat.uniforms.uColorB.value.copy(this._curRim).lerp(this._whiteColor, 0.35);
+        item.starMat.opacity = vis * 0.96;
+      }
+
+      this.constellationGroup.position.set(0, 0, 0);
+      this.astrolabeMat.opacity = wConst * 0.11;
+      this.astrolabeMat.color.copy(this._curRim);
+      this.astrolabeRingA.rotation.z = t * 0.022;
+      this.astrolabeRingB.rotation.x = 0.62 + t * 0.019;
+      this.astrolabeRingB.rotation.y = 0.45 - t * 0.016;
+    }
+
     // World 13: Gliding Bioluminescent Manta Ray (wide off-center pelagic sweep)
     const wManta = this.worldWeights[13];
     this.mantaGroup.visible = wManta > 0.008;
@@ -7401,13 +7549,14 @@ export class DreamscapeEngine {
         const m = this.mantas[i];
         const { cfg, mat, spineMat } = m.userData;
         const a = t * cfg.speed + cfg.phase;
-        // Wide graceful figure-eight underwater/astral gliding arc centered on roaming off-center anchor
-        const px = cfg.offset.x + (anch.x + 1.5) * (i === 0 ? 0.78 : 0.42) + Math.sin(a) * cfg.radiusX;
-        const py = cfg.offset.y + anch.y * (i === 0 ? 0.65 : 0.38) + Math.sin(a * 1.5) * cfg.radiusY;
+        // Wide graceful figure-eight underwater/astral gliding arc spanning opposite quadrants
+        const scaledRadX = cfg.radiusX * stageScaleX;
+        const px = cfg.offset.x * stageScaleX + anch.x * (i === 0 ? 0.42 : -0.26) + Math.sin(a) * scaledRadX;
+        const py = cfg.offset.y + anch.y * (i === 0 ? 0.48 : -0.28) + Math.sin(a * 1.5) * cfg.radiusY;
         const pz = cfg.offset.z + Math.cos(a * 0.85) * cfg.radiusZ;
 
         // Tangent heading along glide path so the manta always banks naturally into turns
-        const dx = Math.cos(a) * cfg.radiusX * cfg.speed;
+        const dx = Math.cos(a) * scaledRadX * cfg.speed;
         const dy = Math.cos(a * 1.5) * cfg.radiusY * cfg.speed * 1.5;
         const dz = -Math.sin(a * 0.85) * cfg.radiusZ * cfg.speed * 0.85;
 
@@ -7425,49 +7574,49 @@ export class DreamscapeEngine {
       }
     }
 
-    // World 14: Natural Crystal Spires & Basalt Obelisks (off-center gliding cluster with gently crystallizing spires)
+    // World 14: Natural Crystal Spires & Basalt Obelisks (larger, luminous clusters floating & spinning outward across the art space)
     const wCrystals = this.worldWeights[14];
     this.crystalGroup.visible = wCrystals > 0.008;
     if (this.crystalGroup.visible) {
       const anch = this._getWorldAnchor(14);
       const solidDepth = wCrystals > 0.48;
-      this.crystalBasaltMat.opacity = wCrystals * 0.92;
+      this.crystalBasaltMat.opacity = wCrystals * 0.94;
       this.crystalBasaltMat.depthWrite = solidDepth;
-      this.crystalBasaltMat.color.copy(this._stoneGlow).lerp(this._curRim, 0.24);
-      this.crystalBasaltMat.emissive.copy(this._curKey).multiplyScalar(0.18);
+      this.crystalBasaltMat.color.copy(this._stoneGlow).lerp(this._curRim, 0.32);
+      this.crystalBasaltMat.emissive.copy(this._curKey).multiplyScalar(0.26);
 
-      this.crystalQuartzMat.opacity = wCrystals * 0.78;
-      this.crystalQuartzMat.color.copy(this._iceTint).lerp(this._curRim, 0.34);
-      this.crystalQuartzMat.emissive.copy(this._curKey).lerp(this._curAccent, 0.35).multiplyScalar(0.32);
+      this.crystalQuartzMat.opacity = wCrystals * 0.88;
+      this.crystalQuartzMat.color.copy(this._iceTint).lerp(this._curRim, 0.38);
+      this.crystalQuartzMat.emissive.copy(this._curKey).lerp(this._curAccent, 0.42).multiplyScalar(0.48);
 
       this.crystalPrismGlowMat.uniforms.uTime.value = t;
-      this.crystalPrismGlowMat.uniforms.uOpacity.value = wCrystals * 0.44;
+      this.crystalPrismGlowMat.uniforms.uOpacity.value = wCrystals * 0.64;
       this.crystalPrismGlowMat.uniforms.uColorA.value.copy(this._iceTint).lerp(this._curRim, 0.42);
-      this.crystalPrismGlowMat.uniforms.uColorB.value.copy(this._curAccent).lerp(this._whiteColor, 0.30);
+      this.crystalPrismGlowMat.uniforms.uColorB.value.copy(this._curAccent).lerp(this._whiteColor, 0.38);
 
-      this.crystalEdgeMat.opacity = wCrystals * 0.28;
-      this.crystalEdgeMat.color.copy(this._whiteColor).lerp(this._curRim, 0.45);
+      this.crystalEdgeMat.opacity = wCrystals * 0.48;
+      this.crystalEdgeMat.color.copy(this._whiteColor).lerp(this._curRim, 0.35);
 
-      const heroX = anch.x + Math.sin(t * 0.075) * 0.65;
-      const heroY = anch.y - 0.10 + Math.cos(t * 0.085) * 0.45;
-      const heroZ = -8.6 + Math.sin(t * 0.042) * 1.9;
+      const heroX = anch.x * 0.85 + Math.sin(t * 0.068) * 1.15;
+      const heroY = anch.y * 0.78 - 0.05 + Math.cos(t * 0.075) * 0.65;
+      const heroZ = -7.4 + Math.sin(t * 0.040) * 1.8;
       this.crystalHero.position.set(heroX, heroY, heroZ);
       this.crystalHero.rotation.set(
-        0.12 + Math.sin(t * 0.07) * 0.10,
-        t * 0.055,
-        -0.06 + Math.cos(t * 0.08) * 0.08
+        0.16 + Math.sin(t * 0.075) * 0.22,
+        t * 0.075,
+        -0.08 + Math.cos(t * 0.082) * 0.18
       );
 
-      // Counter-balancing distant basalt & crystal echo cluster
+      // Counter-balancing large basalt & crystal echo cluster sweeping opposite quadrant
       this.crystalEcho.position.set(
-        (-anch.x * 0.50 - 2.2) * stageScaleX + Math.cos(t * 0.065) * 0.60,
-        -anch.y * 0.44 + 0.45 + Math.sin(t * 0.08) * 0.48,
-        -13.6 + Math.cos(t * 0.038) * 1.8
+        (-anch.x * 0.62 - 1.4) * stageScaleX + Math.cos(t * 0.062) * 1.10,
+        -anch.y * 0.58 + 0.55 + Math.sin(t * 0.074) * 0.75,
+        -11.4 + Math.cos(t * 0.036) * 2.0
       );
       this.crystalEcho.rotation.set(
-        -0.14 + Math.cos(t * 0.06) * 0.12,
-        -t * 0.045 + 1.8,
-        0.14 + Math.sin(t * 0.075) * 0.09
+        -0.18 + Math.cos(t * 0.068) * 0.24,
+        -t * 0.065 + 1.8,
+        0.16 + Math.sin(t * 0.078) * 0.20
       );
 
       // Slow organic crystallization breathing: individual mineral spires elongate & settle in staggered waves
@@ -7477,47 +7626,61 @@ export class DreamscapeEngine {
         g.mesh.scale.set(1.0 + (pulse - 1.0) * 0.25, pulse, 1.0 + (pulse - 1.0) * 0.25);
       }
 
-      // Detached weightless quartz splinters orbiting calmly around the hero formation
+      // 8 Large floating crystal clusters & double-terminated prisms drifting outward in varied directions while spinning freely
       for (let i = 0; i < this.crystalSplinters.length; i++) {
         const sh = this.crystalSplinters[i];
         const ud = sh.userData;
-        const ang = t * ud.orbitSpeed + ud.phase;
+        ud.age = (ud.age + safeDt * ud.speed) % 1.0;
+        const pAge = ud.age;
+        const easeOut = 1.0 - Math.pow(1.0 - pAge, 1.38);
+        const lifeScale = THREE.MathUtils.smoothstep(pAge, 0.0, 0.14)
+          * (1.0 - THREE.MathUtils.smoothstep(pAge, 0.80, 1.0));
+
+        const swirlX = Math.sin(t * 0.18 + ud.phase) * 0.85 * pAge;
+        const swirlY = Math.cos(t * 0.16 + ud.phase) * 0.65 * pAge;
+        const swirlZ = Math.sin(t * 0.14 + ud.phase) * 0.75 * pAge;
+
         sh.position.set(
-          heroX + Math.cos(ang) * ud.orbitR,
-          heroY + ud.orbitY + Math.sin(t * 0.18 + ud.phase) * 0.42,
-          heroZ + ud.orbitZ + Math.sin(ang) * (ud.orbitR * 0.55)
+          heroX * 0.55 + ud.dirX * easeOut * stageScaleX + swirlX,
+          heroY * 0.55 + ud.dirY * easeOut + swirlY,
+          heroZ - 0.6 + ud.dirZ * easeOut + swirlZ
         );
-        sh.rotation.x += safeDt * ud.spinX;
-        sh.rotation.y += safeDt * ud.spinY;
+        sh.rotation.set(
+          t * ud.spinX + ud.phase,
+          t * ud.spinY + ud.phase * 0.7,
+          t * ud.spinZ + ud.phase * 0.4
+        );
+        sh.scale.setScalar(Math.max(0.0001, ud.baseScale * lifeScale));
       }
     }
 
-    // World 15: Schools of Glass Fish (wide off-center pelagic sweep)
+    // World 15: Schools of Glass Fish (wide airy pelagic spread across the full canvas, never bunched)
     const wFish = this.worldWeights[15];
     this.fishGroup.visible = wFish > 0.008;
     if (this.fishGroup.visible) {
       const anch = this._getWorldAnchor(15);
       this.fishMat.uniforms.uTime.value = t;
-      this.fishMat.uniforms.uOpacity.value = wFish * 0.78;
+      this.fishMat.uniforms.uOpacity.value = wFish * 0.80;
       this.fishMat.uniforms.uColorA.value.copy(this._mantaGlow).lerp(this._curAccent, 0.38);
       this.fishMat.uniforms.uColorB.value.copy(this._iceTint).lerp(this._curKey, 0.35);
 
+      const sweepX = 6.6 * stageScaleX;
       for (let i = 0; i < this.fishData.length; i++) {
         const f = this.fishData[i];
-        const a = t * 0.19 * f.speedScale + f.phaseOffset;
-        const px = anch.x * 0.88 + Math.sin(a) * 6.0 + f.laneX;
-        const py = anch.y * 0.68 + Math.sin(a * 1.5) * 2.0 + f.laneY;
-        const pz = -9.6 + Math.cos(a * 0.85) * 4.2 + f.laneZ;
+        const a = t * 0.15 * f.speedScale + f.phaseOffset;
+        const px = anch.x * 0.32 + Math.sin(a) * sweepX + f.laneX * stageScaleX;
+        const py = anch.y * 0.28 + Math.sin(a * 1.4) * 2.1 + f.laneY;
+        const pz = -9.4 + Math.cos(a * 0.82) * 4.4 + f.laneZ;
 
-        const dx = Math.cos(a) * 6.0 * 0.19 * f.speedScale;
-        const dy = Math.cos(a * 1.5) * 2.0 * 0.285 * f.speedScale;
-        const dz = -Math.sin(a * 0.85) * 4.2 * 0.1615 * f.speedScale;
+        const dx = Math.cos(a) * sweepX * 0.15 * f.speedScale;
+        const dy = Math.cos(a * 1.4) * 2.1 * 0.21 * f.speedScale;
+        const dz = -Math.sin(a * 0.82) * 4.4 * 0.123 * f.speedScale;
 
         this._dummy.position.set(px, py, pz);
         this._dummy.rotation.set(
-          -Math.atan2(dy, Math.hypot(dx, dz) + 0.001) * 0.75,
+          -Math.atan2(dy, Math.hypot(dx, dz) + 0.001) * 0.72,
           Math.atan2(dx, dz),
-          -dx * 0.22
+          -dx * 0.20
         );
         this._dummy.scale.setScalar(f.scale);
         this._dummy.updateMatrix();
@@ -7677,31 +7840,31 @@ export class DreamscapeEngine {
       this.shellPearlMat.depthWrite = solidDepth;
       this.shellPearlMat.emissive.copy(this._eclipseGold).lerp(this._whiteColor, 0.45);
 
-      const baseX = anch.x;
-      const baseY = anch.y;
-      const baseZ = -8.4 + Math.sin(t * 0.044) * 1.6;
+      const baseX = anch.x * 0.55;
+      const baseY = anch.y * 0.50;
+      const baseZ = -7.6 + Math.sin(t * 0.040) * 1.4;
 
-      // 3 Hero shells gliding in loose harmony around the off-center anchor, gently spinning, flipping & opening/closing
+      // 3 Large Hero shells spaced wide apart so fluted ribs, iridescent nacre & glowing pearls are clearly visible
       for (let i = 0; i < this.seashellHeroes.length; i++) {
         const h = this.seashellHeroes[i];
         h.root.position.set(
-          baseX + h.ox * stageScaleX + Math.sin(t * 0.11 + h.phase) * 0.55,
-          baseY + h.oy + Math.cos(t * 0.13 + h.phase) * 0.42,
-          baseZ + h.oz + Math.sin(t * 0.08 + h.phase) * 0.75
+          baseX + h.ox * stageScaleX + Math.sin(t * 0.085 + h.phase) * 0.65,
+          baseY + h.oy + Math.cos(t * 0.095 + h.phase) * 0.45,
+          baseZ + h.oz + Math.sin(t * 0.065 + h.phase) * 0.70
         );
         h.root.rotation.set(
           t * h.spinX + h.phase,
           t * h.spinY + h.phase * 0.7,
-          Math.sin(t * 0.18 + h.phase) * 0.45 + t * h.spinZ * 0.35
+          Math.sin(t * 0.14 + h.phase) * 0.40 + t * h.spinZ * 0.35
         );
         if (h.topHinge && h.botHinge) {
-          const openAng = 0.08 + (0.5 + 0.5 * Math.sin(t * h.breatheFreq + h.phase)) * h.maxOpen;
+          const openAng = 0.10 + (0.5 + 0.5 * Math.sin(t * h.breatheFreq + h.phase)) * h.maxOpen;
           h.topHinge.rotation.x = openAng * 0.5;
           h.botHinge.rotation.x = -openAng * 0.5;
         }
       }
 
-      // 8 Varied companion shells floating gently outward from the cluster, tumbling & softly opening/closing
+      // 2 Large Companion shells drifting calmly outward on opposite diagonals
       for (let i = 0; i < this.seashellDrifters.length; i++) {
         const d = this.seashellDrifters[i];
         d.age = (d.age + safeDt * d.speed) % 1.0;
@@ -7710,14 +7873,14 @@ export class DreamscapeEngine {
         const lifeScale = THREE.MathUtils.smoothstep(pAge, 0.0, 0.16)
           * (1.0 - THREE.MathUtils.smoothstep(pAge, 0.78, 1.0));
 
-        const swirlX = Math.sin(t * 0.24 + d.phase) * 0.65 * pAge;
-        const swirlY = Math.cos(t * 0.21 + d.phase) * 0.50 * pAge;
-        const swirlZ = Math.sin(t * 0.17 + d.phase) * 0.55 * pAge;
+        const swirlX = Math.sin(t * 0.18 + d.phase) * 0.65 * pAge;
+        const swirlY = Math.cos(t * 0.16 + d.phase) * 0.50 * pAge;
+        const swirlZ = Math.sin(t * 0.14 + d.phase) * 0.55 * pAge;
 
         d.root.position.set(
           baseX + d.dirX * easeOut * stageScaleX + swirlX,
           baseY + d.dirY * easeOut + swirlY,
-          baseZ - 0.6 + d.dirZ * easeOut + swirlZ
+          baseZ - 0.8 + d.dirZ * easeOut + swirlZ
         );
         d.root.rotation.set(
           t * d.spinX + d.phase,
