@@ -4573,13 +4573,13 @@ export class DreamscapeEngine {
     this.constellationGroup = new THREE.Group();
     this.constellationItems = [];
 
-    // 5 spacious celestial constellations placed across layered depths & vertical bands
-    // Each drifts smoothly left-to-right at gentle parallax speeds opposite to right-to-left moons
+    // 5 spacious celestial constellations evenly spaced horizontally with a shared gentle left-to-right speed
+    // so they glide smoothly opposite to right-to-left moons and NEVER overtake or overlap one another
     const defs = [
       {
-        // Cygnus / Celestial Swan (mid-lower left hero)
-        offset: [-3.8, -0.6, -8.2],
-        driftSpeed: 0.25,
+        // Cygnus / Celestial Swan
+        offset: [-8.8, -0.7, -8.4],
+        driftSpeed: 0.19,
         lanePref: -1,
         stars: [
           [0.0, 2.1, 0.0], [0.0, 0.5, 0.2], [0.0, -1.6, -0.1],
@@ -4588,19 +4588,19 @@ export class DreamscapeEngine {
         edges: [[0, 1], [1, 2], [3, 4], [4, 1], [1, 5], [5, 6]],
       },
       {
-        // Cassiopeia / Crown (upper-right band)
-        offset: [2.8, 2.3, -11.2],
+        // Cassiopeia / Crown
+        offset: [-4.4, 1.85, -10.8],
         driftSpeed: 0.19,
-        lanePref: 1,
+        lanePref: -1,
         stars: [
           [-2.0, 0.45, 0.0], [-0.95, -0.4, 0.2], [0.1, 0.35, -0.1], [1.05, -0.5, 0.15], [2.1, 0.4, -0.2],
         ],
         edges: [[0, 1], [1, 2], [2, 3], [3, 4]],
       },
       {
-        // Lyra / Harp (lower-left band)
-        offset: [-7.2, -2.1, -9.8],
-        driftSpeed: 0.22,
+        // Lyra / Harp
+        offset: [0.0, -2.05, -9.6],
+        driftSpeed: 0.19,
         lanePref: -1,
         stars: [
           [0.0, 1.45, 0.1], [-0.8, 0.42, 0.2], [0.72, 0.32, -0.1], [-0.52, -1.05, 0.15], [0.8, -1.15, -0.15],
@@ -4608,9 +4608,9 @@ export class DreamscapeEngine {
         edges: [[0, 1], [0, 2], [1, 2], [1, 3], [2, 4], [3, 4]],
       },
       {
-        // Orion / Celestial Bow (lower-mid right)
-        offset: [6.4, -1.5, -12.6],
-        driftSpeed: 0.17,
+        // Orion / Celestial Bow
+        offset: [4.4, 1.35, -12.0],
+        driftSpeed: 0.19,
         lanePref: -1,
         stars: [
           [-1.2, 1.65, 0.0], [1.15, 1.45, -0.2], [-0.52, 0.05, 0.2], [0.0, 0.0, 0.25], [0.52, -0.05, 0.2],
@@ -4619,10 +4619,10 @@ export class DreamscapeEngine {
         edges: [[0, 2], [1, 4], [2, 3], [3, 4], [2, 5], [4, 6], [0, 1], [5, 6]],
       },
       {
-        // Draco / Astral Serpent (upper-left far)
-        offset: [-0.8, 2.7, -13.6],
-        driftSpeed: 0.15,
-        lanePref: 1,
+        // Draco / Astral Serpent
+        offset: [8.8, -1.45, -13.0],
+        driftSpeed: 0.19,
+        lanePref: -1,
         stars: [
           [-2.1, -0.55, 0.0], [-1.25, 0.32, 0.2], [-0.2, 0.78, -0.1], [0.9, 0.22, 0.2], [1.65, -0.42, 0.0], [2.35, 0.18, -0.2],
         ],
@@ -5321,11 +5321,11 @@ export class DreamscapeEngine {
       const fracY = (row - 1);              // -1, 0, +1 across 3 heights
       this.fishData.push({
         phaseOffset: (i / count) * Math.PI * 2.0,
-        laneX: fracX * 4.4 + ((i % 2 === 0 ? 1 : -1) * 0.65),
-        laneY: fracY * 2.35 + ((col % 2 === 0 ? 1 : -1) * 0.42),
+        laneX: fracX * 5.0 + ((i % 2 === 0 ? 1 : -1) * 0.45),
+        laneY: fracY * 2.65 + ((col % 2 === 0 ? 1 : -1) * 0.22),
         laneZ: -3.2 + (i % 4) * 2.2,
         scale: 0.74 + (i % 4) * 0.14,
-        speedScale: 0.88 + (i % 3) * 0.08,
+        speedScale: 0.94 + (i % 3) * 0.04,
       });
     }
     geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 1));
@@ -6543,12 +6543,14 @@ export class DreamscapeEngine {
     }
 
     // Serene right-to-left celestial transit for backdrop sky moons (dunes, watercolor, ukiyo-e)
-    // Lifts gently toward the upper sky lane whenever Constellations are active so both stay clearly separated
+    // Stays calmly in the upper sky lane whenever any Layer 3 subject (other than Open Vista) is active
     const moonSpanX = Math.max(1.25, aspectX * 0.92);
     const moonFrac = ((this.elapsed * 0.0068 + 0.28) % 1.0 + 1.0) % 1.0;
     const moonX = THREE.MathUtils.lerp(moonSpanX, -moonSpanX, moonFrac);
-    const constWeightPrev = this.worldWeights ? (this.worldWeights[11] || 0) : 0;
-    const moonY = THREE.MathUtils.lerp(0.38, 0.58, constWeightPrev) + Math.sin(this.elapsed * 0.018) * 0.05;
+    const activeLayer3Prev = this.worldWeights
+      ? Math.max(0, 1.0 - (this.worldWeights[5] || 0))
+      : 0;
+    const moonY = THREE.MathUtils.lerp(0.42, 0.60, activeLayer3Prev) + Math.sin(this.elapsed * 0.018) * 0.04;
     this._backdropMoonNdcX = moonX / Math.max(aspectX, 0.5);
     this._backdropMoonNdcY = moonY;
 
@@ -7031,10 +7033,11 @@ export class DreamscapeEngine {
       this.goldLeafMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // 5. Compute smooth Layer 3 Subject weights & independent off-center slow-glide paths (Clock 3, 0..17; world 5 = Open Vista)
-    // Gentle dip-and-glide fade keeps at most 1 hero prominent while gliding off-center across the wide stage
-    const subjOut = smoothSubject <= 0.001 ? 1.0 : 1.0 - THREE.MathUtils.smootherstep(smoothSubject, 0.0, 0.62);
-    const subjIn = smoothSubject <= 0.001 ? 0.0 : THREE.MathUtils.smootherstep(smoothSubject, 0.38, 1.0);
+    // 5. Compute strict zero-overlap Layer 3 Subject weights & off-center slow-glide paths (Clock 3, 0..18; world 5 = Open Vista)
+    // Strict dip-to-clear handoff: outgoing Layer 3 element fades completely out (0..0.46) with a calm breath before
+    // the incoming Layer 3 element fades in (0.54..1.0), guaranteeing ZERO overlap between any two Layer 3 worlds.
+    const subjOut = smoothSubject <= 0.001 ? 1.0 : 1.0 - THREE.MathUtils.smootherstep(smoothSubject, 0.0, 0.46);
+    const subjIn = smoothSubject <= 0.001 ? 0.0 : THREE.MathUtils.smootherstep(smoothSubject, 0.54, 1.0);
     for (let i = 0; i < THREE_WORLDS.length; i++) {
       let target = 0;
       if (this.subjectClock.current.world3d === i) target += subjOut;
@@ -7047,6 +7050,32 @@ export class DreamscapeEngine {
     const subjProgB = smoothSubject * 0.18;
     this._evalSubjectAnchor(this.subjectClock.current, subjProgA, stageScaleX, this._subjAnchorA);
     this._evalSubjectAnchor(this.subjectClock.next, subjProgB, stageScaleX, this._subjAnchorB);
+
+    // Universal Layer 3 vs. Layer 1 Sky Moon no-overlap clearance:
+    // Whenever a backdrop sky moon (Dunes / Watercolor / Ukiyo-e) is visible, gently keep every Layer 3
+    // subject anchor clear of the moon's upper-sky silhouette so top-layer elements never stack over the moon.
+    const curBgShader = this.canvasClock.current.shader;
+    const nextBgShader = this.canvasClock.next.shader;
+    const hasBgMoon = (
+      curBgShader === 13 || curBgShader === 16 || curBgShader === 17 || curBgShader === 21 ||
+      (smoothCanvas > 0.02 && (nextBgShader === 13 || nextBgShader === 16 || nextBgShader === 17 || nextBgShader === 21))
+    );
+    const bgMoonWorldX = (this._backdropMoonNdcX || 0) * 11.2 * stageScaleX - 0.8;
+    const bgMoonWorldY = (this._backdropMoonNdcY || 0.58) * 6.2;
+    if (hasBgMoon) {
+      const clearAnchorFromMoon = (anchVec) => {
+        const dx = anchVec.x - bgMoonWorldX;
+        const prox = Math.exp(-(dx * dx) / 30.0);
+        const dy = anchVec.y - bgMoonWorldY;
+        const minSepY = 4.6;
+        if (prox > 0.01 && Math.abs(dy) < minSepY) {
+          anchVec.y -= (minSepY - Math.abs(dy)) * prox;
+          anchVec.y = THREE.MathUtils.clamp(anchVec.y, -3.6, 3.4);
+        }
+      };
+      clearAnchorFromMoon(this._subjAnchorA);
+      clearAnchorFromMoon(this._subjAnchorB);
+    }
 
     // World 0: Sacred Geometry Tunnel (roaming off-center vanishing axis)
     const wTunnel = this.worldWeights[0];
@@ -7171,9 +7200,9 @@ export class DreamscapeEngine {
       for (let i = 0; i < this.jellies.length; i++) {
         const j = this.jellies[i];
         const ud = j.userData;
-        const driftY = Math.sin(t * ud.speed + ud.phase) * 1.45;
-        const driftX = Math.cos(t * ud.speed * 0.7 + ud.phase) * 1.25;
-        const driftZ = Math.sin(t * 0.055 + ud.phase) * 3.4;
+        const driftY = Math.sin(t * ud.speed + ud.phase) * 0.95;
+        const driftX = Math.cos(t * ud.speed * 0.7 + ud.phase) * 0.90;
+        const driftZ = Math.sin(t * 0.055 + ud.phase) * 2.8;
         j.position.set(ud.basePos.x * stageScaleX + driftX, ud.basePos.y + driftY, ud.basePos.z + driftZ);
         j.rotation.z = Math.sin(t * 0.22 + ud.phase) * 0.18;
         j.rotation.y = t * 0.07 + ud.phase;
@@ -7507,13 +7536,13 @@ export class DreamscapeEngine {
         };
 
         if (hasBackdropMoon) {
-          applyMoonAvoid(bgMoonX, bgMoonY, 4.4, 24.0, 1.0);
+          applyMoonAvoid(bgMoonX, bgMoonY, 5.0, 32.0, 1.0);
         }
         if (wEclipse > 0.02) {
-          applyMoonAvoid(this.eclipseGroup.position.x, this.eclipseGroup.position.y, 5.2, 28.0, Math.min(1.0, wEclipse * 1.4));
+          applyMoonAvoid(this.eclipseGroup.position.x, this.eclipseGroup.position.y, 5.4, 32.0, Math.min(1.0, wEclipse * 1.4));
         }
         if (wPlanet > 0.02) {
-          applyMoonAvoid(this.planetGroup.position.x, this.planetGroup.position.y, 4.8, 26.0, Math.min(1.0, wPlanet * 1.4));
+          applyMoonAvoid(this.planetGroup.position.x, this.planetGroup.position.y, 5.0, 28.0, Math.min(1.0, wPlanet * 1.4));
         }
 
         // Smoothly damp vertical parting so constellations glide organically around moons without sudden jumps
@@ -7640,10 +7669,11 @@ export class DreamscapeEngine {
         const swirlY = Math.cos(t * 0.16 + ud.phase) * 0.65 * pAge;
         const swirlZ = Math.sin(t * 0.14 + ud.phase) * 0.75 * pAge;
 
+        const radialFrac = 0.28 + 0.72 * easeOut;
         sh.position.set(
-          heroX * 0.55 + ud.dirX * easeOut * stageScaleX + swirlX,
-          heroY * 0.55 + ud.dirY * easeOut + swirlY,
-          heroZ - 0.6 + ud.dirZ * easeOut + swirlZ
+          heroX * 0.45 + ud.dirX * radialFrac * stageScaleX + swirlX,
+          heroY * 0.45 + ud.dirY * radialFrac + swirlY,
+          heroZ - 0.6 + ud.dirZ * radialFrac + swirlZ
         );
         sh.rotation.set(
           t * ud.spinX + ud.phase,
@@ -7664,17 +7694,17 @@ export class DreamscapeEngine {
       this.fishMat.uniforms.uColorA.value.copy(this._mantaGlow).lerp(this._curAccent, 0.38);
       this.fishMat.uniforms.uColorB.value.copy(this._iceTint).lerp(this._curKey, 0.35);
 
-      const sweepX = 6.6 * stageScaleX;
+      const sweepX = 3.2 * stageScaleX;
       for (let i = 0; i < this.fishData.length; i++) {
         const f = this.fishData[i];
         const a = t * 0.15 * f.speedScale + f.phaseOffset;
-        const px = anch.x * 0.32 + Math.sin(a) * sweepX + f.laneX * stageScaleX;
-        const py = anch.y * 0.28 + Math.sin(a * 1.4) * 2.1 + f.laneY;
-        const pz = -9.4 + Math.cos(a * 0.82) * 4.4 + f.laneZ;
+        const px = anch.x * 0.26 + Math.sin(a) * sweepX + f.laneX * stageScaleX;
+        const py = anch.y * 0.22 + Math.sin(a * 1.4) * 0.85 + f.laneY;
+        const pz = -9.4 + Math.cos(a * 0.82) * 3.8 + f.laneZ;
 
         const dx = Math.cos(a) * sweepX * 0.15 * f.speedScale;
-        const dy = Math.cos(a * 1.4) * 2.1 * 0.21 * f.speedScale;
-        const dz = -Math.sin(a * 0.82) * 4.4 * 0.123 * f.speedScale;
+        const dy = Math.cos(a * 1.4) * 0.85 * 0.21 * f.speedScale;
+        const dz = -Math.sin(a * 0.82) * 3.8 * 0.123 * f.speedScale;
 
         this._dummy.position.set(px, py, pz);
         this._dummy.rotation.set(
@@ -7877,10 +7907,11 @@ export class DreamscapeEngine {
         const swirlY = Math.cos(t * 0.16 + d.phase) * 0.50 * pAge;
         const swirlZ = Math.sin(t * 0.14 + d.phase) * 0.55 * pAge;
 
+        const radialFrac = 0.32 + 0.68 * easeOut;
         d.root.position.set(
-          baseX + d.dirX * easeOut * stageScaleX + swirlX,
-          baseY + d.dirY * easeOut + swirlY,
-          baseZ - 0.8 + d.dirZ * easeOut + swirlZ
+          baseX + d.dirX * radialFrac * stageScaleX + swirlX,
+          baseY + d.dirY * radialFrac + swirlY,
+          baseZ - 0.8 + d.dirZ * radialFrac + swirlZ
         );
         d.root.rotation.set(
           t * d.spinX + d.phase,
