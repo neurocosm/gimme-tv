@@ -520,7 +520,7 @@ const BACKDROP_FRAGMENT_SHADER = `
 
     vec2 w1 = vec2(fbm(kp * 2.2 + t * 0.04), fbm(kp * 2.2 - t * 0.035 + 4.2));
     float field = fbm(kp * 3.1 + w1 * 1.85 - vec2(t * 0.03, 0.0));
-    float rings = 0.5 + 0.5 * sin(r * 11.0 - t * 0.24 + field * 6.0);
+    float rings = 0.5 + 0.5 * sin(r * 11.0 - t * 0.18 + field * 6.0);
     float filigree = pow(1.0 - abs(sin(kp.y * 14.0 + field * 4.0)), 6.0);
 
     vec3 col = palette(field * 1.3 + r * 0.35 + uColorTime * 0.014);
@@ -659,7 +659,7 @@ const BACKDROP_FRAGMENT_SHADER = `
       float fold = fbm(vec2(xFlow * 2.6 + t * 0.04, yRel * 0.65 - t * 0.025));
       float curtain = exp(-abs(yRel - fold * 0.32) * (3.6 + fi * 0.7));
       float upwardTrail = smoothstep(-0.45, 0.25, yRel) * exp(-max(yRel, 0.0) * 1.45);
-      float shimmer = 0.55 + 0.45 * sin(xFlow * 11.0 + fold * 7.0 - t * 0.35);
+      float shimmer = 0.55 + 0.45 * sin(xFlow * 11.0 + fold * 7.0 - t * 0.22);
 
       vec3 ribbonCol = palette(0.18 + fi * 0.27 + fold * 0.55 + yRel * 0.35 + uColorTime * 0.014);
       col += ribbonCol * (curtain * 0.55 + upwardTrail * fold * 0.42) * shimmer * (0.72 - fi * 0.12);
@@ -683,7 +683,7 @@ const BACKDROP_FRAGMENT_SHADER = `
     );
     float pool = fbm(q * 1.65 + v2 * 2.2);
 
-    float contour = 0.5 + 0.5 * sin(pool * 13.5 + v1.x * 5.0 - t * 0.18);
+    float contour = 0.5 + 0.5 * sin(pool * 13.5 + v1.x * 5.0 - t * 0.14);
     float ridge = pow(smoothstep(0.45, 0.96, contour), 3.0);
     float sheen = pow(max(0.0, 1.0 - abs(v2.x - v2.y) * 2.8), 4.0);
 
@@ -778,8 +778,8 @@ const BACKDROP_FRAGMENT_SHADER = `
     float fineThreads = pow(1.0 - abs(fbm(uv * 2.4 + t * 0.03) * 2.0 - 1.0), 5.0);
 
     // Slow travelling bioluminescent nutrient pulses gliding along the fungal web
-    float pulse = 0.45 + 0.55 * sin(length(p) * 3.8 - t * 0.55 + warp.x * 5.0);
-    float sporeNode = exp(-md1 * 7.0) * (0.5 + 0.5 * sin(t * 0.7 + hash21(bestCell) * TAU));
+    float pulse = 0.45 + 0.55 * sin(length(p) * 3.8 - t * 0.34 + warp.x * 5.0);
+    float sporeNode = exp(-md1 * 7.0) * (0.5 + 0.5 * sin(t * 0.42 + hash21(bestCell) * TAU));
 
     vec3 soil = palette(0.72 + warp.y * 0.32 + uColorTime * 0.010) * (0.16 + 0.24 * warp.x);
     vec3 webCol = palette(0.24 + warp.x * 0.5 + pulse * 0.28 + uColorTime * 0.014);
@@ -1198,7 +1198,7 @@ const BACKDROP_FRAGMENT_SHADER = `
     float waterDepth = clamp(horizonY - p.y, 0.0, 1.2);
     vec2 wUv = vec2(p.x * 0.55 + t * 0.022, waterDepth * 5.2 - t * 0.05);
     float tideStreak = fbm2(wUv + vec2(washB * 0.6, 0.0));
-    float rippleBrush = 0.5 + 0.5 * sin(waterDepth * 38.0 - t * 0.55 + tideStreak * 5.2);
+    float rippleBrush = 0.5 + 0.5 * sin(waterDepth * 38.0 - t * 0.36 + tideStreak * 5.2);
 
     vec3 seaDeep = palette(0.66 + waterDepth * 0.18 + uColorTime * 0.010) * (0.34 - waterDepth * 0.12);
     vec3 seaRefl = mix(duskAmber * 0.72, cloudPigment * 0.85, smoothstep(0.0, 0.65, waterDepth));
@@ -1349,7 +1349,7 @@ const BACKDROP_FRAGMENT_SHADER = `
     vec3 plateCol = palette(0.54 + cellId * 0.28 + glazeMottle * 0.14 + uColorTime * 0.010) * (0.20 + 0.18 * glazeMottle);
     plateCol *= smoothstep(0.0, 0.10, seamD) * 0.55 + 0.45;
 
-    float goldShimmer = 0.72 + 0.28 * sin(p.x * 4.5 + p.y * 3.2 - t * 0.65 + warp.x * 4.0);
+    float goldShimmer = 0.72 + 0.28 * sin(p.x * 4.5 + p.y * 3.2 - t * 0.40 + warp.x * 4.0);
     float mainVein = exp(-seamD * 34.0) * (0.85 + 0.35 * goldShimmer);
     float mainHalo = exp(-seamD * 8.5) * 0.34;
     float hairlineVein = exp(-fineRidge * 62.0) * 0.28 * goldShimmer;
@@ -1912,7 +1912,7 @@ const FLOW_RIBBON_FRAGMENT_SHADER = `
   void main() {
     float edgeX = sin(vUv.x * 3.14159265);
     float edgeY = smoothstep(0.0, 0.22, vUv.y) * smoothstep(1.0, 0.78, vUv.y);
-    float veins = 0.52 + 0.48 * sin(vUv.x * uVeinsFreq + vUv.y * 9.0 - uTime * 0.55 + uPhase);
+    float veins = 0.52 + 0.48 * sin(vUv.x * uVeinsFreq + vUv.y * 9.0 - uTime * 0.16 + uPhase);
     vec3 col = mix(uColorA, uColorB, vUv.y);
     float alpha = pow(edgeX, 1.65) * edgeY * veins * uOpacity;
     gl_FragColor = vec4(col, alpha);
@@ -2924,7 +2924,7 @@ export class DreamscapeEngine {
           uTime: { value: 0 },
           uPhase: { value: i * 1.37 },
           uSwayAmp: { value: 0.65 },
-          uSpeed: { value: 0.42 },
+          uSpeed: { value: 0.17 },
           uAnchorTop: { value: 0.0 },
           uVeinsFreq: { value: 16.0 },
           uColorA: { value: new THREE.Color('#2dd4bf') },
@@ -3164,7 +3164,7 @@ export class DreamscapeEngine {
           uTime: { value: 0 },
           uPhase: { value: i * 1.9 },
           uSwayAmp: { value: 0.95 },
-          uSpeed: { value: 0.75 },
+          uSpeed: { value: 0.28 },
           uAnchorTop: { value: 0.0 },
           uVeinsFreq: { value: 12.0 },
           uColorA: { value: new THREE.Color('#ff6b6b') },
@@ -4210,7 +4210,7 @@ export class DreamscapeEngine {
           uTime: { value: 0 },
           uPhase: { value: i * 0.92 },
           uSwayAmp: { value: 0.78 + (i % 3) * 0.22 },
-          uSpeed: { value: 0.36 + (i % 4) * 0.05 },
+          uSpeed: { value: 0.15 + (i % 4) * 0.02 },
           uAnchorTop: { value: 1.0 },
           uVeinsFreq: { value: 22.0 },
           uColorA: { value: new THREE.Color('#34d399') },
@@ -6554,8 +6554,8 @@ export class DreamscapeEngine {
 
     const u = this.backdropMat.uniforms;
     u.uTime.value = this.elapsed;
-    u.uBgTime.value = this.elapsed * 0.50;    // Option C: ~2x slower gentle surface waves & drift
-    u.uColorTime.value = this.elapsed * 0.26; // Option C: ~3.8x slower meditative color-wave sweeps (3+ min)
+    u.uBgTime.value = this.elapsed * 0.21;    // Ultra-calm ~2.4x slower surface ripples & aurora/oil waves (15-30s+ breathing tempo)
+    u.uColorTime.value = this.elapsed * 0.26; // Meditative color-wave sweeps (3+ min per hue cycle)
     u.uMoonPos.value.set(moonX, moonY);
     u.uSceneA.value = this.canvasClock.current.shader;
     u.uSceneB.value = this.canvasClock.next.shader;
