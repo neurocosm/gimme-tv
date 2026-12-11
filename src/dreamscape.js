@@ -5113,9 +5113,9 @@ export class DreamscapeEngine {
       const wanderY = -3.7 + (slot.row / 3) * 7.2 + ((i % 3 === 0 ? 1 : -1) * 0.28);
       const wanderZ = -11.6 + (i % 5) * 1.35;
 
-      const baseScale = styleIdx >= 4
+      const baseScale = (styleIdx >= 4
         ? (0.68 + (i % 3) * 0.08)
-        : (styleIdx >= 2 ? (0.78 + (i % 3) * 0.09) : (0.86 + (i % 3) * 0.10));
+        : (styleIdx >= 2 ? (0.78 + (i % 3) * 0.09) : (0.86 + (i % 3) * 0.10))) * 0.85;
 
       noteMesh.scale.setScalar(baseScale);
       noteMesh.position.set(wanderX, wanderY, wanderZ);
@@ -7485,16 +7485,14 @@ export class DreamscapeEngine {
     } else {
       this.melodyLocalTime += safeDt;
       const anch = this._getWorldAnchor(14);
-      const solidDepth = wMelody > 0.48;
-
-      // Burnished champagne gold gently tinted by the scene's active palette
-      this.noteGoldMat.opacity = wMelody * 0.94;
-      this.noteGoldMat.depthWrite = solidDepth;
+      // Burnished champagne gold with gentle ~15% translucency so layers underneath shimmer softly through
+      this.noteGoldMat.opacity = wMelody * 0.79;
+      this.noteGoldMat.depthWrite = false;
       this.noteGoldMat.color.setHex(0xfbe9c7).lerp(this._whiteColor, 0.12);
       this.noteGoldMat.emissive.setHex(0xd9a857).lerp(this._curKey, 0.22).multiplyScalar(0.55);
 
       this.noteGlowMat.uniforms.uTime.value = t;
-      this.noteGlowMat.uniforms.uOpacity.value = wMelody * 0.52;
+      this.noteGlowMat.uniforms.uOpacity.value = wMelody * 0.44;
       this.noteGlowMat.uniforms.uColorA.value.setHex(0xfff4d6).lerp(this._curKey, 0.20);
       this.noteGlowMat.uniforms.uColorB.value.setHex(0xe8be72).lerp(this._curRim, 0.24);
 
