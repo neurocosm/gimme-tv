@@ -232,7 +232,7 @@ const THREE_WORLDS = [
   { id: 11, key: 'constellations', noun: 'Constellation', realm: 'space', aquatic: false },
   { id: 12, key: 'eclipse', noun: 'Corona', realm: 'space', aquatic: false },
   { id: 13, key: 'manta', noun: 'Manta', realm: 'sea', aquatic: true },
-  { id: 14, key: 'crystals', noun: 'Crystals', realm: 'earth', aquatic: false },
+  { id: 14, key: 'melody', noun: 'Melody', realm: 'artifacts', aquatic: false },
   { id: 15, key: 'glassFish', noun: 'Shoal', realm: 'sea', aquatic: true },
   { id: 16, key: 'nautilus', noun: 'Nautilus', realm: 'sea', aquatic: true },
   { id: 17, key: 'dandelion', noun: 'Wishes', realm: 'earth', aquatic: false },
@@ -2466,7 +2466,7 @@ export class DreamscapeEngine {
     this._initConstellations();
     this._initSolarEclipse();
     this._initMantaRay();
-    this._initCrystalSpires();
+    this._initMusicalNotes();
     this._initGlassFish();
     this._initNautilusSpiral();
     this._initDandelionClock();
@@ -4881,395 +4881,269 @@ export class DreamscapeEngine {
     this.scene.add(this.mantaGroup);
   }
 
-  // 3D WORLD 14: Natural Crystal Spires & Basalt Obelisks (raw volcanic columns fused with growing hexagonal mineral crystals)
-  _initCrystalSpires() {
-    this.crystalGroup = new THREE.Group();
-    this.crystalGrowers = [];
-    this.crystalSplinters = [];
+  // 3D WORLD 14: Floating Champagne-Gold Musical Notes (single, dual & triple staff notes drifting aimlessly into a loose heart)
+  _initMusicalNotes() {
+    this.melodyGroup = new THREE.Group();
+    this.melodyNotes = [];
+    this.melodyLocalTime = 0;
 
-    // 1. Procedural volcanic basalt texture (vertical columnar grain & subtle mineral flecks)
-    const basCanvas = document.createElement('canvas');
-    basCanvas.width = 256;
-    basCanvas.height = 512;
-    const bCtx = basCanvas.getContext('2d');
-    bCtx.fillStyle = '#242730';
-    bCtx.fillRect(0, 0, 256, 512);
-    for (let x = 0; x < 256; x += 3) {
-      const v = 30 + Math.floor(Math.sin(x * 0.14) * 7 + Math.random() * 12);
-      bCtx.fillStyle = `rgb(${v}, ${v + 2}, ${v + 7})`;
-      bCtx.fillRect(x, 0, 3, 512);
+    // 1. Procedural satin-brushed champagne-gold metallic albedo texture
+    const goldCanvas = document.createElement('canvas');
+    goldCanvas.width = 256;
+    goldCanvas.height = 256;
+    const gCtx = goldCanvas.getContext('2d');
+    const gGrad = gCtx.createLinearGradient(0, 0, 256, 256);
+    gGrad.addColorStop(0.0, '#fffaf0');
+    gGrad.addColorStop(0.28, '#f6dfb2');
+    gGrad.addColorStop(0.58, '#e6c27a');
+    gGrad.addColorStop(0.84, '#f3d8a0');
+    gGrad.addColorStop(1.0, '#d8ae62');
+    gCtx.fillStyle = gGrad;
+    gCtx.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 2) {
+      const sheen = 0.04 + 0.05 * Math.sin(y * 0.22);
+      gCtx.fillStyle = `rgba(255, 250, 238, ${sheen})`;
+      gCtx.fillRect(0, y, 256, 1);
     }
-    for (let y = 0; y < 512; y += 6) {
-      const a = 0.04 + Math.random() * 0.08;
-      bCtx.fillStyle = y % 18 === 0 ? `rgba(180,198,220,${a})` : `rgba(12,14,20,${a * 1.4})`;
-      bCtx.fillRect(0, y, 256, 2 + Math.floor(Math.random() * 3));
-    }
-    for (let i = 0; i < 420; i++) {
-      const fx = Math.random() * 256;
-      const fy = Math.random() * 512;
-      const lum = 70 + Math.floor(Math.random() * 90);
-      bCtx.fillStyle = `rgba(${lum}, ${lum + 6}, ${lum + 14}, 0.22)`;
-      bCtx.fillRect(fx, fy, 1.5, 1.5);
-    }
-    const basaltTex = new THREE.CanvasTexture(basCanvas);
-    basaltTex.colorSpace = THREE.SRGBColorSpace;
-    basaltTex.wrapS = THREE.RepeatWrapping;
-    basaltTex.wrapT = THREE.RepeatWrapping;
-    basaltTex.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
-    basaltTex.needsUpdate = true;
-    this._ownedTextures.push(basaltTex);
+    const champagneTex = new THREE.CanvasTexture(goldCanvas);
+    champagneTex.colorSpace = THREE.SRGBColorSpace;
+    champagneTex.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+    champagneTex.needsUpdate = true;
+    this._ownedTextures.push(champagneTex);
 
-    // 2. Procedural natural quartz striation albedo + linear bump map (milky mineral base -> luminous crystal tip)
-    const qCanvas = document.createElement('canvas');
-    qCanvas.width = 256;
-    qCanvas.height = 512;
-    const qCtx = qCanvas.getContext('2d');
-    const qGrad = qCtx.createLinearGradient(0, 512, 0, 0);
-    qGrad.addColorStop(0.0, '#d9e3f0');
-    qGrad.addColorStop(0.24, '#eef5ff');
-    qGrad.addColorStop(0.65, '#c4dcff');
-    qGrad.addColorStop(1.0, '#f4f9ff');
-    qCtx.fillStyle = qGrad;
-    qCtx.fillRect(0, 0, 256, 512);
-
-    const qbCanvas = document.createElement('canvas');
-    qbCanvas.width = 256;
-    qbCanvas.height = 512;
-    const qbCtx = qbCanvas.getContext('2d');
-    qbCtx.fillStyle = '#808080';
-    qbCtx.fillRect(0, 0, 256, 512);
-
-    // Horizontal mineral growth striations characteristic of natural quartz & beryl prisms
-    for (let y = 0; y < 512; y += 3) {
-      const ridge = Math.sin(y * 0.24) * 0.5 + Math.sin(y * 0.71) * 0.35 + (Math.random() - 0.5) * 0.4;
-      const bVal = Math.max(0, Math.min(255, Math.floor(128 + ridge * 58)));
-      qbCtx.fillStyle = `rgb(${bVal},${bVal},${bVal})`;
-      qbCtx.fillRect(0, y, 256, 2);
-
-      const alpha = Math.abs(ridge) * 0.14;
-      qCtx.fillStyle = ridge > 0 ? `rgba(255,255,255,${alpha})` : `rgba(80,108,150,${alpha * 0.85})`;
-      qCtx.fillRect(0, y, 256, 2);
-    }
-    // Delicate internal mineral cleavage veils near the lower third
-    qCtx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-    qCtx.lineWidth = 1.4;
-    for (let v = 0; v < 14; v++) {
-      const sx = Math.random() * 256;
-      const sy = 260 + Math.random() * 240;
-      qCtx.beginPath();
-      qCtx.moveTo(sx, sy);
-      qCtx.lineTo(sx + (Math.random() - 0.5) * 70, sy - 40 - Math.random() * 90);
-      qCtx.stroke();
-    }
-
-    const quartzTex = new THREE.CanvasTexture(qCanvas);
-    quartzTex.colorSpace = THREE.SRGBColorSpace;
-    quartzTex.wrapS = THREE.RepeatWrapping;
-    quartzTex.wrapT = THREE.ClampToEdgeWrapping;
-    quartzTex.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
-    quartzTex.needsUpdate = true;
-    this._ownedTextures.push(quartzTex);
-
-    const quartzBumpTex = new THREE.CanvasTexture(qbCanvas);
-    quartzBumpTex.wrapS = THREE.RepeatWrapping;
-    quartzBumpTex.wrapT = THREE.ClampToEdgeWrapping;
-    quartzBumpTex.needsUpdate = true;
-    this._ownedTextures.push(quartzBumpTex);
-
-    this.crystalBasaltMat = new THREE.MeshStandardMaterial({
-      map: basaltTex,
-      color: 0x64748b,
-      emissive: 0x1e293b,
-      emissiveIntensity: 0.35,
-      roughness: 0.80,
-      metalness: 0.16,
-      flatShading: true,
+    // 2. Sculpted champagne-gold body material + luminous pearl-gold Fresnel rim glow
+    this.noteGoldMat = new THREE.MeshStandardMaterial({
+      map: champagneTex,
+      color: 0xfbe9c7,
+      emissive: 0xd9a857,
+      emissiveIntensity: 0.44,
+      roughness: 0.24,
+      metalness: 0.68,
       transparent: true,
       opacity: 0.0,
       depthWrite: false,
     });
 
-    this.crystalQuartzMat = new THREE.MeshStandardMaterial({
-      map: quartzTex,
-      bumpMap: quartzBumpTex,
-      bumpScale: 0.035,
-      color: 0xdbeafe,
-      emissive: 0x3b82f6,
-      emissiveIntensity: 0.38,
-      roughness: 0.16,
-      metalness: 0.24,
-      flatShading: true,
-      transparent: true,
-      opacity: 0.0,
-      depthWrite: false,
-    });
-
-    this.crystalPrismGlowMat = new THREE.ShaderMaterial({
-      vertexShader: ICE_CRYSTAL_VERTEX_SHADER,
-      fragmentShader: ICE_CRYSTAL_FRAGMENT_SHADER,
+    this.noteGlowMat = new THREE.ShaderMaterial({
+      vertexShader: FRESNEL_VERTEX_SHADER,
+      fragmentShader: FRESNEL_FRAGMENT_SHADER,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
       uniforms: {
         uTime: { value: 0 },
-        uColorA: { value: new THREE.Color('#bae6fd') },
-        uColorB: { value: new THREE.Color('#c4b5fd') },
+        uPulse: { value: 1.0 },
+        uColorA: { value: new THREE.Color('#fff4d6') },
+        uColorB: { value: new THREE.Color('#e8be72') },
         uOpacity: { value: 0.0 },
+        uPower: { value: 2.35 },
       },
     });
 
-    this.crystalEdgeMat = new THREE.LineBasicMaterial({
-      color: 0xe0f2fe,
-      transparent: true,
-      opacity: 0.0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
+    // 3. Shared calligraphic 3D note primitives (oval notehead, slender stem, curved S-flag, beveled beam)
+    const headGeo = new THREE.SphereGeometry(0.24, 18, 14);
+    headGeo.scale(1.32, 0.90, 0.62);
+    headGeo.rotateZ(0.36);
+
+    const stemGeo = new THREE.CylinderGeometry(0.036, 0.042, 1.0, 10);
+
+    // Sculpted sweeping calligraphic eighth-note flag (origin at top of stem)
+    const flagShape = new THREE.Shape();
+    flagShape.moveTo(0.0, 0.02);
+    flagShape.bezierCurveTo(0.24, -0.06, 0.56, -0.28, 0.50, -0.66);
+    flagShape.bezierCurveTo(0.46, -0.84, 0.34, -0.96, 0.22, -1.02);
+    flagShape.bezierCurveTo(0.32, -0.84, 0.38, -0.66, 0.34, -0.48);
+    flagShape.bezierCurveTo(0.29, -0.30, 0.14, -0.18, 0.0, -0.15);
+    flagShape.closePath();
+
+    const flagGeo = new THREE.ExtrudeGeometry(flagShape, {
+      depth: 0.05,
+      bevelEnabled: true,
+      bevelThickness: 0.022,
+      bevelSize: 0.018,
+      bevelSegments: 2,
+      curveSegments: 14,
     });
+    flagGeo.translate(0, 0, -0.025);
 
-    // Helper: Build a natural asymmetric hexagonal terminated quartz spire (base at y = 0 so scale.y grows from root)
-    const buildNaturalCrystalGeo = (baseR, topR, shaftH, tipH, sides, seed) => {
-      const radialJit = [];
-      const shoulderY = [];
-      for (let i = 0; i < sides; i++) {
-        const ang = (i / sides) * Math.PI * 2;
-        const jit = 0.84 + 0.30 * (0.5 + 0.5 * Math.sin(seed * 7.3 + i * 2.15));
-        radialJit.push({ x: Math.cos(ang) * jit, z: Math.sin(ang) * jit });
-        // Natural asymmetrical rhombohedral shoulders
-        shoulderY.push(shaftH * (0.91 + 0.16 * (0.5 + 0.5 * Math.cos(seed * 4.9 + i * 1.85))));
-      }
-      const apexX = Math.sin(seed * 11.7) * topR * 0.24;
-      const apexZ = Math.cos(seed * 9.3) * topR * 0.24;
-      const apexY = shaftH + tipH;
+    const beamUnitGeo = new THREE.BoxGeometry(1.0, 0.145, 0.095);
 
-      const positions = [];
-      const uvs = [];
-      const pushTri = (ax, ay, az, au, av, bx, by, bz, bu, bv, cx, cy, cz, cu, cv) => {
-        positions.push(ax, ay, az, bx, by, bz, cx, cy, cz);
-        uvs.push(au, av, bu, bv, cu, cv);
-      };
+    // Helper: add a gold solid mesh + subtle luminous champagne-pearl Fresnel rim shell
+    const addGoldPart = (parent, geo, px, py, pz, sx = 1, sy = 1, sz = 1, rz = 0) => {
+      const solid = new THREE.Mesh(geo, this.noteGoldMat);
+      solid.position.set(px, py, pz);
+      solid.scale.set(sx, sy, sz);
+      solid.rotation.z = rz;
+      parent.add(solid);
 
-      for (let i = 0; i < sides; i++) {
-        const j = (i + 1) % sides;
-        const u0 = i / sides;
-        const u1 = (i + 1) / sides;
-        const r0 = radialJit[i];
-        const r1 = radialJit[j];
-        const sY0 = shoulderY[i];
-        const sY1 = shoulderY[j];
+      const rim = new THREE.Mesh(geo, this.noteGlowMat);
+      rim.position.set(px, py, pz);
+      rim.scale.set(sx * 1.07, sy * 1.07, sz * 1.12);
+      rim.rotation.z = rz;
+      parent.add(rim);
+    };
 
-        // Prism shaft face (outward CCW)
-        const b0x = r0.x * baseR, b0z = r0.z * baseR;
-        const b1x = r1.x * baseR, b1z = r1.z * baseR;
-        const t0x = r0.x * topR, t0z = r0.z * topR;
-        const t1x = r1.x * topR, t1z = r1.z * topR;
-
-        pushTri(b0x, 0, b0z, u0, 0,  t1x, sY1, t1z, u1, 0.78,  b1x, 0, b1z, u1, 0);
-        pushTri(b0x, 0, b0z, u0, 0,  t0x, sY0, t0z, u0, 0.78,  t1x, sY1, t1z, u1, 0.78);
-
-        // Pyramidal termination face (outward CCW)
-        pushTri(t0x, sY0, t0z, u0, 0.78,  apexX, apexY, apexZ, (u0 + u1) * 0.5, 1.0,  t1x, sY1, t1z, u1, 0.78);
-
-        // Closed base cap (outward -Y)
-        pushTri(0, 0, 0, 0.5, 0,  b0x, 0, b0z, u0, 0,  b1x, 0, b1z, u1, 0);
+    // Helper: connect a sequence of noteheads [{x, y}] with vertical stems and a slanted top beam (plus optional sub-beam)
+    const buildBeamedPhrase = (heads, stemBaseLen, addSubBeam = false) => {
+      const g = new THREE.Group();
+      const first = heads[0];
+      const last = heads[heads.length - 1];
+      const slope = (last.y - first.y) / Math.max(Math.abs(last.x - first.x), 0.001);
+      // Ensure every stem clears its notehead comfortably even on arched middle notes
+      let topOffset = stemBaseLen;
+      for (let i = 0; i < heads.length; i++) {
+        const lineY = first.y + (heads[i].x - first.x) * slope + topOffset;
+        const needed = heads[i].y + 0.88 - lineY;
+        if (needed > 0) topOffset += needed;
       }
 
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-      g.computeVertexNormals();
+      const stemOffsetX = 0.255;
+      const topPts = [];
+      for (let i = 0; i < heads.length; i++) {
+        const h = heads[i];
+        addGoldPart(g, headGeo, h.x, h.y, 0);
+        const sx = h.x + stemOffsetX;
+        const topY = first.y + (h.x - first.x) * slope + topOffset;
+        const stemH = Math.max(0.75, topY - h.y);
+        addGoldPart(g, stemGeo, sx, h.y + stemH * 0.5, 0, 1, stemH, 1, 0);
+        topPts.push({ x: sx, y: topY });
+      }
+
+      const pA = topPts[0];
+      const pB = topPts[topPts.length - 1];
+      const dx = pB.x - pA.x;
+      const dy = pB.y - pA.y;
+      const beamLen = Math.hypot(dx, dy) + 0.085;
+      const beamAng = Math.atan2(dy, dx);
+      const midX = (pA.x + pB.x) * 0.5;
+      const midY = (pA.y + pB.y) * 0.5;
+
+      addGoldPart(g, beamUnitGeo, midX, midY, 0, beamLen, 1.0, 1.0, beamAng);
+      if (addSubBeam) {
+        addGoldPart(g, beamUnitGeo, midX, midY - 0.22, 0, beamLen * 0.96, 0.72, 0.92, beamAng);
+      }
+
+      // Re-center group visually around its bounding midpoint so 3D rotation pivots cleanly
+      const centerX = (first.x + last.x) * 0.5 + 0.08;
+      const centerY = ((first.y + last.y) * 0.5 + midY) * 0.5;
+      g.children.forEach((child) => {
+        child.position.x -= centerX;
+        child.position.y -= centerY;
+      });
       return g;
     };
 
-    // Helper: Build a stepped natural volcanic basalt obelisk column with fractured angled cleavage top
-    const buildBasaltObeliskGeo = (radius, height, tiltX, tiltZ, seed) => {
-      const sides = 6;
-      const geo = new THREE.CylinderGeometry(radius * 0.88, radius * 1.04, height, sides, 2, false);
-      const pos = geo.attributes.position;
-      for (let i = 0; i < pos.count; i++) {
-        let x = pos.getX(i);
-        let y = pos.getY(i);
-        let z = pos.getZ(i);
-        const ang = Math.atan2(z, x);
-        const faceJit = 0.90 + 0.18 * Math.sin(ang * 3.0 + seed * 5.2);
-        x *= faceJit;
-        z *= faceJit;
-        if (y > height * 0.25) {
-          y += x * tiltX + z * tiltZ;
-        }
-        pos.setXYZ(i, x, y, z);
+    // Helper: assemble one of 6 sculpted note styles (single quarter, single flagged eighth, dual up/down, triple up/arched)
+    const buildNoteByStyle = (styleIdx) => {
+      if (styleIdx === 0) {
+        // Single Quarter Note
+        const g = new THREE.Group();
+        addGoldPart(g, headGeo, 0, -0.58, 0);
+        addGoldPart(g, stemGeo, 0.255, 0.08, 0, 1, 1.32, 1, 0);
+        return g;
       }
-      geo.computeVertexNormals();
-      return geo;
+      if (styleIdx === 1) {
+        // Single Flagged Eighth Note
+        const g = new THREE.Group();
+        addGoldPart(g, headGeo, -0.10, -0.60, 0);
+        addGoldPart(g, stemGeo, 0.155, 0.08, 0, 1, 1.36, 1, 0);
+        addGoldPart(g, flagGeo, 0.165, 0.74, 0, 1.04, 1.04, 1.0, 0);
+        return g;
+      }
+      if (styleIdx === 2) {
+        // Dual Beamed Notes (Rising)
+        return buildBeamedPhrase([{ x: -0.44, y: -0.15 }, { x: 0.44, y: 0.16 }], 1.24, false);
+      }
+      if (styleIdx === 3) {
+        // Dual Beamed Notes (Falling with double-bar sixteenth accent)
+        return buildBeamedPhrase([{ x: -0.44, y: 0.16 }, { x: 0.44, y: -0.15 }], 1.28, true);
+      }
+      if (styleIdx === 4) {
+        // Triple Beamed Staff Phrase (Ascending Triplet)
+        return buildBeamedPhrase(
+          [{ x: -0.76, y: -0.22 }, { x: 0.0, y: 0.02 }, { x: 0.76, y: 0.24 }],
+          1.28,
+          false
+        );
+      }
+      // Style 5: Triple Beamed Staff Phrase (Lyrical Arch / Cadence)
+      return buildBeamedPhrase(
+        [{ x: -0.76, y: -0.16 }, { x: 0.0, y: 0.18 }, { x: 0.76, y: -0.06 }],
+        1.26,
+        true
+      );
     };
 
-    // Helper: Assemble a complete natural basalt-obelisk + growing quartz crystal cluster
-    const buildCluster = (cfg) => {
-      const grp = new THREE.Group();
+    // 4. Create 20 well-spaced sculpted notes (balanced mix of single, dual & triple phrases)
+    //    Each note owns a non-overlapping wide-stage wander cell AND a loose organic heart slot
+    const count = 20;
+    const styleSequence = [
+      1, 2, 0, 4, 1, 3, 5, 0, 2, 1,
+      4, 3, 1, 5, 0, 2, 4, 1, 3, 5,
+    ];
 
-      // A. Stepped dark volcanic basalt obelisk columns forming the natural geological heart
-      for (let b = 0; b < cfg.basaltCols.length; b++) {
-        const bc = cfg.basaltCols[b];
-        const bGeo = buildBasaltObeliskGeo(bc.r, bc.h, bc.tx, bc.tz, bc.seed);
-        const bMesh = new THREE.Mesh(bGeo, this.crystalBasaltMat);
-        bMesh.position.set(bc.x, bc.y, bc.z);
-        bMesh.rotation.set(bc.rx || 0, bc.ry || 0, bc.rz || 0);
-        grp.add(bMesh);
+    // Pre-assign shuffled stratified 5x4 wander grid slots so aimless floating uses the entire canvas cleanly
+    const gridSlots = [];
+    for (let row = 0; row < 4; row++) {
+      for (let col = 0; col < 5; col++) {
+        gridSlots.push({ col, row });
       }
+    }
+    // Deterministic harmonious permutation so adjacent heart notes disperse to opposite regions of the canvas
+    for (let i = 0; i < count; i++) {
+      const styleIdx = styleSequence[i % styleSequence.length];
+      const noteMesh = buildNoteByStyle(styleIdx);
 
-      // B. Translucent terminated hexagonal crystal spires emerging organically out of basalt fissures
-      for (let c = 0; c < cfg.spires.length; c++) {
-        const sp = cfg.spires[c];
-        const spireGeo = buildNaturalCrystalGeo(sp.baseR, sp.topR, sp.shaftH, sp.tipH, sp.sides || 6, sp.seed);
-        const holder = new THREE.Group();
-        const solidMesh = new THREE.Mesh(spireGeo, this.crystalQuartzMat);
-        holder.add(solidMesh);
+      // Evenly distributed loose heart silhouette (offset slightly off the exact 0/PI pinch points for airy spacing)
+      const heartTheta = ((i + 0.5) / count) * Math.PI * 2;
+      const hxNorm = 16 * Math.pow(Math.sin(heartTheta), 3);
+      const hyNorm = 13 * Math.cos(heartTheta) - 5 * Math.cos(2 * heartTheta)
+        - 2 * Math.cos(3 * heartTheta) - Math.cos(4 * heartTheta);
 
-        // Luminous inner refractive shell on hero/featured spires + fine mineral facet edges
-        if (sp.luminous) {
-          const glowShell = new THREE.Mesh(spireGeo, this.crystalPrismGlowMat);
-          glowShell.scale.set(1.03, 1.015, 1.03);
-          holder.add(glowShell);
-        }
-        if (sp.edges) {
-          const edgeLines = new THREE.LineSegments(new THREE.EdgesGeometry(spireGeo, 24), this.crystalEdgeMat);
-          holder.add(edgeLines);
-        }
+      // Loose organic radial variation so the gathered heart feels poetic & airy rather than rigid
+      const looseScale = 0.90 + 0.20 * (0.5 + 0.5 * Math.sin(i * 2.71 + 0.8));
+      const heartX = hxNorm * 0.295 * looseScale + Math.sin(i * 4.13) * 0.34;
+      const heartY = (hyNorm + 1.8) * 0.265 * looseScale + Math.cos(i * 3.17) * 0.30;
+      const heartZ = -8.6 + Math.sin(i * 1.9 + 0.4) * 1.7;
 
-        holder.position.set(sp.x, sp.y, sp.z);
-        holder.rotation.set(sp.rx, sp.ry, sp.rz);
-        grp.add(holder);
+      // Stratified wide-canvas wander home cell (permuted across canvas so heart blooms from all directions)
+      const slot = gridSlots[(i * 7 + 3) % count];
+      const wanderX = -9.0 + (slot.col / 4) * 16.2 + ((i % 2 === 0 ? 1 : -1) * 0.45);
+      const wanderY = -3.7 + (slot.row / 3) * 7.2 + ((i % 3 === 0 ? 1 : -1) * 0.28);
+      const wanderZ = -11.6 + (i % 5) * 1.35;
 
-        this.crystalGrowers.push({
-          mesh: holder,
-          growAmp: sp.growAmp || 0.14,
-          growFreq: sp.growFreq || 0.22,
-          phase: sp.seed * 1.7,
-        });
-      }
+      const baseScale = styleIdx >= 4
+        ? (0.68 + (i % 3) * 0.08)
+        : (styleIdx >= 2 ? (0.78 + (i % 3) * 0.09) : (0.86 + (i % 3) * 0.10));
 
-      return grp;
-    };
+      noteMesh.scale.setScalar(baseScale);
+      noteMesh.position.set(wanderX, wanderY, wanderZ);
+      this.melodyGroup.add(noteMesh);
 
-    // Hero Cluster: Tall fractured basalt obelisk heart crowned with 15 natural quartz spires & fine needles
-    this.crystalHero = buildCluster({
-      basaltCols: [
-        { r: 0.62, h: 3.10, x:  0.00, y: -0.65, z:  0.00, tx:  0.22, tz: -0.15, rx:  0.04, rz: -0.05, seed: 1.1 },
-        { r: 0.48, h: 2.35, x: -0.68, y: -0.95, z:  0.34, tx: -0.25, tz:  0.18, rx:  0.10, rz:  0.16, seed: 2.4 },
-        { r: 0.50, h: 2.15, x:  0.66, y: -1.05, z: -0.28, tx:  0.18, tz:  0.24, rx: -0.08, rz: -0.18, seed: 3.7 },
-        { r: 0.36, h: 1.65, x:  0.18, y: -1.18, z:  0.62, tx: -0.14, tz: -0.22, rx:  0.18, rz:  0.06, seed: 4.9 },
-        { r: 0.34, h: 1.50, x: -0.24, y: -1.25, z: -0.58, tx:  0.20, tz: -0.18, rx: -0.16, rz:  0.12, seed: 6.2 },
-      ],
-      spires: [
-        // Dominant cathedral obelisk spires
-        { baseR: 0.36, topR: 0.27, shaftH: 2.35, tipH: 0.78, x:  0.05, y:  0.32, z:  0.04, rx:  0.06, ry: 0.2, rz: -0.08, luminous: true,  edges: true,  growAmp: 0.08, growFreq: 0.16, seed: 1.3 },
-        { baseR: 0.28, topR: 0.20, shaftH: 1.90, tipH: 0.62, x: -0.46, y:  0.05, z:  0.28, rx:  0.18, ry: 1.1, rz:  0.36, luminous: true,  edges: true,  growAmp: 0.13, growFreq: 0.21, seed: 2.6 },
-        { baseR: 0.26, topR: 0.19, shaftH: 1.78, tipH: 0.58, x:  0.52, y: -0.05, z: -0.18, rx: -0.14, ry: 2.3, rz: -0.44, luminous: true,  edges: true,  growAmp: 0.14, growFreq: 0.19, seed: 3.9 },
-        // Mid-tier angled side prisms emerging from basalt joints
-        { baseR: 0.22, topR: 0.15, shaftH: 1.38, tipH: 0.46, x:  0.24, y: -0.22, z:  0.48, rx:  0.56, ry: 0.8, rz: -0.22, luminous: true,  edges: false, growAmp: 0.18, growFreq: 0.24, seed: 5.1 },
-        { baseR: 0.20, topR: 0.14, shaftH: 1.32, tipH: 0.42, x: -0.34, y: -0.28, z: -0.46, rx: -0.52, ry: 1.9, rz:  0.28, luminous: false, edges: true,  growAmp: 0.17, growFreq: 0.26, seed: 6.4 },
-        { baseR: 0.19, topR: 0.12, shaftH: 1.24, tipH: 0.40, x: -0.78, y: -0.45, z:  0.08, rx:  0.12, ry: 0.4, rz:  0.76, luminous: true,  edges: false, growAmp: 0.20, growFreq: 0.23, seed: 7.7 },
-        { baseR: 0.18, topR: 0.12, shaftH: 1.18, tipH: 0.38, x:  0.76, y: -0.42, z:  0.14, rx:  0.16, ry: 2.7, rz: -0.78, luminous: false, edges: true,  growAmp: 0.21, growFreq: 0.25, seed: 8.9 },
-        // Slender budding mineral needles & lower counter-spires (organic crystallization feel)
-        { baseR: 0.13, topR: 0.08, shaftH: 0.98, tipH: 0.34, x: -0.18, y:  0.12, z:  0.42, rx:  0.42, ry: 1.5, rz:  0.22, luminous: true,  edges: false, growAmp: 0.26, growFreq: 0.29, seed: 10.2 },
-        { baseR: 0.12, topR: 0.07, shaftH: 0.92, tipH: 0.30, x:  0.38, y:  0.08, z:  0.32, rx:  0.34, ry: 2.1, rz: -0.52, luminous: true,  edges: false, growAmp: 0.28, growFreq: 0.31, seed: 11.5 },
-        { baseR: 0.11, topR: 0.06, shaftH: 0.86, tipH: 0.28, x: -0.58, y: -0.18, z: -0.24, rx: -0.36, ry: 0.9, rz:  0.64, luminous: false, edges: false, growAmp: 0.26, growFreq: 0.27, seed: 12.8 },
-        { baseR: 0.10, topR: 0.06, shaftH: 0.82, tipH: 0.26, x:  0.12, y:  0.16, z: -0.44, rx: -0.46, ry: 3.0, rz: -0.14, luminous: true,  edges: false, growAmp: 0.25, growFreq: 0.30, seed: 14.1 },
-        { baseR: 0.14, topR: 0.09, shaftH: 0.96, tipH: 0.32, x:  0.62, y: -0.72, z: -0.38, rx: -0.68, ry: 1.4, rz: -0.92, luminous: false, edges: false, growAmp: 0.22, growFreq: 0.22, seed: 15.4 },
-        { baseR: 0.13, topR: 0.08, shaftH: 0.90, tipH: 0.30, x: -0.54, y: -0.82, z:  0.42, rx:  0.64, ry: 2.5, rz:  0.96, luminous: true,  edges: false, growAmp: 0.24, growFreq: 0.28, seed: 16.7 },
-        // Downward-pointing keel crystals anchoring the floating mineral shard
-        { baseR: 0.19, topR: 0.11, shaftH: 1.05, tipH: 0.36, x: -0.12, y: -1.35, z:  0.10, rx:  2.92, ry: 0.6, rz:  0.24, luminous: true,  edges: false, growAmp: 0.16, growFreq: 0.20, seed: 18.0 },
-        { baseR: 0.14, topR: 0.08, shaftH: 0.82, tipH: 0.28, x:  0.34, y: -1.42, z: -0.16, rx:  2.78, ry: 1.8, rz: -0.38, luminous: false, edges: false, growAmp: 0.19, growFreq: 0.25, seed: 19.3 },
-      ],
-    });
-    this.crystalHero.scale.setScalar(1.52);
-
-    // Distant Counter-Balancing Companion Crystal-Basalt Cluster (larger presence in opposite quadrant)
-    this.crystalEcho = buildCluster({
-      basaltCols: [
-        { r: 0.52, h: 2.20, x:  0.00, y: -0.55, z:  0.00, tx: -0.20, tz:  0.18, rx: -0.06, rz:  0.08, seed: 21.4 },
-        { r: 0.38, h: 1.60, x:  0.54, y: -0.82, z:  0.22, tx:  0.24, tz: -0.16, rx:  0.12, rz: -0.18, seed: 22.8 },
-        { r: 0.34, h: 1.45, x: -0.46, y: -0.86, z: -0.24, tx: -0.18, tz: -0.20, rx: -0.14, rz:  0.22, seed: 24.1 },
-      ],
-      spires: [
-        { baseR: 0.28, topR: 0.20, shaftH: 1.80, tipH: 0.58, x:  0.02, y:  0.20, z:  0.04, rx: -0.08, ry: 0.9, rz:  0.12, luminous: true,  edges: true,  growAmp: 0.12, growFreq: 0.18, seed: 25.5 },
-        { baseR: 0.20, topR: 0.14, shaftH: 1.32, tipH: 0.44, x:  0.42, y: -0.05, z:  0.22, rx:  0.24, ry: 1.8, rz: -0.48, luminous: true,  edges: false, growAmp: 0.18, growFreq: 0.23, seed: 26.8 },
-        { baseR: 0.18, topR: 0.12, shaftH: 1.20, tipH: 0.38, x: -0.40, y: -0.12, z: -0.16, rx: -0.22, ry: 0.4, rz:  0.54, luminous: false, edges: true,  growAmp: 0.20, growFreq: 0.26, seed: 28.1 },
-        { baseR: 0.12, topR: 0.07, shaftH: 0.88, tipH: 0.28, x:  0.14, y:  0.02, z: -0.34, rx: -0.48, ry: 2.2, rz: -0.22, luminous: true,  edges: false, growAmp: 0.26, growFreq: 0.29, seed: 29.4 },
-        { baseR: 0.15, topR: 0.09, shaftH: 0.86, tipH: 0.30, x: -0.08, y: -1.10, z:  0.08, rx:  2.88, ry: 1.1, rz:  0.28, luminous: true,  edges: false, growAmp: 0.17, growFreq: 0.21, seed: 30.7 },
-      ],
-    });
-    this.crystalEcho.scale.setScalar(1.06);
-
-    // 8 Large Floating Crystal Clusters & Double-Terminated Prisms drifting outward across the whole canvas while spinning in varied directions
-    const prismGeo = buildNaturalCrystalGeo(0.24, 0.17, 1.05, 0.48, 6, 33.3);
-    const prismEdgesGeo = new THREE.EdgesGeometry(prismGeo, 20);
-    const miniSpireGeo = buildNaturalCrystalGeo(0.18, 0.12, 0.88, 0.38, 6, 41.7);
-    const miniSpireEdgesGeo = new THREE.EdgesGeometry(miniSpireGeo, 20);
-
-    for (let i = 0; i < 8; i++) {
-      const sh = new THREE.Group();
-      const isCluster = i % 2 === 0;
-
-      if (isCluster) {
-        // Multi-spire star-burst crystal cluster (4 angled luminous hexagonal crystals fused at a central crystal nucleus)
-        const clusterSpires = [
-          { rx:  0.12, ry: 0.0, rz:  0.18, sc: 1.15 },
-          { rx:  0.72, ry: 1.2, rz: -0.58, sc: 0.88 },
-          { rx: -0.68, ry: 2.4, rz:  0.64, sc: 0.84 },
-          { rx:  2.65, ry: 0.8, rz: -0.35, sc: 0.78 },
-        ];
-        for (let k = 0; k < clusterSpires.length; k++) {
-          const sp = clusterSpires[k];
-          const branch = new THREE.Group();
-          const mesh = new THREE.Mesh(miniSpireGeo, this.crystalQuartzMat);
-          const glow = new THREE.Mesh(miniSpireGeo, this.crystalPrismGlowMat);
-          glow.scale.set(1.05, 1.02, 1.05);
-          const edges = new THREE.LineSegments(miniSpireEdgesGeo, this.crystalEdgeMat);
-          branch.add(mesh, glow, edges);
-          branch.position.y = -0.18;
-          branch.rotation.set(sp.rx, sp.ry, sp.rz);
-          branch.scale.setScalar(sp.sc);
-          sh.add(branch);
-        }
-      } else {
-        // Large double-terminated prismatic quartz crystal with crisp glowing facet edges
-        const topHalf = new THREE.Mesh(prismGeo, this.crystalQuartzMat);
-        const botHalf = new THREE.Mesh(prismGeo, this.crystalQuartzMat);
-        botHalf.rotation.x = Math.PI;
-        botHalf.scale.set(0.98, 0.68, 0.98);
-        const glowTop = new THREE.Mesh(prismGeo, this.crystalPrismGlowMat);
-        glowTop.scale.set(1.05, 1.02, 1.05);
-        const edgeTop = new THREE.LineSegments(prismEdgesGeo, this.crystalEdgeMat);
-        sh.add(topHalf, botHalf, glowTop, edgeTop);
-      }
-
-      const dirAng = (i / 8) * Math.PI * 2.0 + 0.32;
-      const reachX = (6.8 + (i % 3) * 1.9) * Math.cos(dirAng);
-      const reachY = (3.4 + (i % 2) * 1.3) * Math.sin(dirAng);
-      const reachZ = -2.8 + (i % 4) * 1.85;
-      const baseScale = isCluster ? (1.15 + (i % 3) * 0.22) : (1.25 + (i % 3) * 0.20);
-      sh.scale.setScalar(baseScale);
-
-      sh.userData = {
-        age: i / 8,
-        speed: 0.017 + (i % 3) * 0.0045,
-        dirX: reachX,
-        dirY: reachY,
-        dirZ: reachZ,
+      this.melodyNotes.push({
+        mesh: noteMesh,
+        styleIdx,
         baseScale,
-        phase: i * 1.37 + 0.5,
-        spinX: (i % 2 === 0 ? 1 : -1) * (0.14 + (i % 3) * 0.055),
-        spinY: (i % 3 === 0 ? -1 : 1) * (0.19 + (i % 4) * 0.045),
-        spinZ: (i % 2 === 1 ? 1 : -1) * (0.11 + (i % 2) * 0.05),
-      };
-      this.crystalGroup.add(sh);
-      this.crystalSplinters.push(sh);
+        wanderX,
+        wanderY,
+        wanderZ,
+        heartX,
+        heartY,
+        heartZ,
+        phase: i * 1.17 + 0.4,
+        driftFreqX: 0.085 + (i % 5) * 0.016,
+        driftFreqY: 0.095 + (i % 4) * 0.018,
+        driftFreqZ: 0.062 + (i % 3) * 0.015,
+        wanderSpinX: (i % 2 === 0 ? 1 : -1) * (0.09 + (i % 3) * 0.03),
+        wanderSpinY: (i % 3 === 0 ? -1 : 1) * (0.14 + (i % 4) * 0.03),
+        wanderTiltZ: (i % 2 === 0 ? 1 : -1) * (0.14 + (i % 3) * 0.06),
+        gatherDelay: ((i * 5) % count) / count * 0.12 - 0.06,
+      });
     }
 
-    this.crystalGroup.add(this.crystalHero, this.crystalEcho);
-    this.crystalGroup.visible = false;
-    this.scene.add(this.crystalGroup);
+    this.melodyGroup.visible = false;
+    this.scene.add(this.melodyGroup);
   }
 
   // 3D WORLD 19: Schools of Glass Fish (18 translucent glass fish weaving calmly in a single InstancedMesh)
@@ -7603,84 +7477,79 @@ export class DreamscapeEngine {
       }
     }
 
-    // World 14: Natural Crystal Spires & Basalt Obelisks (larger, luminous clusters floating & spinning outward across the art space)
-    const wCrystals = this.worldWeights[14];
-    this.crystalGroup.visible = wCrystals > 0.008;
-    if (this.crystalGroup.visible) {
+    // World 14: Floating Champagne-Gold Musical Notes (aimless drift -> loose breathing heart -> gentle release)
+    const wMelody = this.worldWeights[14];
+    this.melodyGroup.visible = wMelody > 0.008;
+    if (!this.melodyGroup.visible) {
+      this.melodyLocalTime = 0;
+    } else {
+      this.melodyLocalTime += safeDt;
       const anch = this._getWorldAnchor(14);
-      const solidDepth = wCrystals > 0.48;
-      this.crystalBasaltMat.opacity = wCrystals * 0.94;
-      this.crystalBasaltMat.depthWrite = solidDepth;
-      this.crystalBasaltMat.color.copy(this._stoneGlow).lerp(this._curRim, 0.32);
-      this.crystalBasaltMat.emissive.copy(this._curKey).multiplyScalar(0.26);
+      const solidDepth = wMelody > 0.48;
 
-      this.crystalQuartzMat.opacity = wCrystals * 0.88;
-      this.crystalQuartzMat.color.copy(this._iceTint).lerp(this._curRim, 0.38);
-      this.crystalQuartzMat.emissive.copy(this._curKey).lerp(this._curAccent, 0.42).multiplyScalar(0.48);
+      // Burnished champagne gold gently tinted by the scene's active palette
+      this.noteGoldMat.opacity = wMelody * 0.94;
+      this.noteGoldMat.depthWrite = solidDepth;
+      this.noteGoldMat.color.setHex(0xfbe9c7).lerp(this._whiteColor, 0.12);
+      this.noteGoldMat.emissive.setHex(0xd9a857).lerp(this._curKey, 0.22).multiplyScalar(0.55);
 
-      this.crystalPrismGlowMat.uniforms.uTime.value = t;
-      this.crystalPrismGlowMat.uniforms.uOpacity.value = wCrystals * 0.64;
-      this.crystalPrismGlowMat.uniforms.uColorA.value.copy(this._iceTint).lerp(this._curRim, 0.42);
-      this.crystalPrismGlowMat.uniforms.uColorB.value.copy(this._curAccent).lerp(this._whiteColor, 0.38);
+      this.noteGlowMat.uniforms.uTime.value = t;
+      this.noteGlowMat.uniforms.uOpacity.value = wMelody * 0.52;
+      this.noteGlowMat.uniforms.uColorA.value.setHex(0xfff4d6).lerp(this._curKey, 0.20);
+      this.noteGlowMat.uniforms.uColorB.value.setHex(0xe8be72).lerp(this._curRim, 0.24);
 
-      this.crystalEdgeMat.opacity = wCrystals * 0.48;
-      this.crystalEdgeMat.color.copy(this._whiteColor).lerp(this._curRim, 0.35);
+      // Slow 54-second breathing cycle:
+      //   0.00..0.30: Aimless floating across the entire art space (~16s)
+      //   0.30..0.56: Organic staggered gathering into a loose heart (~14s)
+      //   0.56..0.76: Loose heart breathes & lingers gracefully (~11s)
+      //   0.76..0.96: Soft release back into aimless floating (~11s)
+      const cyclePos = (this.melodyLocalTime / 54.0) % 1.0;
 
-      const heroX = anch.x * 0.85 + Math.sin(t * 0.068) * 1.15;
-      const heroY = anch.y * 0.78 - 0.05 + Math.cos(t * 0.075) * 0.65;
-      const heroZ = -7.4 + Math.sin(t * 0.040) * 1.8;
-      this.crystalHero.position.set(heroX, heroY, heroZ);
-      this.crystalHero.rotation.set(
-        0.16 + Math.sin(t * 0.075) * 0.22,
-        t * 0.075,
-        -0.08 + Math.cos(t * 0.082) * 0.18
-      );
+      // Heart center stays gracefully off the HUD column and clear of any upper sky moon
+      const heartCenterX = anch.x * 0.34 - 0.85 * stageScaleX + Math.sin(t * 0.055) * 0.65;
+      const moonDropY = hasBgMoon ? -0.95 : 0.0;
+      const heartCenterY = THREE.MathUtils.clamp(anch.y * 0.30 + moonDropY + Math.cos(t * 0.048) * 0.32, -1.65, 0.65);
+      const heartBreath = 1.0 + Math.sin(t * 0.38) * 0.038;
 
-      // Counter-balancing large basalt & crystal echo cluster sweeping opposite quadrant
-      this.crystalEcho.position.set(
-        (-anch.x * 0.62 - 1.4) * stageScaleX + Math.cos(t * 0.062) * 1.10,
-        -anch.y * 0.58 + 0.55 + Math.sin(t * 0.074) * 0.75,
-        -11.4 + Math.cos(t * 0.036) * 2.0
-      );
-      this.crystalEcho.rotation.set(
-        -0.18 + Math.cos(t * 0.068) * 0.24,
-        -t * 0.065 + 1.8,
-        0.16 + Math.sin(t * 0.078) * 0.20
-      );
+      for (let i = 0; i < this.melodyNotes.length; i++) {
+        const n = this.melodyNotes[i];
 
-      // Slow organic crystallization breathing: individual mineral spires elongate & settle in staggered waves
-      for (let i = 0; i < this.crystalGrowers.length; i++) {
-        const g = this.crystalGrowers[i];
-        const pulse = 1.0 + Math.sin(t * g.growFreq + g.phase) * g.growAmp;
-        g.mesh.scale.set(1.0 + (pulse - 1.0) * 0.25, pulse, 1.0 + (pulse - 1.0) * 0.25);
-      }
+        // Staggered per-note gathering envelope so notes drift in/out organically instead of snapping together
+        const cp = ((cyclePos + n.gatherDelay) % 1.0 + 1.0) % 1.0;
+        const gatherIn = THREE.MathUtils.smootherstep(cp, 0.28, 0.56);
+        const scatterOut = 1.0 - THREE.MathUtils.smootherstep(cp, 0.76, 0.96);
+        const form = gatherIn * scatterOut;
 
-      // 8 Large floating crystal clusters & double-terminated prisms drifting outward in varied directions while spinning freely
-      for (let i = 0; i < this.crystalSplinters.length; i++) {
-        const sh = this.crystalSplinters[i];
-        const ud = sh.userData;
-        ud.age = (ud.age + safeDt * ud.speed) % 1.0;
-        const pAge = ud.age;
-        const easeOut = 1.0 - Math.pow(1.0 - pAge, 1.38);
-        const lifeScale = THREE.MathUtils.smoothstep(pAge, 0.0, 0.14)
-          * (1.0 - THREE.MathUtils.smoothstep(pAge, 0.80, 1.0));
+        // 1. Aimless free-float coordinates spanning the full canvas
+        const wx = n.wanderX * stageScaleX + Math.sin(t * n.driftFreqX + n.phase) * 1.45;
+        const wy = n.wanderY + Math.cos(t * n.driftFreqY + n.phase * 1.3) * 1.05;
+        const wz = n.wanderZ + Math.sin(t * n.driftFreqZ + n.phase) * 1.35;
 
-        const swirlX = Math.sin(t * 0.18 + ud.phase) * 0.85 * pAge;
-        const swirlY = Math.cos(t * 0.16 + ud.phase) * 0.65 * pAge;
-        const swirlZ = Math.sin(t * 0.14 + ud.phase) * 0.75 * pAge;
+        // 2. Loose heart coordinates (notes keep soft individual bobbing & airy separation even when gathered)
+        const hx = heartCenterX + n.heartX * heartBreath * stageScaleX + Math.sin(t * 0.24 + n.phase) * 0.26;
+        const hy = heartCenterY + n.heartY * heartBreath + Math.cos(t * 0.22 + n.phase * 1.1) * 0.22;
+        const hz = n.heartZ + Math.sin(t * 0.16 + n.phase) * 0.45;
 
-        const radialFrac = 0.28 + 0.72 * easeOut;
-        sh.position.set(
-          heroX * 0.45 + ud.dirX * radialFrac * stageScaleX + swirlX,
-          heroY * 0.45 + ud.dirY * radialFrac + swirlY,
-          heroZ - 0.6 + ud.dirZ * radialFrac + swirlZ
+        const px = THREE.MathUtils.lerp(wx, hx, form);
+        const py = THREE.MathUtils.lerp(wy, hy, form);
+        const pz = THREE.MathUtils.lerp(wz, hz, form);
+        n.mesh.position.set(px, py, pz);
+
+        // Aimless gentle 3D tumble -> softly faces the viewer with a playful tilted lilt inside the loose heart
+        const wanderRx = Math.sin(t * n.wanderSpinX + n.phase) * 0.34;
+        const wanderRy = Math.sin(t * n.wanderSpinY + n.phase * 0.8) * 0.62;
+        const wanderRz = Math.sin(t * 0.18 + n.phase) * 0.32 + n.wanderTiltZ;
+
+        const heartRx = Math.sin(t * 0.20 + n.phase) * 0.12;
+        const heartRy = Math.sin(t * 0.22 + n.phase) * 0.26;
+        const heartRz = n.wanderTiltZ * 0.55 + Math.sin(t * 0.16 + n.phase) * 0.10;
+
+        n.mesh.rotation.set(
+          THREE.MathUtils.lerp(wanderRx, heartRx, form),
+          THREE.MathUtils.lerp(wanderRy, heartRy, form),
+          THREE.MathUtils.lerp(wanderRz, heartRz, form)
         );
-        sh.rotation.set(
-          t * ud.spinX + ud.phase,
-          t * ud.spinY + ud.phase * 0.7,
-          t * ud.spinZ + ud.phase * 0.4
-        );
-        sh.scale.setScalar(Math.max(0.0001, ud.baseScale * lifeScale));
+        n.mesh.scale.setScalar(n.baseScale * (1.0 + form * 0.08));
       }
     }
 
