@@ -6005,85 +6005,139 @@ export class DreamscapeEngine {
   _initSeashells() {
     this.seashellGroup = new THREE.Group();
     this.seashellHeroes = [];
-    this.seashellDrifters = [];
+    const maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
 
-    // 1. Procedural outer ribbed & concentrically-lined shell albedo + matching linear bump map
-    const sCanvas = document.createElement('canvas');
-    sCanvas.width = 512;
-    sCanvas.height = 512;
-    const sCtx = sCanvas.getContext('2d');
-
+    // 1. Shared linear bump map for crisp sculpted radial ribs & concentric growth ridges
     const bCanvas = document.createElement('canvas');
     bCanvas.width = 512;
     bCanvas.height = 512;
     const bCtx = bCanvas.getContext('2d');
-
-    // Warm ivory-to-blush coastal base gradient from hinge (v=0 -> top) to scalloped lip (v=1 -> bottom)
-    const baseGrad = sCtx.createLinearGradient(0, 0, 0, 512);
-    baseGrad.addColorStop(0.0, '#fbf5eb');
-    baseGrad.addColorStop(0.32, '#f2dfcf');
-    baseGrad.addColorStop(0.68, '#e3c4b2');
-    baseGrad.addColorStop(1.0, '#d8b4a6');
-    sCtx.fillStyle = baseGrad;
-    sCtx.fillRect(0, 0, 512, 512);
-
     bCtx.fillStyle = '#808080';
     bCtx.fillRect(0, 0, 512, 512);
 
-    // Pronounced radial flutes / ribs along U (x-axis)
     const ribCount = 15;
     for (let x = 0; x < 512; x += 2) {
       const u = x / 512;
       const rib = Math.cos(u * ribCount * Math.PI * 2);
       const fineStriation = Math.sin(u * ribCount * 6 * Math.PI * 2) * 0.25;
       const h = rib * 0.72 + fineStriation * 0.28;
-      if (h > 0) {
-        sCtx.fillStyle = `rgba(255, 252, 245, ${h * 0.24})`;
-      } else {
-        sCtx.fillStyle = `rgba(112, 82, 72, ${-h * 0.28})`;
-      }
-      sCtx.fillRect(x, 0, 2, 512);
-
-      const bv = Math.max(0, Math.min(255, Math.floor(128 + h * 68)));
+      const bv = Math.max(0, Math.min(255, Math.floor(128 + h * 76)));
       bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
       bCtx.fillRect(x, 0, 2, 512);
     }
-
-    // Fine organic concentric growth-ring bands along V (y-axis) — gives realistic lined shell texture
     for (let y = 0; y < 512; y += 2) {
       const v = y / 512;
       const band = Math.sin(v * 34 * Math.PI) * 0.55 + Math.sin(v * 92 * Math.PI) * 0.30 + Math.sin(v * 11 * Math.PI) * 0.35;
       const majorRing = Math.pow(Math.max(0, Math.sin(v * 14 * Math.PI + 0.4)), 6.0);
-
-      if (majorRing > 0.35) {
-        sCtx.fillStyle = `rgba(128, 86, 74, ${majorRing * 0.36})`;
-        sCtx.fillRect(0, y, 512, 3);
-      } else if (band > 0.15) {
-        sCtx.fillStyle = `rgba(255, 250, 242, ${band * 0.18})`;
-        sCtx.fillRect(0, y, 512, 2);
-      } else {
-        sCtx.fillStyle = `rgba(138, 102, 92, ${-band * 0.16})`;
-        sCtx.fillRect(0, y, 512, 2);
-      }
-
-      const ringBump = Math.max(0, Math.min(255, Math.floor(128 + band * 42 - majorRing * 48)));
-      bCtx.fillStyle = `rgba(${ringBump},${ringBump},${ringBump}, 0.52)`;
+      const ringBump = Math.max(0, Math.min(255, Math.floor(128 + band * 44 - majorRing * 54)));
+      bCtx.fillStyle = `rgba(${ringBump},${ringBump},${ringBump}, 0.55)`;
       bCtx.fillRect(0, y, 512, 2);
     }
-
-    const shellOuterTex = new THREE.CanvasTexture(sCanvas);
-    shellOuterTex.colorSpace = THREE.SRGBColorSpace;
-    shellOuterTex.wrapS = THREE.RepeatWrapping;
-    shellOuterTex.wrapT = THREE.ClampToEdgeWrapping;
-    shellOuterTex.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
-    shellOuterTex.needsUpdate = true;
-    this._ownedTextures.push(shellOuterTex);
-
     const shellBumpTex = new THREE.CanvasTexture(bCanvas);
     shellBumpTex.wrapS = THREE.RepeatWrapping;
     shellBumpTex.wrapT = THREE.ClampToEdgeWrapping;
     shellBumpTex.needsUpdate = true;
     this._ownedTextures.push(shellBumpTex);
+
+    // Helper: create rich, high-contrast natural coastal shell albedo texture (coral, tawny-sienna, mahogany-rose, abalone)
+    const createShellAlbedoTex = (stops, grooveRgba, ringRgba, crestRgba, chevronTint = null) => {
+      const sCanvas = document.createElement('canvas');
+      sCanvas.width = 512;
+      sCanvas.height = 512;
+      const sCtx = sCanvas.getContext('2d');
+
+      const baseGrad = sCtx.createLinearGradient(0, 0, 0, 512);
+      baseGrad.addColorStop(0.0, stops[0]);
+      baseGrad.addColorStop(0.35, stops[1]);
+      baseGrad.addColorStop(0.72, stops[2]);
+      baseGrad.addColorStop(1.0, stops[3]);
+      sCtx.fillStyle = baseGrad;
+      sCtx.fillRect(0, 0, 512, 512);
+
+      // Rich radial flute shading (darker grooves & sunlit rib crests so intricate flutes stand out sharply)
+      for (let x = 0; x < 512; x += 2) {
+        const u = x / 512;
+        const rib = Math.cos(u * ribCount * Math.PI * 2);
+        const fine = Math.sin(u * ribCount * 6 * Math.PI * 2) * 0.24;
+        const h = rib * 0.76 + fine * 0.24;
+        if (h > 0) {
+          sCtx.fillStyle = crestRgba(h * 0.30);
+        } else {
+          sCtx.fillStyle = grooveRgba(-h * 0.42);
+        }
+        sCtx.fillRect(x, 0, 2, 512);
+      }
+
+      // Organic concentric growth-ring color bands & natural shell mottling
+      for (let y = 0; y < 512; y += 2) {
+        const v = y / 512;
+        const band = Math.sin(v * 32 * Math.PI) * 0.55 + Math.sin(v * 86 * Math.PI) * 0.28 + Math.sin(v * 11 * Math.PI) * 0.38;
+        const majorRing = Math.pow(Math.max(0, Math.sin(v * 14 * Math.PI + 0.4)), 5.0);
+        if (majorRing > 0.28) {
+          sCtx.fillStyle = ringRgba(majorRing * 0.54);
+          sCtx.fillRect(0, y, 512, 4);
+        } else if (band > 0.12) {
+          sCtx.fillStyle = crestRgba(band * 0.20);
+          sCtx.fillRect(0, y, 512, 2);
+        } else {
+          sCtx.fillStyle = grooveRgba(-band * 0.24);
+          sCtx.fillRect(0, y, 512, 2);
+        }
+      }
+
+      // Optional natural tiger/chevron speckle bands (authentic coastal cockle & conch markings)
+      if (chevronTint) {
+        sCtx.strokeStyle = chevronTint;
+        sCtx.lineWidth = 4.5;
+        for (let row = 0; row < 9; row++) {
+          const yBase = 48 + row * 50;
+          sCtx.beginPath();
+          for (let x = 0; x <= 512; x += 16) {
+            const zig = ((x / 16) % 2 === 0 ? -10 : 10) + Math.sin(row * 1.9 + x * 0.04) * 5;
+            if (x === 0) sCtx.moveTo(x, yBase + zig);
+            else sCtx.lineTo(x, yBase + zig);
+          }
+          sCtx.stroke();
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(sCanvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.anisotropy = maxAniso;
+      tex.needsUpdate = true;
+      this._ownedTextures.push(tex);
+      return tex;
+    };
+
+    // 4 Authentic Natural Coastal Shell Finishes (Sunset Coral, Tawny Sienna, Mahogany Rose Conch, Abalone Sea-Lavender)
+    const coralScallopTex = createShellAlbedoTex(
+      ['#f7e2d0', '#e89b78', '#c96248', '#8f3828'],
+      (a) => `rgba(92, 32, 22, ${a})`,
+      (a) => `rgba(116, 40, 26, ${a})`,
+      (a) => `rgba(255, 240, 224, ${a})`
+    );
+    const tawnyClamTex = createShellAlbedoTex(
+      ['#f2dec2', '#d49d6a', '#a86234', '#6b381a'],
+      (a) => `rgba(74, 38, 16, ${a})`,
+      (a) => `rgba(88, 44, 18, ${a})`,
+      (a) => `rgba(252, 236, 206, ${a})`,
+      'rgba(96, 42, 16, 0.34)'
+    );
+    const roseConchTex = createShellAlbedoTex(
+      ['#eed4c8', '#d08b7a', '#9e4c42', '#5c2424'],
+      (a) => `rgba(68, 22, 24, ${a})`,
+      (a) => `rgba(84, 30, 28, ${a})`,
+      (a) => `rgba(252, 232, 222, ${a})`,
+      'rgba(108, 44, 34, 0.28)'
+    );
+    const abaloneScallopTex = createShellAlbedoTex(
+      ['#dce8ec', '#9cb4c8', '#5e7a96', '#3d4c6b'],
+      (a) => `rgba(34, 42, 68, ${a})`,
+      (a) => `rgba(62, 48, 86, ${a})`,
+      (a) => `rgba(222, 246, 248, ${a})`
+    );
 
     // 2. Procedural silky iridescent mother-of-pearl nacre interior texture
     const nCanvas = document.createElement('canvas');
@@ -6091,11 +6145,11 @@ export class DreamscapeEngine {
     nCanvas.height = 256;
     const nCtx = nCanvas.getContext('2d');
     const nGrad = nCtx.createLinearGradient(0, 0, 256, 256);
-    nGrad.addColorStop(0.0, '#fff7ed');
-    nGrad.addColorStop(0.28, '#fce7f3');
-    nGrad.addColorStop(0.56, '#e0f2fe');
-    nGrad.addColorStop(0.82, '#fef3c7');
-    nGrad.addColorStop(1.0, '#f5d0fe');
+    nGrad.addColorStop(0.0, '#ffedd5');
+    nGrad.addColorStop(0.28, '#fbcfe8');
+    nGrad.addColorStop(0.56, '#bae6fd');
+    nGrad.addColorStop(0.82, '#fde68a');
+    nGrad.addColorStop(1.0, '#e9d5ff');
     nCtx.fillStyle = nGrad;
     nCtx.fillRect(0, 0, 256, 256);
     for (let y = 0; y < 256; y += 3) {
@@ -6105,57 +6159,52 @@ export class DreamscapeEngine {
     }
     const shellNacreTex = new THREE.CanvasTexture(nCanvas);
     shellNacreTex.colorSpace = THREE.SRGBColorSpace;
-    shellNacreTex.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+    shellNacreTex.anisotropy = maxAniso;
     shellNacreTex.needsUpdate = true;
     this._ownedTextures.push(shellNacreTex);
 
-    this.shellOuterMat = new THREE.MeshStandardMaterial({
-      map: shellOuterTex,
-      bumpMap: shellBumpTex,
-      bumpScale: 0.065,
-      color: 0xf8ece0,
-      emissive: 0x3b2f3c,
-      emissiveIntensity: 0.24,
-      roughness: 0.44,
-      metalness: 0.10,
-      side: THREE.FrontSide,
-      transparent: true,
-      opacity: 0.0,
-      depthWrite: false,
+    const makeOuterShellMat = (albedoTex, baseHex, doubleSided = false) => ({
+      baseColor: new THREE.Color(baseHex),
+      mat: new THREE.MeshStandardMaterial({
+        map: albedoTex,
+        bumpMap: shellBumpTex,
+        bumpScale: 0.085,
+        color: baseHex,
+        emissive: 0x2c1e24,
+        emissiveIntensity: 0.22,
+        roughness: 0.42,
+        metalness: 0.10,
+        side: doubleSided ? THREE.DoubleSide : THREE.FrontSide,
+        transparent: true,
+        opacity: 0.0,
+        depthWrite: false,
+      }),
     });
+
+    this.shellVariantMats = [
+      makeOuterShellMat(coralScallopTex, '#f4d2c4', false),
+      makeOuterShellMat(tawnyClamTex, '#ecd2b4', false),
+      makeOuterShellMat(roseConchTex, '#e8c4b8', true),
+      makeOuterShellMat(abaloneScallopTex, '#c8dce8', false),
+    ];
 
     this.shellInnerMat = new THREE.MeshStandardMaterial({
       map: shellNacreTex,
-      color: 0xfff7f0,
-      emissive: 0xfbcfe8,
-      emissiveIntensity: 0.34,
+      color: 0xffeef4,
+      emissive: 0xf9a8d4,
+      emissiveIntensity: 0.30,
       roughness: 0.16,
-      metalness: 0.34,
+      metalness: 0.36,
       side: THREE.BackSide,
       transparent: true,
       opacity: 0.0,
       depthWrite: false,
     });
 
-    this.shellSpiralMat = new THREE.MeshStandardMaterial({
-      map: shellOuterTex,
-      bumpMap: shellBumpTex,
-      bumpScale: 0.075,
-      color: 0xf4e4d6,
-      emissive: 0x3b3248,
-      emissiveIntensity: 0.26,
-      roughness: 0.38,
-      metalness: 0.14,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.0,
-      depthWrite: false,
-    });
-
     this.shellPearlMat = new THREE.MeshStandardMaterial({
-      color: 0xfffaf0,
-      emissive: 0xfef3c7,
-      emissiveIntensity: 0.65,
+      color: 0xfff7e6,
+      emissive: 0xfde68a,
+      emissiveIntensity: 0.62,
       roughness: 0.08,
       metalness: 0.28,
       transparent: true,
@@ -6335,18 +6384,18 @@ export class DreamscapeEngine {
     const pearlGeo = new THREE.SphereGeometry(0.115, 14, 12);
 
     // Helper: Assemble a hinged bivalve (upper + lower valve pivoting cleanly around hinge X-axis + inner pearl)
-    const createBivalve = (valveGeo, hasPearl) => {
+    const createBivalve = (valveGeo, outerMat, hasPearl) => {
       const root = new THREE.Group();
 
       const topHinge = new THREE.Group();
-      const topOuter = new THREE.Mesh(valveGeo, this.shellOuterMat);
+      const topOuter = new THREE.Mesh(valveGeo, outerMat);
       const topInner = new THREE.Mesh(valveGeo, this.shellInnerMat);
       topHinge.add(topOuter, topInner);
 
       const botHinge = new THREE.Group();
       const botWrap = new THREE.Group();
       botWrap.rotation.y = Math.PI; // Flips convex outside to -Z and concave nacre inside to +Z while preserving +Y fan
-      const botOuter = new THREE.Mesh(valveGeo, this.shellOuterMat);
+      const botOuter = new THREE.Mesh(valveGeo, outerMat);
       const botInner = new THREE.Mesh(valveGeo, this.shellInnerMat);
       botWrap.add(botOuter, botInner);
       botHinge.add(botWrap);
@@ -6365,56 +6414,32 @@ export class DreamscapeEngine {
       return { root, topHinge, botHinge };
     };
 
-    const createConch = () => {
+    const createConch = (outerMat) => {
       const root = new THREE.Group();
-      const mesh = new THREE.Mesh(conchGeo, this.shellSpiralMat);
+      const mesh = new THREE.Mesh(conchGeo, outerMat);
       root.add(mesh);
       return { root, topHinge: null, botHinge: null };
     };
 
-    // 3 Large Sculpted Hero Seashells (less is more: larger scale & generous spacing to showcase ribs, nacre & inner pearl)
+    // 4 Widely Separated Sculpted Hero Seashells in 4 distinct quadrants (zero crowding so intricate flutes,
+    // chevron bands, spiral whorls & breathing mother-of-pearl interiors shine clearly)
     const heroSpecs = [
-      { kind: 'scallop', scale: 1.92, ox: -3.40, oy:  1.25, oz:  0.85, phase: 0.0, spinX: 0.08, spinY:  0.17, spinZ:  0.05, breatheFreq: 0.34, maxOpen: 0.68 },
-      { kind: 'clam',    scale: 1.74, ox:  2.35, oy: -1.45, oz: -0.95, phase: 2.2, spinX: 0.10, spinY: -0.14, spinZ:  0.07, breatheFreq: 0.28, maxOpen: 0.62 },
-      { kind: 'conch',   scale: 1.84, ox: -0.45, oy: -1.85, oz: -2.10, phase: 4.1, spinX: 0.07, spinY:  0.19, spinZ: -0.09, breatheFreq: 0.0,  maxOpen: 0.0  },
+      { kind: 'scallop', matIdx: 0, scale: 1.76, ox: -5.45, oy:  2.15, oz:  0.65, phase: 0.0, spinX: 0.07, spinY:  0.15, spinZ:  0.04, breatheFreq: 0.30, maxOpen: 0.68 },
+      { kind: 'clam',    matIdx: 1, scale: 1.66, ox:  4.65, oy: -2.05, oz: -0.75, phase: 1.8, spinX: 0.08, spinY: -0.13, spinZ:  0.05, breatheFreq: 0.26, maxOpen: 0.62 },
+      { kind: 'conch',   matIdx: 2, scale: 1.78, ox: -4.15, oy: -2.25, oz: -1.35, phase: 3.5, spinX: 0.06, spinY:  0.17, spinZ: -0.07, breatheFreq: 0.0,  maxOpen: 0.0  },
+      { kind: 'scallop', matIdx: 3, scale: 1.62, ox:  2.25, oy:  2.10, oz: -0.55, phase: 5.1, spinX: -0.07, spinY: -0.14, spinZ: 0.05, breatheFreq: 0.28, maxOpen: 0.64 },
     ];
     for (let i = 0; i < heroSpecs.length; i++) {
       const sp = heroSpecs[i];
+      const outerMat = this.shellVariantMats[sp.matIdx].mat;
       const built = sp.kind === 'scallop'
-        ? createBivalve(scallopGeo, true)
+        ? createBivalve(scallopGeo, outerMat, true)
         : sp.kind === 'clam'
-          ? createBivalve(clamGeo, true)
-          : createConch();
+          ? createBivalve(clamGeo, outerMat, true)
+          : createConch(outerMat);
       built.root.scale.setScalar(sp.scale);
       this.seashellGroup.add(built.root);
       this.seashellHeroes.push({ ...built, ...sp });
-    }
-
-    // 2 Large Companion Shells drifting serenely outward on opposite diagonals (5 shells total for uncrowded, detailed viewing)
-    const driftKinds = ['scallop', 'conch'];
-    for (let i = 0; i < driftKinds.length; i++) {
-      const kind = driftKinds[i];
-      const built = kind === 'scallop'
-        ? createBivalve(scallopGeo, true)
-        : createConch();
-      const dirAng = i === 0 ? 0.55 : (Math.PI + 0.55);
-      this.seashellGroup.add(built.root);
-      this.seashellDrifters.push({
-        ...built,
-        kind,
-        age: i * 0.5,
-        speed: 0.016 + i * 0.004,
-        dirX: Math.cos(dirAng) * 7.6,
-        dirY: Math.sin(dirAng) * 3.5,
-        dirZ: i === 0 ? -1.8 : 1.4,
-        baseScale: 1.32 + i * 0.12,
-        spinX: (i === 0 ? 1 : -1) * 0.12,
-        spinY: (i === 0 ? -1 : 1) * 0.18,
-        spinZ: (i === 0 ? 1 : -1) * 0.08,
-        breatheFreq: 0.30,
-        maxOpen: 0.58,
-        phase: i * 2.6 + 0.7,
-      });
     }
 
     this.seashellGroup.visible = false;
@@ -6843,27 +6868,26 @@ export class DreamscapeEngine {
       depthWrite: false,
     });
 
-    // 12 Well-spaced stratified non-overlapping woodland lanes (5 Maple, 2 Oak, 2 Birch, 3 Capped Acorns)
-    const woodlandLayout = [
-      { kind: 'maple', matIdx: 0, ox: -6.2, oy:  2.2, oz: -1.4, scale: 1.08 },
-      { kind: 'acorn', matIdx: 0, ox: -3.2, oy:  2.5, oz:  0.4, scale: 1.06 },
-      { kind: 'birch', matIdx: 3, ox:  0.4, oy:  2.4, oz: -0.9, scale: 1.04 },
-      { kind: 'maple', matIdx: 1, ox:  3.8, oy:  2.1, oz:  0.2, scale: 1.02 },
-
-      { kind: 'oak',   matIdx: 2, ox: -5.4, oy: -0.1, oz:  0.6, scale: 1.06 },
-      { kind: 'maple', matIdx: 1, ox: -1.8, oy:  0.2, oz: -1.6, scale: 1.12 },
-      { kind: 'acorn', matIdx: 0, ox:  1.9, oy: -0.2, oz:  0.9, scale: 1.00 },
-      { kind: 'birch', matIdx: 3, ox:  5.2, oy:  0.1, oz: -1.1, scale: 0.98 },
-
-      { kind: 'acorn', matIdx: 0, ox: -6.0, oy: -2.4, oz: -0.5, scale: 1.04 },
-      { kind: 'maple', matIdx: 0, ox: -2.6, oy: -2.5, oz:  0.8, scale: 1.10 },
-      { kind: 'oak',   matIdx: 2, ox:  1.2, oy: -2.3, oz: -1.2, scale: 1.08 },
-      { kind: 'maple', matIdx: 1, ox:  4.6, oy: -2.5, oz:  0.3, scale: 1.02 },
+    // 12 Free-wandering woodland elements (5 Maple, 2 Oak, 2 Birch, 3 Capped Acorns) with varied sizes,
+    // random initial orientations & organic non-gridded scatter across the full canvas
+    const woodlandSpecs = [
+      { kind: 'maple', matIdx: 0, scale: 1.18 },
+      { kind: 'acorn', matIdx: 0, scale: 0.94 },
+      { kind: 'birch', matIdx: 3, scale: 0.84 },
+      { kind: 'maple', matIdx: 1, scale: 0.92 },
+      { kind: 'oak',   matIdx: 2, scale: 1.14 },
+      { kind: 'maple', matIdx: 1, scale: 1.24 },
+      { kind: 'acorn', matIdx: 0, scale: 1.10 },
+      { kind: 'birch', matIdx: 3, scale: 1.06 },
+      { kind: 'acorn', matIdx: 0, scale: 0.82 },
+      { kind: 'maple', matIdx: 0, scale: 0.80 },
+      { kind: 'oak',   matIdx: 2, scale: 0.96 },
+      { kind: 'maple', matIdx: 1, scale: 1.08 },
     ];
 
     this.woodlandItems = [];
-    for (let i = 0; i < woodlandLayout.length; i++) {
-      const cfg = woodlandLayout[i];
+    for (let i = 0; i < woodlandSpecs.length; i++) {
+      const cfg = woodlandSpecs[i];
       const root = new THREE.Group();
 
       if (cfg.kind === 'acorn') {
@@ -6883,19 +6907,42 @@ export class DreamscapeEngine {
       root.scale.setScalar(cfg.scale);
       this.woodlandGroup.add(root);
 
+      // Organic non-gridded starting scatter (rejection-spaced so nothing starts overlapping)
+      let sx = (Math.random() - 0.5) * 14.0;
+      let sy = (Math.random() - 0.5) * 7.2;
+      for (let attempt = 0; attempt < 24; attempt++) {
+        let ok = true;
+        for (let j = 0; j < this.woodlandItems.length; j++) {
+          if (Math.hypot(sx - this.woodlandItems[j].x, sy - this.woodlandItems[j].y) < 2.35) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) break;
+        sx = (Math.random() - 0.5) * 14.4;
+        sy = (Math.random() - 0.5) * 7.4;
+      }
+
       const isAcorn = cfg.kind === 'acorn';
+      const dirAng = Math.random() * Math.PI * 2;
+      const speed = isAcorn ? (0.20 + Math.random() * 0.14) : (0.24 + Math.random() * 0.18);
       this.woodlandItems.push({
         root,
         isAcorn,
-        ox: cfg.ox,
-        oy: cfg.oy,
-        oz: cfg.oz,
-        phase: i * 1.17 + 0.4,
-        swayFreqX: isAcorn ? 0.12 : 0.18 + (i % 3) * 0.03,
-        swayFreqY: isAcorn ? 0.14 : 0.21 + (i % 4) * 0.025,
-        spinX: (i % 2 === 0 ? 1 : -1) * (isAcorn ? 0.14 : 0.20),
-        spinY: (i % 3 === 0 ? -1 : 1) * (isAcorn ? 0.22 : 0.28),
-        spinZ: (i % 2 === 0 ? -1 : 1) * (isAcorn ? 0.10 : 0.16),
+        x: sx,
+        y: sy,
+        z: (Math.random() - 0.5) * 2.6,
+        vx: Math.cos(dirAng) * speed,
+        vy: Math.sin(dirAng) * speed,
+        speed,
+        baseScale: cfg.scale,
+        radius: 1.18 * cfg.scale,
+        baseAngleZ: (Math.random() - 0.5) * Math.PI * 1.6,
+        phase: Math.random() * Math.PI * 2,
+        wanderFreq: 0.14 + Math.random() * 0.14,
+        spinX: (Math.random() < 0.5 ? 1 : -1) * (isAcorn ? 0.12 : 0.18),
+        spinY: (Math.random() < 0.5 ? 1 : -1) * (isAcorn ? 0.18 : 0.24),
+        spinZ: (Math.random() < 0.5 ? 1 : -1) * (isAcorn ? 0.08 : 0.14),
       });
     }
 
@@ -6903,13 +6950,13 @@ export class DreamscapeEngine {
     this.scene.add(this.woodlandGroup);
   }
 
-  // 3D WORLD 20: Translucent Glass Playing Cards (8 slim beveled glass cards featuring A/K/Q/J corners
-  // and bold red/black vector suit emblems drifting across wide non-overlapping 3D lanes)
+  // 3D WORLD 20: Paper-Thin Translucent Playing Cards (8 flat glass A/K/Q/J cards wandering freely
+  // at varied sizes & angles with occasional weightless flat flips and zero card back)
   _initPlayingCards() {
     this.arcanaGroup = new THREE.Group();
     const maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
 
-    // Rounded-rectangle helper for slim beveled glass card body & luminous perimeter rim
+    // Paper-thin flat rounded-rectangle outline & single flat card plane (zero 3D slab thickness)
     const cardW = 1.24;
     const cardH = 1.78;
     const cardR = 0.12;
@@ -6929,19 +6976,8 @@ export class DreamscapeEngine {
       return s;
     };
 
-    const slabShape = makeRoundedRectShape(cardW, cardH, cardR);
-    const slabGeo = new THREE.ExtrudeGeometry(slabShape, {
-      depth: 0.022,
-      bevelEnabled: true,
-      bevelThickness: 0.016,
-      bevelSize: 0.016,
-      bevelSegments: 3,
-      curveSegments: 10,
-    });
-    slabGeo.translate(0, 0, -0.011);
-
-    // Rounded perimeter rim line for crisp etched-glass edge catchlight
-    const rimPts2D = slabShape.getSpacedPoints(56);
+    const rimShape = makeRoundedRectShape(cardW, cardH, cardR);
+    const rimPts2D = rimShape.getSpacedPoints(56);
     const rimPts3D = rimPts2D.map((pt) => new THREE.Vector3(pt.x, pt.y, 0.0));
     const rimLineGeo = new THREE.BufferGeometry().setFromPoints(rimPts3D);
 
@@ -7141,99 +7177,198 @@ export class DreamscapeEngine {
       return tex;
     };
 
-    // Shared translucent beveled optical-glass slab & luminous champagne-gold rim materials
-    this.arcanaGlassMat = new THREE.MeshStandardMaterial({
-      color: 0xf6f0e4,
-      emissive: 0xd9c29c,
-      emissiveIntensity: 0.16,
-      roughness: 0.12,
-      metalness: 0.18,
-      transparent: true,
-      opacity: 0.0,
-      depthWrite: false,
-    });
-
-    this.arcanaRimMat = new THREE.LineBasicMaterial({
-      color: 0xf7e3b5,
-      transparent: true,
-      opacity: 0.0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-
-    // 8 Full translucent playing cards (A, K, Q, J x Hearts, Diamonds, Spades, Clubs) in wide non-overlapping lanes
+    // 8 Paper-thin translucent playing cards (A, K, Q, J x Hearts, Diamonds, Spades, Clubs)
+    // Varied natural sizes, varied random angles, free-wandering trajectories & occasional weightless flat flips
     const cardDeckSpec = [
-      { rank: 'A', suit: 'spades',   ox: -6.0, oy:  2.05, oz: -0.9, scale: 1.06, fullSpin: false },
-      { rank: 'K', suit: 'hearts',   ox: -2.1, oy:  2.25, oz:  0.5, scale: 1.04, fullSpin: true  },
-      { rank: 'Q', suit: 'diamonds', ox:  1.9, oy:  2.00, oz: -0.6, scale: 1.04, fullSpin: false },
-      { rank: 'J', suit: 'clubs',    ox:  5.5, oy:  2.15, oz:  0.4, scale: 1.00, fullSpin: false },
-
-      { rank: 'A', suit: 'hearts',   ox: -5.4, oy: -2.15, oz:  0.6, scale: 1.06, fullSpin: true  },
-      { rank: 'K', suit: 'clubs',    ox: -1.6, oy: -2.05, oz: -0.8, scale: 1.02, fullSpin: false },
-      { rank: 'Q', suit: 'spades',   ox:  2.3, oy: -2.25, oz:  0.3, scale: 1.04, fullSpin: false },
-      { rank: 'J', suit: 'diamonds', ox:  5.9, oy: -1.95, oz: -0.5, scale: 1.00, fullSpin: true  },
+      { rank: 'A', suit: 'spades',   scale: 1.16 },
+      { rank: 'K', suit: 'hearts',   scale: 0.86 },
+      { rank: 'Q', suit: 'diamonds', scale: 1.04 },
+      { rank: 'J', suit: 'clubs',    scale: 0.78 },
+      { rank: 'A', suit: 'hearts',   scale: 0.94 },
+      { rank: 'K', suit: 'clubs',    scale: 1.12 },
+      { rank: 'Q', suit: 'spades',   scale: 0.82 },
+      { rank: 'J', suit: 'diamonds', scale: 1.00 },
     ];
 
     this.arcanaCards = [];
     this.arcanaFaceMats = [];
+    this.arcanaRimMats = [];
 
     for (let i = 0; i < cardDeckSpec.length; i++) {
       const spec = cardDeckSpec[i];
       const tex = createCardFaceTexture(spec.rank, spec.suit);
-      const faceMat = new THREE.MeshStandardMaterial({
+      // Unlit flat translucent material so cards always read crisp and paper-thin (never shaded like a 3D block)
+      const faceMat = new THREE.MeshBasicMaterial({
         map: tex,
         color: 0xffffff,
-        emissive: 0xffffff,
-        emissiveMap: tex,
-        emissiveIntensity: 0.34,
-        roughness: 0.16,
-        metalness: 0.10,
         side: THREE.FrontSide,
         transparent: true,
         opacity: 0.0,
         depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -1,
       });
       this.arcanaFaceMats.push(faceMat);
 
-      const root = new THREE.Group();
-      const slab = new THREE.Mesh(slabGeo, this.arcanaGlassMat);
-      root.add(slab);
+      const rimMat = new THREE.LineBasicMaterial({
+        color: 0xf7e3b5,
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      this.arcanaRimMats.push(rimMat);
 
-      // Front & Back crisp non-mirrored faces so A/K/Q/J reads properly from every 3D angle
+      const root = new THREE.Group();
+      root.rotation.order = 'ZYX';
+
+      // Razor-coplanar front & reverse faces (zero thickness, zero card back, A/K/Q/J readable on both sides when flipped)
       const frontFace = new THREE.Mesh(facePlaneGeo, faceMat);
-      frontFace.position.z = 0.029;
+      frontFace.position.z = 0.0005;
       root.add(frontFace);
 
       const backFace = new THREE.Mesh(facePlaneGeo, faceMat);
-      backFace.position.z = -0.029;
+      backFace.position.z = -0.0005;
       backFace.rotation.y = Math.PI;
       root.add(backFace);
 
-      const frontRim = new THREE.LineLoop(rimLineGeo, this.arcanaRimMat);
-      frontRim.position.z = 0.026;
-      const backRim = new THREE.LineLoop(rimLineGeo, this.arcanaRimMat);
-      backRim.position.z = -0.026;
-      root.add(frontRim, backRim);
+      const flatRim = new THREE.LineLoop(rimLineGeo, rimMat);
+      root.add(flatRim);
 
       root.scale.setScalar(spec.scale);
       this.arcanaGroup.add(root);
 
+      // Rejection-spaced organic starting scatter across the canvas (zero grid/rows)
+      let sx = (Math.random() - 0.5) * 14.0;
+      let sy = (Math.random() - 0.5) * 6.8;
+      for (let attempt = 0; attempt < 28; attempt++) {
+        let ok = true;
+        for (let j = 0; j < this.arcanaCards.length; j++) {
+          if (Math.hypot(sx - this.arcanaCards[j].x, sy - this.arcanaCards[j].y) < 3.1) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) break;
+        sx = (Math.random() - 0.5) * 14.4;
+        sy = (Math.random() - 0.5) * 7.0;
+      }
+
+      const dirAng = Math.random() * Math.PI * 2;
+      const speed = 0.22 + Math.random() * 0.18;
       this.arcanaCards.push({
         root,
-        ox: spec.ox,
-        oy: spec.oy,
-        oz: spec.oz,
-        phase: i * 1.43 + 0.5,
-        fullSpin: spec.fullSpin,
-        spinDir: i % 2 === 0 ? 1 : -1,
+        faceMat,
+        rimMat,
+        x: sx,
+        y: sy,
+        z: (Math.random() - 0.5) * 1.4,
+        vx: Math.cos(dirAng) * speed,
+        vy: Math.sin(dirAng) * speed,
+        speed,
+        baseScale: spec.scale,
+        radius: 1.42 * spec.scale,
+        baseAngleZ: (Math.random() - 0.5) * 1.15,
+        tiltFreq: 0.12 + Math.random() * 0.10,
+        tiltAmp: 0.14 + Math.random() * 0.14,
+        wanderFreq: 0.13 + Math.random() * 0.12,
+        phase: Math.random() * Math.PI * 2,
+        // Staggered asynchronous flat flip cadence (~18..30s between flips, smooth ~2.8s flip duration)
+        flipPeriod: 18.0 + i * 2.1 + Math.random() * 4.0,
+        flipOffset: i * 3.7 + Math.random() * 6.0,
+        flipDir: i % 2 === 0 ? 1 : -1,
       });
     }
 
     this.arcanaGroup.visible = false;
     this.scene.add(this.arcanaGroup);
+  }
+
+  // Helper: Organic free-wandering drift with smooth edge wrap + soft pairwise repulsion (strict zero overlap)
+  _stepFreeWandering(items, dt, t, halfW, halfH, basePad, hasBgMoon, moonX, moonY) {
+    const wrapW = halfW + 1.45;
+    const wrapH = halfH + 1.25;
+
+    // 1. Gentle organic meandering & velocity integration
+    for (let i = 0; i < items.length; i++) {
+      const a = items[i];
+      a.vx += Math.sin(t * a.wanderFreq + a.phase) * 0.055 * dt;
+      a.vy += Math.cos(t * a.wanderFreq * 0.89 + a.phase * 1.3) * 0.055 * dt;
+
+      // Softly steer around Layer 1 sky moon whenever present
+      if (hasBgMoon) {
+        const mdx = a.x - moonX;
+        const mdy = a.y - moonY;
+        const md = Math.hypot(mdx, mdy) || 0.001;
+        const moonClear = a.radius + 2.45;
+        if (md < moonClear) {
+          const push = (moonClear - md) / moonClear;
+          a.vx += (mdx / md) * push * 0.95 * dt;
+          a.vy += (mdy / md) * push * 0.95 * dt;
+        }
+      }
+    }
+
+    // 2. Pairwise personal-space repulsion so wandering items curve around each other and NEVER overlap
+    for (let i = 0; i < items.length; i++) {
+      const a = items[i];
+      for (let j = i + 1; j < items.length; j++) {
+        const b = items[j];
+        const dx = a.x - b.x;
+        const dy = a.y - b.y;
+        const dist = Math.hypot(dx, dy) || 0.001;
+        const minSep = a.radius + b.radius + basePad;
+        if (dist < minSep) {
+          const nx = dx / dist;
+          const ny = dy / dist;
+          const overlap = (minSep - dist) / minSep;
+          const steer = overlap * 0.90 * dt;
+          a.vx += nx * steer;
+          a.vy += ny * steer;
+          b.vx -= nx * steer;
+          b.vy -= ny * steer;
+
+          // Gentle positional cushion if very close so silhouettes stay cleanly separated
+          if (dist < minSep * 0.86) {
+            const sepPush = (minSep * 0.86 - dist) * 0.22;
+            a.x += nx * sepPush;
+            a.y += ny * sepPush;
+            b.x -= nx * sepPush;
+            b.y -= ny * sepPush;
+          }
+        }
+      }
+    }
+
+    // 3. Speed normalization, position advance, smooth off-screen wrap & edge fade computation
+    for (let i = 0; i < items.length; i++) {
+      const a = items[i];
+      const curSpd = Math.hypot(a.vx, a.vy) || 0.001;
+      const targetSpd = THREE.MathUtils.lerp(curSpd, a.speed, Math.min(1.0, dt * 1.4));
+      a.vx = (a.vx / curSpd) * targetSpd;
+      a.vy = (a.vy / curSpd) * targetSpd;
+
+      a.x += a.vx * dt;
+      a.y += a.vy * dt;
+
+      if (a.x > wrapW) {
+        a.x = -wrapW + 0.15;
+        a.y = (Math.random() - 0.5) * halfH * 1.65;
+      } else if (a.x < -wrapW) {
+        a.x = wrapW - 0.15;
+        a.y = (Math.random() - 0.5) * halfH * 1.65;
+      }
+      if (a.y > wrapH) {
+        a.y = -wrapH + 0.15;
+        a.x = (Math.random() - 0.5) * halfW * 1.65;
+      } else if (a.y < -wrapH) {
+        a.y = wrapH - 0.15;
+        a.x = (Math.random() - 0.5) * halfW * 1.65;
+      }
+
+      const marginX = wrapW - Math.abs(a.x);
+      const marginY = wrapH - Math.abs(a.y);
+      const minMargin = Math.min(marginX, marginY);
+      a.edgeFade = THREE.MathUtils.smoothstep(minMargin, 0.0, 1.35);
+    }
   }
 
   _emitTitle(force = false) {
@@ -8801,96 +8936,60 @@ export class DreamscapeEngine {
       this.dandDriftCapMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // World 18: Drifting Ribbed Seashells (off-center gliding cluster with outward-floating spinning, flipping & breathing bivalves)
+    // World 18: Drifting Ribbed Seashells (4 widely spaced natural coastal shells in separate quadrants)
     const wShells = this.worldWeights[18];
     this.seashellGroup.visible = wShells > 0.008;
     if (this.seashellGroup.visible) {
       const anch = this._getWorldAnchor(18);
       const solidDepth = wShells > 0.48;
 
-      this.shellOuterMat.opacity = wShells * 0.90;
-      this.shellOuterMat.depthWrite = solidDepth;
-      this.shellOuterMat.color.copy(this._whiteColor).lerp(this._eclipseGold, 0.16).lerp(this._curRim, 0.14);
-      this.shellOuterMat.emissive.copy(this._curKey).multiplyScalar(0.16);
+      // Preserve each shell's natural coastal coloration (coral, tawny-sienna, mahogany-rose, abalone) softly harmonized by active palette
+      for (let m = 0; m < this.shellVariantMats.length; m++) {
+        const v = this.shellVariantMats[m];
+        v.mat.opacity = wShells * 0.92;
+        v.mat.depthWrite = solidDepth;
+        v.mat.color.copy(v.baseColor).lerp(this._curRim, 0.12);
+        v.mat.emissive.copy(this._curKey).multiplyScalar(0.14);
+      }
 
-      this.shellInnerMat.opacity = wShells * 0.92;
+      this.shellInnerMat.opacity = wShells * 0.94;
       this.shellInnerMat.depthWrite = solidDepth;
-      this.shellInnerMat.color.copy(this._whiteColor).lerp(this._curRim, 0.22);
+      this.shellInnerMat.color.copy(this._whiteColor).lerp(this._curRim, 0.24);
       this.shellInnerMat.emissive.copy(this._curAccent).lerp(this._eclipseGold, 0.45).multiplyScalar(0.28);
 
-      this.shellSpiralMat.opacity = wShells * 0.90;
-      this.shellSpiralMat.depthWrite = solidDepth;
-      this.shellSpiralMat.color.copy(this._whiteColor).lerp(this._eclipseGold, 0.22).lerp(this._curRim, 0.12);
-      this.shellSpiralMat.emissive.copy(this._curKey).multiplyScalar(0.18);
-
-      this.shellPearlMat.opacity = wShells * 0.94;
+      this.shellPearlMat.opacity = wShells * 0.96;
       this.shellPearlMat.depthWrite = solidDepth;
       this.shellPearlMat.emissive.copy(this._eclipseGold).lerp(this._whiteColor, 0.45);
 
-      const baseX = anch.x * 0.55;
-      const baseY = anch.y * 0.50;
-      const baseZ = -7.6 + Math.sin(t * 0.040) * 1.4;
+      const baseX = anch.x * 0.30;
+      const baseY = anch.y * 0.28;
+      const baseZ = -7.4 + Math.sin(t * 0.040) * 1.1;
 
-      // 3 Large Hero shells spaced wide apart so fluted ribs, iridescent nacre & glowing pearls are clearly visible
+      // 4 Large Sculpted Shells spaced far apart in 4 distinct quadrants with gentle constrained sway (zero crowding)
       for (let i = 0; i < this.seashellHeroes.length; i++) {
         const h = this.seashellHeroes[i];
         h.root.position.set(
-          baseX + h.ox * stageScaleX + Math.sin(t * 0.085 + h.phase) * 0.65,
-          baseY + h.oy + Math.cos(t * 0.095 + h.phase) * 0.45,
-          baseZ + h.oz + Math.sin(t * 0.065 + h.phase) * 0.70
+          baseX + h.ox * stageScaleX + Math.sin(t * 0.085 + h.phase) * 0.46,
+          baseY + h.oy + Math.cos(t * 0.095 + h.phase) * 0.32,
+          baseZ + h.oz + Math.sin(t * 0.065 + h.phase) * 0.50
         );
         h.root.rotation.set(
           t * h.spinX + h.phase,
           t * h.spinY + h.phase * 0.7,
-          Math.sin(t * 0.14 + h.phase) * 0.40 + t * h.spinZ * 0.35
+          Math.sin(t * 0.14 + h.phase) * 0.36 + t * h.spinZ * 0.35
         );
         if (h.topHinge && h.botHinge) {
-          const openAng = 0.10 + (0.5 + 0.5 * Math.sin(t * h.breatheFreq + h.phase)) * h.maxOpen;
+          const openAng = 0.12 + (0.5 + 0.5 * Math.sin(t * h.breatheFreq + h.phase)) * h.maxOpen;
           h.topHinge.rotation.x = openAng * 0.5;
           h.botHinge.rotation.x = -openAng * 0.5;
         }
       }
-
-      // 2 Large Companion shells drifting calmly outward on opposite diagonals
-      for (let i = 0; i < this.seashellDrifters.length; i++) {
-        const d = this.seashellDrifters[i];
-        d.age = (d.age + safeDt * d.speed) % 1.0;
-        const pAge = d.age;
-        const easeOut = 1.0 - Math.pow(1.0 - pAge, 1.45);
-        const lifeScale = THREE.MathUtils.smoothstep(pAge, 0.0, 0.16)
-          * (1.0 - THREE.MathUtils.smoothstep(pAge, 0.78, 1.0));
-
-        const swirlX = Math.sin(t * 0.18 + d.phase) * 0.65 * pAge;
-        const swirlY = Math.cos(t * 0.16 + d.phase) * 0.50 * pAge;
-        const swirlZ = Math.sin(t * 0.14 + d.phase) * 0.55 * pAge;
-
-        const radialFrac = 0.32 + 0.68 * easeOut;
-        d.root.position.set(
-          baseX + d.dirX * radialFrac * stageScaleX + swirlX,
-          baseY + d.dirY * radialFrac + swirlY,
-          baseZ - 0.8 + d.dirZ * radialFrac + swirlZ
-        );
-        d.root.rotation.set(
-          t * d.spinX + d.phase,
-          t * d.spinY + d.phase * 0.6,
-          t * d.spinZ + Math.sin(t * 0.25 + d.phase) * 0.35
-        );
-        d.root.scale.setScalar(Math.max(0.0001, d.baseScale * lifeScale));
-
-        if (d.topHinge && d.botHinge) {
-          // Open gently as they drift outward into open water, breathing smoothly along the way
-          const openAng = 0.06 + (0.5 + 0.5 * Math.sin(t * d.breatheFreq + d.phase)) * d.maxOpen * (0.45 + 0.55 * pAge);
-          d.topHinge.rotation.x = openAng * 0.5;
-          d.botHinge.rotation.x = -openAng * 0.5;
-        }
-      }
     }
 
-    // World 19: Woodland Autumn (maple leaves, oak/birch leaves & capped acorns drifting in non-overlapping breezy lanes)
+    // World 19: Woodland Autumn (maple leaves, oak/birch leaves & capped acorns freely wandering with zero overlap)
     const wWoodland = this.worldWeights[19];
     this.woodlandGroup.visible = wWoodland > 0.008;
     if (this.woodlandGroup.visible) {
-      const anch = this._getWorldAnchor(19);
       const acornDepth = wWoodland > 0.86;
 
       // Natural autumn hues softly tinted (~16%) by the active palette so foliage harmonizes with every backdrop
@@ -8910,81 +9009,96 @@ export class DreamscapeEngine {
       this.acornCapMat.depthWrite = acornDepth;
       this.acornCapMat.emissive.copy(this._curRim).multiplyScalar(0.10);
 
-      const baseX = anch.x * 0.36;
-      const baseY = anch.y * 0.34;
-      const baseZ = -6.8 + Math.sin(t * 0.045) * 1.1;
+      const wanderHalfW = 7.4 * stageScaleX;
+      const wanderHalfH = 3.8;
+      this._stepFreeWandering(
+        this.woodlandItems,
+        safeDt,
+        t,
+        wanderHalfW,
+        wanderHalfH,
+        0.55,
+        hasBgMoon,
+        bgMoonWorldX,
+        bgMoonWorldY
+      );
 
+      const baseZ = -6.8;
       for (let i = 0; i < this.woodlandItems.length; i++) {
         const item = this.woodlandItems[i];
-        // Gentle constrained breeze sway so wide stratified lanes stay strictly non-overlapping
-        const driftX = Math.sin(t * item.swayFreqX + item.phase) * 0.72;
-        const driftY = Math.cos(t * item.swayFreqY + item.phase * 1.1) * 0.44;
-        const driftZ = Math.sin(t * 0.11 + item.phase) * 0.55;
-
         item.root.position.set(
-          baseX + item.ox * stageScaleX + driftX,
-          baseY + item.oy + driftY,
-          baseZ + item.oz + driftZ
+          item.x,
+          item.y,
+          baseZ + item.z + Math.sin(t * 0.11 + item.phase) * 0.35
         );
+        // Smooth gentle scale ease at viewport edges so leaves & acorns enter and exit organically
+        item.root.scale.setScalar(Math.max(0.001, item.baseScale * (0.25 + 0.75 * item.edgeFade)));
 
         if (item.isAcorn) {
           item.root.rotation.set(
-            Math.sin(t * 0.22 + item.phase) * 0.55 + t * item.spinX * 0.5,
+            Math.sin(t * 0.22 + item.phase) * 0.55 + t * item.spinX * 0.45,
             t * item.spinY + item.phase,
-            Math.cos(t * 0.18 + item.phase) * 0.38
+            item.baseAngleZ + Math.cos(t * 0.18 + item.phase) * 0.38
           );
         } else {
-          // Graceful breezy leaf flutter & slow aerodynamic rocking
           item.root.rotation.set(
-            Math.sin(t * 0.34 + item.phase) * 0.68 + t * item.spinX * 0.35,
-            t * item.spinY + Math.cos(t * 0.26 + item.phase) * 0.45,
-            Math.sin(t * 0.29 + item.phase * 0.8) * 0.62 + t * item.spinZ * 0.25
+            Math.sin(t * 0.32 + item.phase) * 0.58 + t * item.spinX * 0.28,
+            t * item.spinY + Math.cos(t * 0.24 + item.phase) * 0.40,
+            item.baseAngleZ + Math.sin(t * 0.26 + item.phase * 0.8) * 0.52 + t * item.spinZ * 0.20
           );
         }
       }
     }
 
-    // World 20: Translucent Glass Playing Cards (8 beveled crystal A/K/Q/J cards across wide non-overlapping lanes)
+    // World 20: Paper-Thin Translucent Playing Cards (freely wandering at varied sizes/angles with occasional flat flips)
     const wArcana = this.worldWeights[20];
     this.arcanaGroup.visible = wArcana > 0.008;
     if (this.arcanaGroup.visible) {
-      const anch = this._getWorldAnchor(20);
+      const wanderHalfW = 7.2 * stageScaleX;
+      const wanderHalfH = 3.6;
+      this._stepFreeWandering(
+        this.arcanaCards,
+        safeDt,
+        t,
+        wanderHalfW,
+        wanderHalfH,
+        0.65,
+        hasBgMoon,
+        bgMoonWorldX,
+        bgMoonWorldY
+      );
 
-      // Glass slab stays delicate & luminous so Layer 1 & 2 shimmer gently through every card
-      this.arcanaGlassMat.opacity = wArcana * 0.28;
-      this.arcanaGlassMat.emissive.copy(this._curRim).lerp(this._eclipseGold, 0.55).multiplyScalar(0.24);
-
-      this.arcanaRimMat.opacity = wArcana * 0.54;
-      this.arcanaRimMat.color.copy(this._eclipseGold).lerp(this._curRim, 0.28);
-
-      const faceOpacity = wArcana * 0.80;
-      for (let m = 0; m < this.arcanaFaceMats.length; m++) {
-        this.arcanaFaceMats[m].opacity = faceOpacity;
-      }
-
-      const baseX = anch.x * 0.34;
-      const baseY = anch.y * 0.32;
-      const baseZ = -7.0 + Math.sin(t * 0.042) * 1.0;
+      const baseZ = -6.8;
+      this._tmpColor.copy(this._eclipseGold).lerp(this._curRim, 0.28);
 
       for (let i = 0; i < this.arcanaCards.length; i++) {
         const card = this.arcanaCards[i];
-        // Stately constrained float so cards never cross or stack over one another
-        const driftX = Math.sin(t * 0.13 + card.phase) * 0.58;
-        const driftY = Math.cos(t * 0.15 + card.phase * 1.15) * 0.38;
-        const driftZ = Math.sin(t * 0.10 + card.phase) * 0.45;
-
         card.root.position.set(
-          baseX + card.ox * stageScaleX + driftX,
-          baseY + card.oy + driftY,
-          baseZ + card.oz + driftZ
+          card.x,
+          card.y,
+          baseZ + card.z + Math.sin(t * 0.09 + card.phase) * 0.25
         );
 
-        const yaw = card.fullSpin
-          ? t * 0.16 * card.spinDir + card.phase
-          : Math.sin(t * 0.22 + card.phase) * 0.56;
-        const pitch = Math.sin(t * 0.19 + card.phase * 0.8) * 0.22;
-        const roll = Math.cos(t * 0.14 + card.phase * 1.2) * 0.14;
-        card.root.rotation.set(pitch, yaw, roll);
+        // Per-card translucent opacity + smooth edge fade-in/out when wrapping around the canvas
+        const vis = wArcana * card.edgeFade;
+        card.faceMat.opacity = vis * 0.80;
+        card.rimMat.opacity = vis * 0.52;
+        card.rimMat.color.copy(this._tmpColor);
+
+        // Mostly flat-facing at varied tilted 2D angles, with an occasional crisp weightless paper-thin flip
+        const cyclePos = (t + card.flipOffset) % card.flipPeriod;
+        const flipIdx = Math.floor((t + card.flipOffset) / card.flipPeriod);
+        const flipDur = 2.6;
+        let flipAngle = (flipIdx % 2) * Math.PI;
+        if (cyclePos < flipDur) {
+          const pFlip = THREE.MathUtils.smootherstep(cyclePos / flipDur, 0.0, 1.0);
+          flipAngle += pFlip * Math.PI;
+        }
+        flipAngle *= card.flipDir;
+
+        const tiltZ = card.baseAngleZ + Math.sin(t * card.tiltFreq + card.phase) * card.tiltAmp;
+        // Zero pitch (rotation.x = 0) keeps every card razor-flat with zero 3D perspective skew
+        card.root.rotation.set(0.0, flipAngle, tiltZ);
       }
     }
   }
