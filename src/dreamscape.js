@@ -235,11 +235,10 @@ const THREE_WORLDS = [
   { id: 13, key: 'manta', noun: 'Manta', realm: 'sea', aquatic: true },
   { id: 14, key: 'melody', noun: 'Melody', realm: 'artifacts', aquatic: false },
   { id: 15, key: 'glassFish', noun: 'Shoal', realm: 'sea', aquatic: true },
-  { id: 16, key: 'nautilus', noun: 'Nautilus', realm: 'sea', aquatic: true },
-  { id: 17, key: 'dandelion', noun: 'Wishes', realm: 'earth', aquatic: false },
-  { id: 18, key: 'seashells', noun: 'Shells', realm: 'sea', aquatic: true },
-  { id: 19, key: 'woodland', noun: 'Woodland', realm: 'earth', aquatic: false },
-  { id: 20, key: 'arcana', noun: 'Arcana', realm: 'artifacts', aquatic: false },
+  { id: 16, key: 'dandelion', noun: 'Wishes', realm: 'earth', aquatic: false },
+  { id: 17, key: 'seashells', noun: 'Shells', realm: 'sea', aquatic: true },
+  { id: 18, key: 'woodland', noun: 'Woodland', realm: 'earth', aquatic: false },
+  { id: 19, key: 'arcana', noun: 'Arcana', realm: 'artifacts', aquatic: false },
 ];
 
 // 4-Clock Asynchronous Polyrhythmic Timings (prime-offset durations + +/-7..9s jitter per transition)
@@ -2688,7 +2687,7 @@ export class DreamscapeEngine {
     this._initGoldLeafFX();
     this._initPondRipples();
 
-    // Layer 3: 20 Active 3D Top Subjects (+ world 5 Open Vista = 21 cards)
+    // Layer 3: 19 Active 3D Top Subjects (+ world 5 Open Vista = 20 cards)
     this._initSacredTunnel();
     this._initExoplanet();
     this._initBioluminescence();
@@ -2704,7 +2703,6 @@ export class DreamscapeEngine {
     this._initMantaRay();
     this._initMusicalNotes();
     this._initGlassFish();
-    this._initNautilusSpiral();
     this._initDandelionClock();
     this._initSeashells();
     this._initWoodlandAutumn();
@@ -5489,151 +5487,7 @@ export class DreamscapeEngine {
     this.scene.add(this.fishGroup);
   }
 
-  // 3D WORLD 20: Nautilus Shell Spiral (translucent chambered logarithmic Fibonacci spiral shell + inner septa & siphon)
-  _initNautilusSpiral() {
-    this.nautilusGroup = new THREE.Group();
-
-    // True 3D logarithmic spiral shell: r(theta) = a * exp(b * theta)
-    const a = 0.065;
-    const b = 0.195;
-    const uSegs = 88;
-    const vSegs = 22;
-    const maxTheta = Math.PI * 5.65;
-
-    const vertices = [];
-    const normals = [];
-    const uvs = [];
-    const indices = [];
-
-    for (let i = 0; i <= uSegs; i++) {
-      const u = i / uSegs;
-      const theta = u * maxTheta;
-      const rCenter = a * Math.exp(b * theta);
-      const tubeR = rCenter * 0.56;
-      const cx = Math.cos(theta) * rCenter;
-      const cy = Math.sin(theta) * rCenter;
-      const radialX = Math.cos(theta);
-      const radialY = Math.sin(theta);
-
-      for (let j = 0; j <= vSegs; j++) {
-        const v = j / vSegs;
-        const phi = v * Math.PI * 2;
-        const cosP = Math.cos(phi);
-        const sinP = Math.sin(phi);
-        // Slightly compressed lateral profile like an authentic chambered nautilus
-        const px = cx + radialX * (cosP * tubeR);
-        const py = cy + radialY * (cosP * tubeR);
-        const pz = sinP * tubeR * 0.72;
-        vertices.push(px, py, pz);
-
-        const nx = radialX * cosP;
-        const ny = radialY * cosP;
-        const nz = sinP * 1.15;
-        const nLen = Math.hypot(nx, ny, nz) || 1;
-        normals.push(nx / nLen, ny / nLen, nz / nLen);
-        uvs.push(u, v);
-      }
-    }
-
-    const rowLen = vSegs + 1;
-    for (let i = 0; i < uSegs; i++) {
-      for (let j = 0; j < vSegs; j++) {
-        const aIdx = i * rowLen + j;
-        const bIdx = (i + 1) * rowLen + j;
-        const cIdx = (i + 1) * rowLen + (j + 1);
-        const dIdx = i * rowLen + (j + 1);
-        indices.push(aIdx, bIdx, dIdx, bIdx, cIdx, dIdx);
-      }
-    }
-
-    const shellGeo = new THREE.BufferGeometry();
-    shellGeo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-    shellGeo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-    shellGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    shellGeo.setIndex(indices);
-
-    this.nautilusShellMat = new THREE.ShaderMaterial({
-      vertexShader: ICE_CRYSTAL_VERTEX_SHADER,
-      fragmentShader: ICE_CRYSTAL_FRAGMENT_SHADER,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      uniforms: {
-        uTime: { value: 0 },
-        uColorA: { value: new THREE.Color('#fde68a') },
-        uColorB: { value: new THREE.Color('#7dd3fc') },
-        uOpacity: { value: 0.0 },
-      },
-    });
-
-    this.nautilusSeptaMat = new THREE.LineBasicMaterial({
-      color: 0xfef3c7,
-      transparent: true,
-      opacity: 0.0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-
-    // Build 18 internal chamber septa rings + glowing central siphuncle spiral filament
-    const septaPositions = [];
-    const chamberCount = 18;
-    for (let c = 2; c <= chamberCount; c++) {
-      const theta = (c / chamberCount) * maxTheta * 0.94;
-      const rCenter = a * Math.exp(b * theta);
-      const tubeR = rCenter * 0.54;
-      const cx = Math.cos(theta) * rCenter;
-      const cy = Math.sin(theta) * rCenter;
-      const rx = Math.cos(theta);
-      const ry = Math.sin(theta);
-      const ringSegs = 20;
-      for (let s = 0; s < ringSegs; s++) {
-        const p0 = (s / ringSegs) * Math.PI * 2;
-        const p1 = ((s + 1) / ringSegs) * Math.PI * 2;
-        septaPositions.push(
-          cx + rx * Math.cos(p0) * tubeR, cy + ry * Math.cos(p0) * tubeR, Math.sin(p0) * tubeR * 0.70,
-          cx + rx * Math.cos(p1) * tubeR, cy + ry * Math.cos(p1) * tubeR, Math.sin(p1) * tubeR * 0.70
-        );
-      }
-    }
-    const septaGeo = new THREE.BufferGeometry();
-    septaGeo.setAttribute('position', new THREE.Float32BufferAttribute(septaPositions, 3));
-
-    const siphonPts = [];
-    for (let i = 0; i <= 64; i++) {
-      const theta = (i / 64) * maxTheta * 0.96;
-      const rCenter = a * Math.exp(b * theta);
-      siphonPts.push(new THREE.Vector3(Math.cos(theta) * rCenter, Math.sin(theta) * rCenter, 0));
-    }
-    const siphonGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(siphonPts), 72, 0.022, 6, false);
-    this.nautilusSiphonMat = new THREE.MeshBasicMaterial({
-      color: 0xfde68a,
-      transparent: true,
-      opacity: 0.0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-
-    this.nautilusHero = new THREE.Group();
-    const heroShell = new THREE.Mesh(shellGeo, this.nautilusShellMat);
-    const heroSepta = new THREE.LineSegments(septaGeo, this.nautilusSeptaMat);
-    const heroSiphon = new THREE.Mesh(siphonGeo, this.nautilusSiphonMat);
-    this.nautilusHero.add(heroShell, heroSepta, heroSiphon);
-    this.nautilusHero.scale.setScalar(1.12);
-
-    // Smaller distant harmonic echo shell
-    this.nautilusEcho = new THREE.Group();
-    const echoShell = new THREE.Mesh(shellGeo, this.nautilusShellMat);
-    const echoSepta = new THREE.LineSegments(septaGeo, this.nautilusSeptaMat);
-    this.nautilusEcho.add(echoShell, echoSepta);
-    this.nautilusEcho.scale.setScalar(0.52);
-
-    this.nautilusGroup.add(this.nautilusHero, this.nautilusEcho);
-    this.nautilusGroup.visible = false;
-    this.scene.add(this.nautilusGroup);
-  }
-
-  // 3D WORLD 17: Fluffy Dandelion Seed Stage Clock (luminous Fibonacci puffball orb + drifting feathery pappus seeds)
+  // 3D WORLD 16: Fluffy Dandelion Seed Stage Clock (luminous Fibonacci puffball orb + drifting feathery pappus seeds)
   _initDandelionClock() {
     this.dandelionGroup = new THREE.Group();
     const maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
@@ -6132,12 +5986,62 @@ export class DreamscapeEngine {
       (a) => `rgba(252, 232, 222, ${a})`,
       'rgba(108, 44, 34, 0.28)'
     );
-    const abaloneScallopTex = createShellAlbedoTex(
-      ['#dce8ec', '#9cb4c8', '#5e7a96', '#3d4c6b'],
-      (a) => `rgba(34, 42, 68, ${a})`,
-      (a) => `rgba(62, 48, 86, ${a})`,
-      (a) => `rgba(222, 246, 248, ${a})`
-    );
+
+    // Authentic Tiger-Striped Chambered Nautilus Texture (warm ivory cream with burnt-sienna flame stripes along the spiral)
+    const createNautilusTex = () => {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 512, 0);
+      g.addColorStop(0.0, '#d8b496');
+      g.addColorStop(0.45, '#f2e0ca');
+      g.addColorStop(0.85, '#f8efe2');
+      g.addColorStop(1.0, '#fbf6ee');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Flame-shaped burnt-sienna & mahogany tiger stripes sweeping across the outer spiral (u = x along spiral)
+      for (let i = 0; i < 34; i++) {
+        const x0 = (i / 34) * 512;
+        const stripeW = 5 + (i % 3) * 2.5;
+        ctx.beginPath();
+        ctx.moveTo(x0, 0);
+        for (let y = 0; y <= 512; y += 32) {
+          const wave = Math.sin(y * 0.024 + i * 0.7) * 9.0;
+          ctx.lineTo(x0 + wave + stripeW, y);
+        }
+        for (let y = 512; y >= 0; y -= 32) {
+          const wave = Math.sin(y * 0.024 + i * 0.7) * 9.0;
+          ctx.lineTo(x0 + wave - stripeW * 0.55, y);
+        }
+        ctx.closePath();
+        const sg = ctx.createLinearGradient(0, 0, 0, 512);
+        sg.addColorStop(0.0, 'rgba(138, 52, 24, 0.86)');
+        sg.addColorStop(0.32, 'rgba(168, 72, 34, 0.78)');
+        sg.addColorStop(0.62, 'rgba(182, 92, 48, 0.42)');
+        sg.addColorStop(0.84, 'rgba(182, 92, 48, 0.08)');
+        sg.addColorStop(1.0, 'rgba(248, 238, 224, 0.0)');
+        ctx.fillStyle = sg;
+        ctx.fill();
+      }
+
+      // Fine coastal growth lines along spiral length
+      for (let x = 0; x < 512; x += 4) {
+        ctx.fillStyle = x % 8 === 0 ? 'rgba(110, 58, 32, 0.14)' : 'rgba(255, 252, 246, 0.14)';
+        ctx.fillRect(x, 0, 2, 512);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.ClampToEdgeWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.anisotropy = maxAniso;
+      tex.needsUpdate = true;
+      this._ownedTextures.push(tex);
+      return tex;
+    };
+    const nautilusTigerTex = createNautilusTex();
 
     // 2. Procedural silky iridescent mother-of-pearl nacre interior texture
     const nCanvas = document.createElement('canvas');
@@ -6185,7 +6089,7 @@ export class DreamscapeEngine {
       makeOuterShellMat(coralScallopTex, '#f4d2c4', false),
       makeOuterShellMat(tawnyClamTex, '#ecd2b4', false),
       makeOuterShellMat(roseConchTex, '#e8c4b8', true),
-      makeOuterShellMat(abaloneScallopTex, '#c8dce8', false),
+      makeOuterShellMat(nautilusTigerTex, '#f4e4d2', false),
     ];
 
     this.shellInnerMat = new THREE.MeshStandardMaterial({
@@ -6378,9 +6282,64 @@ export class DreamscapeEngine {
       return g;
     };
 
+    // Species D: Sculpted Chambered Nautilus Shell (smooth logarithmic spiral matching our coastal shell aesthetic)
+    const buildNautilusShellGeo = () => {
+      const a = 0.036;
+      const b = 0.195;
+      const uSegs = 88;
+      const vSegs = 24;
+      const maxTheta = Math.PI * 5.65;
+      const verts = [];
+      const uvs = [];
+      const indices = [];
+
+      for (let i = 0; i <= uSegs; i++) {
+        const u = i / uSegs;
+        const theta = u * maxTheta;
+        const rCenter = a * Math.exp(b * theta);
+        const tubeR = rCenter * 0.58;
+        const cx = Math.cos(theta) * rCenter;
+        const cy = Math.sin(theta) * rCenter;
+        const rx = Math.cos(theta);
+        const ry = Math.sin(theta);
+
+        for (let j = 0; j <= vSegs; j++) {
+          const v = j / vSegs;
+          const phi = v * Math.PI * 2.0;
+          const cosP = Math.cos(phi);
+          const sinP = Math.sin(phi);
+          const px = cx + rx * (cosP * tubeR);
+          const py = cy + ry * (cosP * tubeR);
+          const pz = sinP * tubeR * 0.72;
+          verts.push(px, py, pz);
+          uvs.push(u, v);
+        }
+      }
+
+      const row = vSegs + 1;
+      for (let i = 0; i < uSegs; i++) {
+        for (let j = 0; j < vSegs; j++) {
+          const aIdx = i * row + j;
+          const bIdx = (i + 1) * row + j;
+          const cIdx = (i + 1) * row + (j + 1);
+          const dIdx = i * row + (j + 1);
+          // Outward CCW winding around the logarithmic spiral whorl
+          indices.push(aIdx, bIdx, dIdx, bIdx, cIdx, dIdx);
+        }
+      }
+
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      g.setIndex(indices);
+      g.computeVertexNormals();
+      return g;
+    };
+
     const scallopGeo = buildScallopValveGeo();
     const clamGeo = buildClamValveGeo();
     const conchGeo = buildSpiralConchGeo();
+    const nautilusGeo = buildNautilusShellGeo();
     const pearlGeo = new THREE.SphereGeometry(0.115, 14, 12);
 
     // Helper: Assemble a hinged bivalve (upper + lower valve pivoting cleanly around hinge X-axis + inner pearl)
@@ -6421,13 +6380,21 @@ export class DreamscapeEngine {
       return { root, topHinge: null, botHinge: null };
     };
 
-    // 4 Widely Separated Sculpted Hero Seashells in 4 distinct quadrants (zero crowding so intricate flutes,
-    // chevron bands, spiral whorls & breathing mother-of-pearl interiors shine clearly)
+    const createNautilus = (outerMat) => {
+      const root = new THREE.Group();
+      const outerMesh = new THREE.Mesh(nautilusGeo, outerMat);
+      const innerMesh = new THREE.Mesh(nautilusGeo, this.shellInnerMat);
+      root.add(outerMesh, innerMesh);
+      return { root, topHinge: null, botHinge: null };
+    };
+
+    // 4 Widely Separated Sculpted Coastal Seashell Species in 4 distinct quadrants (Sunset-Coral Scallop,
+    // Tawny-Sienna Cockle Clam, Mahogany-Rose Spiral Conch & Tiger-Striped Chambered Nautilus)
     const heroSpecs = [
-      { kind: 'scallop', matIdx: 0, scale: 1.76, ox: -5.45, oy:  2.15, oz:  0.65, phase: 0.0, spinX: 0.07, spinY:  0.15, spinZ:  0.04, breatheFreq: 0.30, maxOpen: 0.68 },
-      { kind: 'clam',    matIdx: 1, scale: 1.66, ox:  4.65, oy: -2.05, oz: -0.75, phase: 1.8, spinX: 0.08, spinY: -0.13, spinZ:  0.05, breatheFreq: 0.26, maxOpen: 0.62 },
-      { kind: 'conch',   matIdx: 2, scale: 1.78, ox: -4.15, oy: -2.25, oz: -1.35, phase: 3.5, spinX: 0.06, spinY:  0.17, spinZ: -0.07, breatheFreq: 0.0,  maxOpen: 0.0  },
-      { kind: 'scallop', matIdx: 3, scale: 1.62, ox:  2.25, oy:  2.10, oz: -0.55, phase: 5.1, spinX: -0.07, spinY: -0.14, spinZ: 0.05, breatheFreq: 0.28, maxOpen: 0.64 },
+      { kind: 'scallop',  matIdx: 0, scale: 1.76, ox: -5.45, oy:  2.15, oz:  0.65, phase: 0.0, spinX:  0.07, spinY:  0.15, spinZ:  0.04, breatheFreq: 0.30, maxOpen: 0.68 },
+      { kind: 'clam',     matIdx: 1, scale: 1.66, ox:  4.65, oy: -2.05, oz: -0.75, phase: 1.8, spinX:  0.08, spinY: -0.13, spinZ:  0.05, breatheFreq: 0.26, maxOpen: 0.62 },
+      { kind: 'conch',    matIdx: 2, scale: 1.78, ox: -4.15, oy: -2.25, oz: -1.35, phase: 3.5, spinX:  0.06, spinY:  0.17, spinZ: -0.07, breatheFreq: 0.0,  maxOpen: 0.0  },
+      { kind: 'nautilus', matIdx: 3, scale: 1.48, ox:  2.35, oy:  2.05, oz: -0.55, phase: 5.1, spinX: -0.06, spinY: -0.14, spinZ:  0.05, breatheFreq: 0.0,  maxOpen: 0.0  },
     ];
     for (let i = 0; i < heroSpecs.length; i++) {
       const sp = heroSpecs[i];
@@ -6436,7 +6403,9 @@ export class DreamscapeEngine {
         ? createBivalve(scallopGeo, outerMat, true)
         : sp.kind === 'clam'
           ? createBivalve(clamGeo, outerMat, true)
-          : createConch(outerMat);
+          : sp.kind === 'conch'
+            ? createConch(outerMat)
+            : createNautilus(outerMat);
       built.root.scale.setScalar(sp.scale);
       this.seashellGroup.add(built.root);
       this.seashellHeroes.push({ ...built, ...sp });
@@ -8811,49 +8780,11 @@ export class DreamscapeEngine {
       this.fishMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // World 16: Nautilus Shell Spiral (off-center hero glide + counter-balanced distant echo)
-    const wNautilus = this.worldWeights[16];
-    this.nautilusGroup.visible = wNautilus > 0.008;
-    if (this.nautilusGroup.visible) {
-      const anch = this._getWorldAnchor(16);
-      this.nautilusShellMat.uniforms.uTime.value = t;
-      this.nautilusShellMat.uniforms.uOpacity.value = wNautilus * 0.72;
-      this.nautilusShellMat.uniforms.uColorA.value.copy(this._eclipseGold).lerp(this._curKey, 0.45);
-      this.nautilusShellMat.uniforms.uColorB.value.copy(this._mantaGlow).lerp(this._curRim, 0.45);
-      this.nautilusSeptaMat.opacity = wNautilus * 0.46;
-      this.nautilusSeptaMat.color.copy(this._eclipseGold).lerp(this._whiteColor, 0.35);
-      this.nautilusSiphonMat.opacity = wNautilus * 0.58;
-      this.nautilusSiphonMat.color.copy(this._curKey).lerp(this._eclipseGold, 0.5);
-
-      this.nautilusHero.position.set(
-        anch.x + Math.sin(t * 0.08) * 0.75,
-        anch.y + Math.cos(t * 0.09) * 0.50,
-        -8.2 + Math.sin(t * 0.048) * 2.4
-      );
-      this.nautilusHero.rotation.set(
-        Math.sin(t * 0.07) * 0.32,
-        Math.cos(t * 0.09) * 0.48,
-        t * 0.065
-      );
-
-      // Counter-balance distant echo shell in the opposite quadrant
-      this.nautilusEcho.position.set(
-        (-anch.x * 0.52 - 2.0) * stageScaleX + Math.cos(t * 0.07) * 0.75,
-        -anch.y * 0.48 + 0.65 + Math.sin(t * 0.10) * 0.55,
-        -13.2 + Math.cos(t * 0.042) * 2.0
-      );
-      this.nautilusEcho.rotation.set(
-        0.35 + Math.cos(t * 0.08) * 0.25,
-        -0.45 + Math.sin(t * 0.07) * 0.35,
-        -t * 0.055 + 1.1
-      );
-    }
-
-    // World 17: Fluffy Dandelion Seed Stage Clock (off-center gliding puffball shedding luminous parachute seeds)
-    const wDandelion = this.worldWeights[17];
+    // World 16: Fluffy Dandelion Seed Stage Clock (off-center gliding puffball shedding luminous parachute seeds)
+    const wDandelion = this.worldWeights[16];
     this.dandelionGroup.visible = wDandelion > 0.008;
     if (this.dandelionGroup.visible) {
-      const anch = this._getWorldAnchor(17);
+      const anch = this._getWorldAnchor(16);
 
       this.dandCoreMat.uniforms.uTime.value = t;
       this.dandCoreMat.uniforms.uOpacity.value = wDandelion * 0.58;
@@ -8936,14 +8867,14 @@ export class DreamscapeEngine {
       this.dandDriftCapMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // World 18: Drifting Ribbed Seashells (4 widely spaced natural coastal shells in separate quadrants)
-    const wShells = this.worldWeights[18];
+    // World 17: Drifting Ribbed Seashells (4 widely spaced natural coastal shell species in separate quadrants)
+    const wShells = this.worldWeights[17];
     this.seashellGroup.visible = wShells > 0.008;
     if (this.seashellGroup.visible) {
-      const anch = this._getWorldAnchor(18);
+      const anch = this._getWorldAnchor(17);
       const solidDepth = wShells > 0.48;
 
-      // Preserve each shell's natural coastal coloration (coral, tawny-sienna, mahogany-rose, abalone) softly harmonized by active palette
+      // Preserve each shell's natural coastal coloration (coral, tawny-sienna, mahogany-rose, tiger nautilus) softly harmonized by active palette
       for (let m = 0; m < this.shellVariantMats.length; m++) {
         const v = this.shellVariantMats[m];
         v.mat.opacity = wShells * 0.92;
@@ -8986,27 +8917,25 @@ export class DreamscapeEngine {
       }
     }
 
-    // World 19: Woodland Autumn (maple leaves, oak/birch leaves & capped acorns freely wandering with zero overlap)
-    const wWoodland = this.worldWeights[19];
+    // World 18: Woodland Autumn (maple leaves, oak/birch leaves & capped acorns freely wandering with zero overlap)
+    const wWoodland = this.worldWeights[18];
     this.woodlandGroup.visible = wWoodland > 0.008;
     if (this.woodlandGroup.visible) {
-      const acornDepth = wWoodland > 0.86;
-
-      // Natural autumn hues softly tinted (~16%) by the active palette so foliage harmonizes with every backdrop
+      // Natural autumn hues softly tinted (~16%) by the active palette, translucent so layers underneath shimmer through
       for (let m = 0; m < this.woodlandLeafMats.length; m++) {
         const entry = this.woodlandLeafMats[m];
-        entry.mat.opacity = wWoodland * 0.84;
+        entry.mat.opacity = wWoodland * 0.69;
         entry.mat.color.copy(entry.baseHex).lerp(this._curKey, 0.15).lerp(this._curRim, 0.06);
         entry.mat.emissive.copy(entry.emissiveHex).lerp(this._curKey, 0.22);
       }
 
-      this.woodlandStemMat.opacity = wWoodland * 0.86;
-      this.acornNutMat.opacity = wWoodland * 0.90;
-      this.acornNutMat.depthWrite = acornDepth;
+      this.woodlandStemMat.opacity = wWoodland * 0.71;
+      this.acornNutMat.opacity = wWoodland * 0.75;
+      this.acornNutMat.depthWrite = false;
       this.acornNutMat.emissive.copy(this._curKey).multiplyScalar(0.16);
 
-      this.acornCapMat.opacity = wWoodland * 0.92;
-      this.acornCapMat.depthWrite = acornDepth;
+      this.acornCapMat.opacity = wWoodland * 0.77;
+      this.acornCapMat.depthWrite = false;
       this.acornCapMat.emissive.copy(this._curRim).multiplyScalar(0.10);
 
       const wanderHalfW = 7.4 * stageScaleX;
@@ -9050,8 +8979,8 @@ export class DreamscapeEngine {
       }
     }
 
-    // World 20: Paper-Thin Translucent Playing Cards (freely wandering at varied sizes/angles with occasional flat flips)
-    const wArcana = this.worldWeights[20];
+    // World 19: Paper-Thin Translucent Playing Cards (freely wandering at varied sizes/angles with occasional flat flips)
+    const wArcana = this.worldWeights[19];
     this.arcanaGroup.visible = wArcana > 0.008;
     if (this.arcanaGroup.visible) {
       const wanderHalfW = 7.2 * stageScaleX;
