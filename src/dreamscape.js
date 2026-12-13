@@ -208,15 +208,16 @@ const SHADER_WORLDS = [
   { id: 19, key: 'impastoSky', noun: 'Impasto', realm: 'abstract', aquatic: false },
   { id: 20, key: 'kintsugiLacquer', noun: 'Kintsugi', realm: 'abstract', aquatic: false },
   { id: 21, key: 'ukiyoeWaves', noun: 'Ukiyo', realm: 'sea', aquatic: true },
+  { id: 22, key: 'peeledPaint', noun: 'Patina', realm: 'abstract', aquatic: false },
 ];
 
-// Layer 2: Atmosphere — Middle Environmental Layer Keys (0..11)
+// Layer 2: Atmosphere — Middle Environmental Layer Keys (0..12)
 const ATMOS_TYPES = [
   'stars', 'underwater', 'forest', 'snow', 'rain', 'embers',
-  'lanterns', 'comets', 'mist', 'pollen', 'glyphDust', 'goldLeaf',
+  'lanterns', 'comets', 'mist', 'pollen', 'glyphDust', 'goldLeaf', 'pondRipples',
 ];
 
-// Layer 3: Subjects — Top Interchangeable Translucent 3D Elements (0..17)
+// Layer 3: Subjects — Top Interchangeable Translucent 3D Elements (0..20)
 const THREE_WORLDS = [
   { id: 0, key: 'tunnel', noun: 'Sanctuary', realm: 'science', aquatic: false },
   { id: 1, key: 'planet', noun: 'Horizon', realm: 'space', aquatic: false },
@@ -237,6 +238,8 @@ const THREE_WORLDS = [
   { id: 16, key: 'nautilus', noun: 'Nautilus', realm: 'sea', aquatic: true },
   { id: 17, key: 'dandelion', noun: 'Wishes', realm: 'earth', aquatic: false },
   { id: 18, key: 'seashells', noun: 'Shells', realm: 'sea', aquatic: true },
+  { id: 19, key: 'woodland', noun: 'Woodland', realm: 'earth', aquatic: false },
+  { id: 20, key: 'arcana', noun: 'Arcana', realm: 'artifacts', aquatic: false },
 ];
 
 // 4-Clock Asynchronous Polyrhythmic Timings (prime-offset durations + +/-7..9s jitter per transition)
@@ -1419,6 +1422,118 @@ const BACKDROP_FRAGMENT_SHADER = `
     return col * 0.94;
   }
 
+  // World 22: Aged / Peeled Layered Paint Patina (weathered multi-coat overpainted strata with craquelure,
+  // curled flaking lips, oblique cast shadows, scorched charred borders & slow iron-oxide rust discolorations)
+  float peeledElevation(vec2 p, float t, float crackEdge) {
+    vec2 drift = vec2(t * 0.012, -t * 0.009);
+    vec2 warp = vec2(
+      fbm2(p * 1.15 + drift + vec2(3.1, 7.4)),
+      fbm2(p * 1.15 - drift * 0.8 + vec2(11.3, 2.6))
+    ) - 0.45;
+    float broadPeel = fbm3(p * 1.35 + warp * 0.62 + vec2(0.0, t * 0.007));
+    float fineFlake = fbm2(p * 4.4 + warp * 0.85 - drift * 1.1);
+    // Vertical weathered wood/metal grain pull so peels tear naturally along weathered streaks
+    float verticalGrain = fbm2(vec2(p.x * 5.6 + warp.x * 0.4, p.y * 1.05 + t * 0.005));
+    // Fractures pull the elevation sharply downward along Voronoi craquelure fissures
+    float fissureCut = smoothstep(0.0, 0.12, crackEdge);
+    return broadPeel * 0.64 + fineFlake * 0.22 + verticalGrain * 0.14 - (1.0 - fissureCut) * 0.16;
+  }
+
+  vec3 renderPeeledPaint(vec2 p, float t) {
+    float grain = paperGrain(p * 1.35);
+    float colShift = uColorTime * 0.011;
+
+    // Slow organic craquelure / alligatoring paint-flake fracture web
+    vec2 crackWarp = vec2(
+      fbm2(p * 1.6 + vec2(t * 0.010, 4.2)),
+      fbm2(p * 1.6 + vec2(-t * 0.008, 9.5))
+    ) - 0.45;
+    vec3 vCrack = voronoiFast(p * 3.1 + crackWarp * 0.55, t * 0.28);
+    float crackEdge = vCrack.x;
+    float flakeId = vCrack.z;
+
+    // Sample peel height at p AND at an oblique light-shadow offset to render real curled-flake cast shadows
+    float h = peeledElevation(p, t, crackEdge);
+    float hShadow = peeledElevation(p + vec2(-0.024, 0.028), t, crackEdge);
+
+    // Slow breathing thresholds so coats gently peel, recede, and dissolve into one another over time
+    float erodeBreath = sin(t * 0.055) * 0.055;
+    float thCoat1 = 0.34 + erodeBreath;
+    float thCoat2 = 0.50 + cos(t * 0.043 + 1.1) * 0.050;
+    float thCoat3 = 0.64 - erodeBreath * 0.85;
+
+    // 4 Weather-worn geological paint strata blending authentic patina tones with the active palette
+    float rustStain = fbm2(vec2(p.x * 3.8 + crackWarp.x * 0.5, p.y * 1.25 - t * 0.006));
+    float waterMottle = fbm2(p * 2.5 - vec2(t * 0.009, -t * 0.007));
+
+    // Layer 0 (deepest exposed substrate): oxidized iron-oxide rust, aged timber & dark scorched mineral base
+    vec3 rustBase = mix(vec3(0.17, 0.075, 0.052), vec3(0.42, 0.155, 0.078), smoothstep(0.28, 0.78, rustStain));
+    vec3 substrateCol = mix(rustBase, palette(0.76 + colShift) * 0.32, 0.30);
+
+    // Layer 1 (aged undercoat): weathered verdigris / oxidized slate-teal / mineral plaster stain
+    vec3 underNatural = mix(vec3(0.20, 0.36, 0.34), vec3(0.42, 0.35, 0.25), smoothstep(0.32, 0.72, waterMottle));
+    vec3 coat1Col = mix(underNatural, palette(0.56 + colShift + flakeId * 0.08) * 0.58, 0.44);
+
+    // Layer 2 (bold weathered mid pigment coat): sun-baked vermilion / aged cobalt-ochre enamel
+    vec3 midNatural = mix(vec3(0.62, 0.20, 0.13), vec3(0.24, 0.44, 0.52), 0.5 + 0.5 * sin(uColorTime * 0.032 + p.x * 0.45));
+    vec3 coat2Col = mix(midNatural, palette(0.26 + colShift + flakeId * 0.10) * 0.66, 0.46);
+    // Subtle sun-faded discoloration bloom across mid coat
+    coat2Col = mix(coat2Col, coat2Col * vec3(0.84, 0.78, 0.68), smoothstep(0.42, 0.78, waterMottle) * 0.45);
+
+    // Layer 3 (flaking outer cream / parchment / pale enamel crust)
+    vec3 topNatural = mix(vec3(0.74, 0.68, 0.56), vec3(0.58, 0.64, 0.62), smoothstep(0.35, 0.75, rustStain));
+    vec3 coat3Col = mix(topNatural, palette(0.10 + colShift + flakeId * 0.06) * 0.78, 0.34);
+    // Fine internal alligatoring crack lines inside the outer dried enamel
+    float fineCrackle = exp(-crackEdge * 28.0);
+    coat3Col = mix(coat3Col, substrateCol * 0.55, fineCrackle * 0.62);
+    coat2Col = mix(coat2Col, substrateCol * 0.62, fineCrackle * 0.34);
+
+    // Crisp peel step masks (tight anti-aliased edge for authentic torn paint flakes)
+    float m1 = smoothstep(thCoat1 - 0.014, thCoat1 + 0.014, h);
+    float m2 = smoothstep(thCoat2 - 0.014, thCoat2 + 0.014, h);
+    float m3 = smoothstep(thCoat3 - 0.014, thCoat3 + 0.014, h);
+
+    // Oblique cast drop-shadows from overhanging lifted paint coats onto the lower exposed layer
+    float s1 = smoothstep(thCoat1 - 0.012, thCoat1 + 0.022, hShadow) * (1.0 - m1);
+    float s2 = smoothstep(thCoat2 - 0.012, thCoat2 + 0.022, hShadow) * (1.0 - m2);
+    float s3 = smoothstep(thCoat3 - 0.012, thCoat3 + 0.022, hShadow) * (1.0 - m3);
+
+    // Burned / scorched dark patina hugging each receding peel border
+    float scorch1 = exp(-abs(h - thCoat1) * 34.0) * (0.45 + 0.55 * waterMottle);
+    float scorch2 = exp(-abs(h - thCoat2) * 34.0) * (0.45 + 0.55 * rustStain);
+    float scorch3 = exp(-abs(h - thCoat3) * 38.0) * (0.45 + 0.55 * waterMottle);
+
+    // Thin bright chipped-paint curl highlight right on the lifted lip of each coat
+    float lip1 = smoothstep(0.018, 0.0, abs(h - (thCoat1 + 0.012))) * m1;
+    float lip2 = smoothstep(0.018, 0.0, abs(h - (thCoat2 + 0.012))) * m2;
+    float lip3 = smoothstep(0.020, 0.0, abs(h - (thCoat3 + 0.013))) * m3;
+
+    // Composite strata bottom-to-top with cast shadows, scorched rims & chipped highlights
+    vec3 col = substrateCol;
+    col *= (1.0 - s1 * 0.58);
+    col = mix(col, coat1Col, m1);
+    col = mix(col, vec3(0.05, 0.035, 0.03), scorch1 * 0.52);
+    col += vec3(0.14, 0.12, 0.10) * lip1 * 0.55;
+
+    col *= (1.0 - s2 * 0.62);
+    col = mix(col, coat2Col, m2);
+    col = mix(col, vec3(0.06, 0.035, 0.025), scorch2 * 0.56);
+    col += vec3(0.18, 0.15, 0.12) * lip2 * 0.60;
+
+    col *= (1.0 - s3 * 0.66);
+    col = mix(col, coat3Col, m3);
+    col = mix(col, vec3(0.07, 0.04, 0.03), scorch3 * 0.58);
+    col += vec3(0.24, 0.21, 0.17) * lip3 * 0.72;
+
+    // Vertical iron-oxide rust bleed stains & aged mineral chalkiness across all exposed strata
+    float rustBleed = smoothstep(0.62, 0.88, rustStain) * (1.0 - m3 * 0.55);
+    col = mix(col, vec3(0.46, 0.16, 0.06), rustBleed * 0.28);
+
+    // Tactile plaster / flaky mineral tooth
+    col *= (1.0 + grain * 0.16);
+    return col * 0.86;
+  }
+
   vec3 sampleWorld(float id, vec2 pHorizon, vec2 pRadial, float breathPool, float t) {
     // Radial / organic focal worlds bloom off-center from multiple asynchronous breathing focal spots
     float radialBreath = 0.64 + 0.46 * breathPool;
@@ -1446,7 +1561,8 @@ const BACKDROP_FRAGMENT_SHADER = `
     if (id < 18.5) return renderWatercolorBlooms(pHorizon, t) * horizonBreath;
     if (id < 19.5) return renderImpastoSky(pHorizon, t) * horizonBreath;
     if (id < 20.5) return renderKintsugiLacquer(pHorizon, t) * horizonBreath;
-    return renderUkiyoeWaves(pHorizon, t) * horizonBreath;
+    if (id < 21.5) return renderUkiyoeWaves(pHorizon, t) * horizonBreath;
+    return renderPeeledPaint(pHorizon, t) * horizonBreath;
   }
 
   void main() {
@@ -2269,6 +2385,124 @@ const GLASS_FISH_FRAGMENT_SHADER = `
   }
 `;
 
+// Layer 2: Top-Down Pond Water Droplets & Ripples Shader (serene concentric pond rings + glistening drop splashes)
+const POND_RIPPLE_VERTEX_SHADER = `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }
+`;
+
+const POND_RIPPLE_FRAGMENT_SHADER = `
+  precision highp float;
+  varying vec2 vUv;
+  uniform float uTime;
+  uniform vec2 uResolution;
+  uniform vec3 uColorA;
+  uniform vec3 uColorB;
+  uniform float uOpacity;
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  void main() {
+    if (uOpacity < 0.005) discard;
+    vec2 aspect = vec2(uResolution.x / max(uResolution.y, 1.0), 1.0);
+    vec2 p = (vUv - 0.5) * 2.0 * aspect;
+
+    // Sum wave height, 2D analytical surface slope (for specular pond sheen), and splash sparkles across 8 async drops
+    float heightSum = 0.0;
+    vec2 gradSum = vec2(0.0);
+    float ringGlowSum = 0.0;
+    float splashSum = 0.0;
+
+    for (int i = 0; i < 8; i++) {
+      float fi = float(i);
+      // Prime-offset calm pond drop periods (5.8s..9.4s) so rain falls organically across the canvas
+      float period = 5.8 + mod(fi * 1.37, 3.6);
+      float phase = fi * 2.13 + 0.7;
+      float cycleTime = uTime + phase;
+      float epoch = floor(cycleTime / period);
+      float age = fract(cycleTime / period);
+
+      // Stratified non-clumping pond quadrants + fresh per-epoch random offset
+      float colIdx = mod(fi, 4.0);
+      float rowIdx = floor(fi / 4.0);
+      float hX = hash12(vec2(epoch + fi * 13.7, fi * 3.1 + 1.9));
+      float hY = hash12(vec2(fi * 7.3 + 4.2, epoch + fi * 19.1));
+      float baseX = ((colIdx + 0.18 + hX * 0.64) / 4.0 - 0.5) * 2.0 * aspect.x * 0.90;
+      float baseY = ((rowIdx + 0.16 + hY * 0.68) / 2.0 - 0.5) * 2.0 * 0.86;
+      vec2 dropPos = vec2(baseX, baseY);
+
+      vec2 dVec = p - dropPos;
+      float dist = length(dVec);
+      vec2 dir = dist > 0.0005 ? (dVec / dist) : vec2(0.0, 1.0);
+
+      // Smooth expanding concentric pond wave packet (3–4 soft fading rings radiating calmly outward)
+      float maxRadius = 0.68 + 0.28 * hash12(vec2(epoch + 9.1, fi * 5.7));
+      float waveFront = pow(age, 0.86) * maxRadius;
+      float bandWidth = 0.11 + age * 0.14;
+      float behindFront = dist - waveFront;
+      float packetEnv = exp(-(behindFront * behindFront) / (bandWidth * bandWidth))
+                      * smoothstep(0.0, 0.035, age)
+                      * pow(1.0 - age, 1.45)
+                      * smoothstep(0.004, 0.045, dist);
+
+      float waveFreq = 34.0 - age * 8.0;
+      float phaseArg = behindFront * waveFreq;
+      float waveVal = cos(phaseArg) * packetEnv;
+      float waveSlope = -sin(phaseArg) * packetEnv;
+
+      heightSum += waveVal;
+      gradSum += dir * waveSlope;
+      ringGlowSum += smoothstep(0.18, 0.95, waveVal) * packetEnv;
+
+      // Mixed variety: half of drops (even indices) also show a delicate glistening top-down splash bead & micro-crown
+      if (mod(fi, 2.0) < 0.5) {
+        float splashEnv = smoothstep(0.0, 0.025, age) * (1.0 - smoothstep(0.06, 0.24, age));
+        if (splashEnv > 0.001) {
+          // Central rebounding liquid droplet bead
+          float centerBead = exp(-(dist * dist) / (0.00045 + age * 0.0014)) * splashEnv;
+          // 6 tiny glistening micro-droplet crown pearls radiating gently from impact point
+          float ang = atan(dVec.y, dVec.x) + hX * 6.28318;
+          float crownR = 0.020 + age * 0.34;
+          float crownRing = exp(-pow((dist - crownR) / 0.011, 2.0));
+          float crownBeads = pow(max(0.0, cos(ang * 3.0)), 6.0) * crownRing * splashEnv * 0.85;
+          splashSum += centerBead * 1.15 + crownBeads;
+        }
+      }
+    }
+
+    // Subtle oblique skylight reflection off curved pond water ripples (true translucent water-surface feel)
+    vec3 normal = normalize(vec3(-gradSum.x * 1.65, -gradSum.y * 1.65, 1.0));
+    vec3 lightDirA = normalize(vec3(-0.45, 0.62, 0.72));
+    vec3 lightDirB = normalize(vec3(0.55, -0.38, 0.74));
+
+    float specA = pow(max(dot(normal, lightDirA), 0.0), 14.0);
+    float specB = pow(max(dot(normal, lightDirB), 0.0), 10.0);
+    float slopeMag = clamp(length(gradSum), 0.0, 1.4);
+
+    // Subtle dark trough shadow + shimmering palette-tinted crest highlights + crisp splash pearls
+    vec3 waterTint = mix(uColorA, vec3(0.76, 0.92, 1.0), 0.42);
+    vec3 highlightTint = mix(vec3(0.95, 0.98, 1.0), uColorB, 0.30);
+
+    float troughShadow = clamp(-heightSum * 0.42, 0.0, 0.24);
+    float crestLight = clamp(ringGlowSum * 0.48 + (specA * 0.72 + specB * 0.34) * smoothstep(0.03, 0.42, slopeMag), 0.0, 1.0);
+
+    vec3 col = mix(waterTint * 0.68, highlightTint, clamp(crestLight * 0.85 + splashSum * 0.65, 0.0, 1.0));
+    col += vec3(1.0, 0.99, 0.96) * splashSum * 0.55;
+    // Slight dark tint in deep troughs for authentic top-down pond refraction depth
+    col = mix(col, vec3(0.03, 0.08, 0.14), troughShadow * (1.0 - clamp(crestLight + splashSum, 0.0, 1.0)));
+
+    float alpha = clamp((crestLight * 0.52 + troughShadow * 0.42 + splashSum * 0.72) * uOpacity, 0.0, 0.82);
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
 // ============================================================
 // DREAMSCAPE ENGINE CLASS
 // ============================================================
@@ -2430,6 +2664,7 @@ export class DreamscapeEngine {
       pollen: 0,
       glyphDust: 0,
       goldLeaf: 0,
+      pondRipples: 0,
     };
     this.atmosWeights[this.atmosClock.current] = 1.0;
     this.warpClock = Math.random() * 110;
@@ -2438,7 +2673,7 @@ export class DreamscapeEngine {
     this._initScene();
     this._initBackdrop();
 
-    // Layer 2: 12 Modular Atmospheric Middle Layers
+    // Layer 2: 13 Modular Atmospheric Middle Layers
     this._initWarpStarfield();
     this._initUnderwaterFX();
     this._initForestFX();
@@ -2451,8 +2686,9 @@ export class DreamscapeEngine {
     this._initPollenFX();
     this._initGlyphDustFX();
     this._initGoldLeafFX();
+    this._initPondRipples();
 
-    // Layer 3: 18 Active 3D Top Subjects (+ world 5 Open Vista = 19 cards)
+    // Layer 3: 20 Active 3D Top Subjects (+ world 5 Open Vista = 21 cards)
     this._initSacredTunnel();
     this._initExoplanet();
     this._initBioluminescence();
@@ -2471,6 +2707,8 @@ export class DreamscapeEngine {
     this._initNautilusSpiral();
     this._initDandelionClock();
     this._initSeashells();
+    this._initWoodlandAutumn();
+    this._initPlayingCards();
 
     this._onResize = this._handleResize.bind(this);
     window.addEventListener('resize', this._onResize);
@@ -3596,8 +3834,32 @@ export class DreamscapeEngine {
     this.scene.add(this.goldLeafGroup);
   }
 
+  // ATMOS M: Top-Down Pond Water Droplets & Ripples (full-stage calm pond surface with mixed concentric ripples & splashes)
+  _initPondRipples() {
+    const geo = new THREE.PlaneGeometry(2, 2);
+    this.pondRippleMat = new THREE.ShaderMaterial({
+      vertexShader: POND_RIPPLE_VERTEX_SHADER,
+      fragmentShader: POND_RIPPLE_FRAGMENT_SHADER,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        uTime: { value: 0 },
+        uResolution: { value: new THREE.Vector2(window.innerWidth, Math.max(window.innerHeight, 1)) },
+        uColorA: { value: new THREE.Color(0x93c5fd) },
+        uColorB: { value: new THREE.Color(0xfef9c3) },
+        uOpacity: { value: 0.0 },
+      },
+    });
+    this.pondRippleMesh = new THREE.Mesh(geo, this.pondRippleMat);
+    this.pondRippleMesh.frustumCulled = false;
+    this.pondRippleMesh.renderOrder = -40;
+    this.pondRippleMesh.visible = false;
+    this.scene.add(this.pondRippleMesh);
+  }
+
   // ============================================================
-  // LAYER 3: TOP INTERCHANGEABLE 3D SUBJECTS (0..13)
+  // LAYER 3: TOP INTERCHANGEABLE 3D SUBJECTS (0..20)
   // ============================================================
 
   // 3D WORLD 0: Sacred Geometry Tunnel (7 varied gossamer polygon archetypes with shifting centers)
@@ -6159,6 +6421,821 @@ export class DreamscapeEngine {
     this.scene.add(this.seashellGroup);
   }
 
+  // 3D WORLD 19: Woodland Autumn (sculpted 3D maple leaves, oak & birch leaves, and capped acorns
+  // in natural burnished autumn colors softly tinted by the active palette across wide non-overlapping lanes)
+  _initWoodlandAutumn() {
+    this.woodlandGroup = new THREE.Group();
+    const maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+
+    // Helper: create procedural veined autumn leaf CanvasTexture (palmate for maple, pinnate for oak/birch)
+    const createLeafTexture = (baseHex, edgeHex, veinHex, palmate) => {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+
+      // Rich radial/linear autumn pigment blend with warm mottling
+      const bg = ctx.createRadialGradient(128, 178, 14, 128, 120, 155);
+      bg.addColorStop(0.0, baseHex);
+      bg.addColorStop(0.68, baseHex);
+      bg.addColorStop(1.0, edgeHex);
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 256, 256);
+
+      // Subtle sun-dappled autumnal color mottling
+      for (let i = 0; i < 42; i++) {
+        const px = ((i * 73) % 240) + 8;
+        const py = ((i * 137) % 240) + 8;
+        const r = 14 + (i % 5) * 7;
+        const g = ctx.createRadialGradient(px, py, 2, px, py, r);
+        g.addColorStop(0, i % 2 === 0 ? 'rgba(255, 226, 140, 0.16)' : 'rgba(92, 24, 8, 0.16)');
+        g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(px - r, py - r, r * 2, r * 2);
+      }
+
+      // Crisp botanical venation
+      ctx.strokeStyle = veinHex;
+      ctx.lineCap = 'round';
+      if (palmate) {
+        const rays = [
+          { x: 128, y: 18, w: 3.4 },
+          { x: 42, y: 84, w: 2.8 },
+          { x: 214, y: 84, w: 2.8 },
+          { x: 34, y: 174, w: 2.2 },
+          { x: 222, y: 174, w: 2.2 },
+        ];
+        for (let i = 0; i < rays.length; i++) {
+          const ray = rays[i];
+          ctx.lineWidth = ray.w;
+          ctx.beginPath();
+          ctx.moveTo(128, 224);
+          ctx.lineTo(ray.x, ray.y);
+          ctx.stroke();
+
+          // Fine branching lateral veins off each palmate rib
+          ctx.lineWidth = 1.25;
+          for (let k = 1; k <= 4; k++) {
+            const frac = k * 0.20;
+            const bx = 128 + (ray.x - 128) * frac;
+            const by = 224 + (ray.y - 224) * frac;
+            const dx = (ray.x - 128) * 0.16;
+            const dy = (ray.y - 224) * 0.16;
+            ctx.beginPath();
+            ctx.moveTo(bx, by);
+            ctx.lineTo(bx - dy * 0.85 + dx * 0.55, by + dx * 0.85 + dy * 0.55);
+            ctx.moveTo(bx, by);
+            ctx.lineTo(bx + dy * 0.85 + dx * 0.55, by - dx * 0.85 + dy * 0.55);
+            ctx.stroke();
+          }
+        }
+      } else {
+        // Central midrib + graceful pinnate branching veins
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(128, 236);
+        ctx.lineTo(128, 20);
+        ctx.stroke();
+
+        ctx.lineWidth = 1.65;
+        for (let k = 0; k < 7; k++) {
+          const y0 = 208 - k * 26;
+          const span = 78 * Math.sin(((k + 1) / 8) * Math.PI);
+          ctx.beginPath();
+          ctx.moveTo(128, y0);
+          ctx.quadraticCurveTo(128 - span * 0.55, y0 - 10, 128 - span, y0 - 26);
+          ctx.moveTo(128, y0);
+          ctx.quadraticCurveTo(128 + span * 0.55, y0 - 10, 128 + span, y0 - 26);
+          ctx.stroke();
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = maxAniso;
+      tex.needsUpdate = true;
+      this._ownedTextures.push(tex);
+      return tex;
+    };
+
+    // Helper: create procedural acorn nut-grain & cross-hatched cupule cap CanvasTextures
+    const createAcornNutTex = () => {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 0, 128);
+      g.addColorStop(0.0, '#6b2f10');
+      g.addColorStop(0.42, '#92400e');
+      g.addColorStop(0.85, '#78350f');
+      g.addColorStop(1.0, '#451a03');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 128, 128);
+      // Subtle vertical oak-nut luster striations
+      for (let i = 0; i < 36; i++) {
+        const x = (i / 36) * 128;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 224, 178, 0.10)' : 'rgba(38, 14, 4, 0.14)';
+        ctx.fillRect(x, 0, 2, 128);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = maxAniso;
+      tex.needsUpdate = true;
+      this._ownedTextures.push(tex);
+      return tex;
+    };
+
+    const createAcornCapTex = () => {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#4a2511';
+      ctx.fillRect(0, 0, 128, 128);
+      // Tactile diamond-scale cupule weave
+      ctx.strokeStyle = 'rgba(20, 8, 2, 0.65)';
+      ctx.lineWidth = 2.0;
+      for (let y = -128; y < 256; y += 14) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(128, y + 96);
+        ctx.moveTo(128, y);
+        ctx.lineTo(0, y + 96);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(180, 118, 68, 0.24)';
+      for (let row = 0; row < 12; row++) {
+        for (let col = 0; col < 12; col++) {
+          const cx = col * 11 + (row % 2) * 5.5;
+          const cy = row * 11;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.anisotropy = maxAniso;
+      tex.needsUpdate = true;
+      this._ownedTextures.push(tex);
+      return tex;
+    };
+
+    // Helper: normalize planar ShapeGeometry UVs to [0,1] and add organic 3D leaf camber/wind-cupping
+    const sculptCurvedLeafGeo = (shape, cupAmp = 0.095, archAmp = 0.08) => {
+      const geo = new THREE.ShapeGeometry(shape, 10);
+      geo.computeBoundingBox();
+      const bb = geo.boundingBox;
+      const sx = Math.max(bb.max.x - bb.min.x, 0.001);
+      const sy = Math.max(bb.max.y - bb.min.y, 0.001);
+      const pos = geo.attributes.position;
+      const uvs = new Float32Array(pos.count * 2);
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const u = (x - bb.min.x) / sx;
+        const v = (y - bb.min.y) / sy;
+        uvs[i * 2] = u;
+        uvs[i * 2 + 1] = v;
+        const nx = (u - 0.5) * 2.0;
+        const ny = v;
+        const z = Math.sin(ny * Math.PI) * archAmp
+          - (nx * nx) * cupAmp
+          + Math.sin(nx * 4.2 + ny * 2.4) * 0.025;
+        pos.setZ(i, z);
+      }
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      geo.computeVertexNormals();
+      return geo;
+    };
+
+    // Species A: Authentic 5-Lobed Sugar Maple Leaf silhouette
+    const buildMapleLeafGeo = () => {
+      const s = new THREE.Shape();
+      s.moveTo(0.0, 0.0);
+      // Right lower lobe
+      s.lineTo(0.24, 0.02);
+      s.lineTo(0.50, -0.05);
+      s.lineTo(0.38, 0.12);
+      s.lineTo(0.64, 0.24);
+      s.lineTo(0.42, 0.30);
+      s.lineTo(0.32, 0.34);
+      // Right main lateral lobe
+      s.lineTo(0.62, 0.44);
+      s.lineTo(0.56, 0.56);
+      s.lineTo(0.84, 0.72);
+      s.lineTo(0.58, 0.76);
+      s.lineTo(0.62, 0.90);
+      s.lineTo(0.34, 0.80);
+      s.lineTo(0.25, 0.74);
+      // Center tall crown lobe
+      s.lineTo(0.36, 1.04);
+      s.lineTo(0.20, 1.02);
+      s.lineTo(0.24, 1.24);
+      s.lineTo(0.10, 1.18);
+      s.lineTo(0.0, 1.44);
+      // Mirror left half symmetrically
+      s.lineTo(-0.10, 1.18);
+      s.lineTo(-0.24, 1.24);
+      s.lineTo(-0.20, 1.02);
+      s.lineTo(-0.36, 1.04);
+      s.lineTo(-0.25, 0.74);
+      s.lineTo(-0.34, 0.80);
+      s.lineTo(-0.62, 0.90);
+      s.lineTo(-0.58, 0.76);
+      s.lineTo(-0.84, 0.72);
+      s.lineTo(-0.56, 0.56);
+      s.lineTo(-0.62, 0.44);
+      s.lineTo(-0.32, 0.34);
+      s.lineTo(-0.42, 0.30);
+      s.lineTo(-0.64, 0.24);
+      s.lineTo(-0.38, 0.12);
+      s.lineTo(-0.50, -0.05);
+      s.lineTo(-0.24, 0.02);
+      s.closePath();
+      return sculptCurvedLeafGeo(s, 0.10, 0.09);
+    };
+
+    // Species B: Deeply Scalloped Autumn Oak Leaf silhouette
+    const buildOakLeafGeo = () => {
+      const s = new THREE.Shape();
+      s.moveTo(0.0, 0.0);
+      s.bezierCurveTo(0.18, 0.06, 0.32, 0.14, 0.28, 0.24);
+      s.bezierCurveTo(0.22, 0.30, 0.15, 0.34, 0.20, 0.40);
+      s.bezierCurveTo(0.38, 0.44, 0.52, 0.54, 0.44, 0.66);
+      s.bezierCurveTo(0.36, 0.72, 0.20, 0.72, 0.24, 0.80);
+      s.bezierCurveTo(0.44, 0.86, 0.54, 0.98, 0.42, 1.10);
+      s.bezierCurveTo(0.34, 1.16, 0.18, 1.14, 0.20, 1.22);
+      s.bezierCurveTo(0.30, 1.32, 0.18, 1.48, 0.0, 1.52);
+      // Left mirror
+      s.bezierCurveTo(-0.18, 1.48, -0.30, 1.32, -0.20, 1.22);
+      s.bezierCurveTo(-0.18, 1.14, -0.34, 1.16, -0.42, 1.10);
+      s.bezierCurveTo(-0.54, 0.98, -0.44, 0.86, -0.24, 0.80);
+      s.bezierCurveTo(-0.20, 0.72, -0.36, 0.72, -0.44, 0.66);
+      s.bezierCurveTo(-0.52, 0.54, -0.38, 0.44, -0.20, 0.40);
+      s.bezierCurveTo(-0.15, 0.34, -0.22, 0.30, -0.28, 0.24);
+      s.bezierCurveTo(-0.32, 0.14, -0.18, 0.06, 0.0, 0.0);
+      return sculptCurvedLeafGeo(s, 0.085, 0.08);
+    };
+
+    // Species C: Graceful Tapered Golden Birch Leaf silhouette
+    const buildBirchLeafGeo = () => {
+      const s = new THREE.Shape();
+      s.moveTo(0.0, 0.0);
+      s.bezierCurveTo(0.34, 0.08, 0.54, 0.36, 0.44, 0.68);
+      s.bezierCurveTo(0.36, 0.96, 0.16, 1.22, 0.0, 1.42);
+      s.bezierCurveTo(-0.16, 1.22, -0.36, 0.96, -0.44, 0.68);
+      s.bezierCurveTo(-0.54, 0.36, -0.34, 0.08, 0.0, 0.0);
+      return sculptCurvedLeafGeo(s, 0.075, 0.07);
+    };
+
+    // Curved slender botanical petiole stem for leaves
+    const petioleCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.0, 0.05, 0.0),
+      new THREE.Vector3(0.03, -0.16, -0.02),
+      new THREE.Vector3(0.09, -0.36, -0.05),
+    ]);
+    const petioleGeo = new THREE.TubeGeometry(petioleCurve, 10, 0.018, 6, false);
+
+    // Sculpted 3D Acorn Lathe Geometries (smooth pointed nut + wider textured cupule cap + curved twig)
+    const nutPts = [
+      new THREE.Vector2(0.001, -0.50), // sharp bottom nib
+      new THREE.Vector2(0.055, -0.44),
+      new THREE.Vector2(0.18, -0.32),
+      new THREE.Vector2(0.29, -0.10),
+      new THREE.Vector2(0.31, 0.12),
+      new THREE.Vector2(0.27, 0.28),
+      new THREE.Vector2(0.001, 0.30),
+    ];
+    const acornNutGeo = new THREE.LatheGeometry(nutPts, 24);
+
+    const capPts = [
+      new THREE.Vector2(0.325, 0.08),
+      new THREE.Vector2(0.355, 0.16),
+      new THREE.Vector2(0.345, 0.27),
+      new THREE.Vector2(0.285, 0.37),
+      new THREE.Vector2(0.16, 0.44),
+      new THREE.Vector2(0.045, 0.47),
+      new THREE.Vector2(0.001, 0.47),
+    ];
+    const acornCapGeo = new THREE.LatheGeometry(capPts, 24);
+
+    const acornTwigCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.0, 0.45, 0.0),
+      new THREE.Vector3(0.02, 0.58, 0.01),
+      new THREE.Vector3(0.08, 0.72, -0.02),
+    ]);
+    const acornTwigGeo = new THREE.TubeGeometry(acornTwigCurve, 8, 0.028, 6, false);
+
+    const mapleGeo = buildMapleLeafGeo();
+    const oakGeo = buildOakLeafGeo();
+    const birchGeo = buildBirchLeafGeo();
+
+    // Rich natural autumn textures & shared materials (burnished amber, crimson, russet, golden ochre, oak brown)
+    const mapleCrimsonTex = createLeafTexture('#c8281c', '#7c1212', 'rgba(255, 206, 128, 0.58)', true);
+    const mapleAmberTex = createLeafTexture('#e07b16', '#9a2f08', 'rgba(255, 232, 165, 0.62)', true);
+    const oakRussetTex = createLeafTexture('#b54714', '#6d2409', 'rgba(248, 198, 130, 0.52)', false);
+    const birchGoldTex = createLeafTexture('#d89c14', '#9a5b0c', 'rgba(255, 244, 186, 0.58)', false);
+    const acornNutTex = createAcornNutTex();
+    const acornCapTex = createAcornCapTex();
+
+    this.woodlandLeafMats = [
+      {
+        baseHex: new THREE.Color('#dc3826'),
+        emissiveHex: new THREE.Color('#991b1b'),
+        mat: new THREE.MeshStandardMaterial({
+          map: mapleCrimsonTex,
+          color: 0xdc3826,
+          emissive: 0x991b1b,
+          emissiveIntensity: 0.30,
+          roughness: 0.44,
+          metalness: 0.06,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.0,
+          depthWrite: false,
+        }),
+      },
+      {
+        baseHex: new THREE.Color('#ea8c1e'),
+        emissiveHex: new THREE.Color('#b45309'),
+        mat: new THREE.MeshStandardMaterial({
+          map: mapleAmberTex,
+          color: 0xea8c1e,
+          emissive: 0xb45309,
+          emissiveIntensity: 0.32,
+          roughness: 0.42,
+          metalness: 0.08,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.0,
+          depthWrite: false,
+        }),
+      },
+      {
+        baseHex: new THREE.Color('#c25018'),
+        emissiveHex: new THREE.Color('#7c2d12'),
+        mat: new THREE.MeshStandardMaterial({
+          map: oakRussetTex,
+          color: 0xc25018,
+          emissive: 0x7c2d12,
+          emissiveIntensity: 0.28,
+          roughness: 0.48,
+          metalness: 0.05,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.0,
+          depthWrite: false,
+        }),
+      },
+      {
+        baseHex: new THREE.Color('#e0a61c'),
+        emissiveHex: new THREE.Color('#a16207'),
+        mat: new THREE.MeshStandardMaterial({
+          map: birchGoldTex,
+          color: 0xe0a61c,
+          emissive: 0xa16207,
+          emissiveIntensity: 0.30,
+          roughness: 0.40,
+          metalness: 0.08,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.0,
+          depthWrite: false,
+        }),
+      },
+    ];
+
+    this.woodlandStemMat = new THREE.MeshStandardMaterial({
+      color: 0x5c2e14,
+      emissive: 0x2b1206,
+      emissiveIntensity: 0.20,
+      roughness: 0.78,
+      metalness: 0.04,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    });
+
+    this.acornNutMat = new THREE.MeshStandardMaterial({
+      map: acornNutTex,
+      color: 0xa85520,
+      emissive: 0x451a03,
+      emissiveIntensity: 0.24,
+      roughness: 0.24,
+      metalness: 0.10,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    });
+
+    this.acornCapMat = new THREE.MeshStandardMaterial({
+      map: acornCapTex,
+      color: 0x6b3a1e,
+      emissive: 0x271005,
+      emissiveIntensity: 0.20,
+      roughness: 0.84,
+      metalness: 0.02,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    });
+
+    // 12 Well-spaced stratified non-overlapping woodland lanes (5 Maple, 2 Oak, 2 Birch, 3 Capped Acorns)
+    const woodlandLayout = [
+      { kind: 'maple', matIdx: 0, ox: -6.2, oy:  2.2, oz: -1.4, scale: 1.08 },
+      { kind: 'acorn', matIdx: 0, ox: -3.2, oy:  2.5, oz:  0.4, scale: 1.06 },
+      { kind: 'birch', matIdx: 3, ox:  0.4, oy:  2.4, oz: -0.9, scale: 1.04 },
+      { kind: 'maple', matIdx: 1, ox:  3.8, oy:  2.1, oz:  0.2, scale: 1.02 },
+
+      { kind: 'oak',   matIdx: 2, ox: -5.4, oy: -0.1, oz:  0.6, scale: 1.06 },
+      { kind: 'maple', matIdx: 1, ox: -1.8, oy:  0.2, oz: -1.6, scale: 1.12 },
+      { kind: 'acorn', matIdx: 0, ox:  1.9, oy: -0.2, oz:  0.9, scale: 1.00 },
+      { kind: 'birch', matIdx: 3, ox:  5.2, oy:  0.1, oz: -1.1, scale: 0.98 },
+
+      { kind: 'acorn', matIdx: 0, ox: -6.0, oy: -2.4, oz: -0.5, scale: 1.04 },
+      { kind: 'maple', matIdx: 0, ox: -2.6, oy: -2.5, oz:  0.8, scale: 1.10 },
+      { kind: 'oak',   matIdx: 2, ox:  1.2, oy: -2.3, oz: -1.2, scale: 1.08 },
+      { kind: 'maple', matIdx: 1, ox:  4.6, oy: -2.5, oz:  0.3, scale: 1.02 },
+    ];
+
+    this.woodlandItems = [];
+    for (let i = 0; i < woodlandLayout.length; i++) {
+      const cfg = woodlandLayout[i];
+      const root = new THREE.Group();
+
+      if (cfg.kind === 'acorn') {
+        const nut = new THREE.Mesh(acornNutGeo, this.acornNutMat);
+        const cap = new THREE.Mesh(acornCapGeo, this.acornCapMat);
+        const twig = new THREE.Mesh(acornTwigGeo, this.woodlandStemMat);
+        root.add(nut, cap, twig);
+      } else {
+        const leafGeo = cfg.kind === 'maple' ? mapleGeo : (cfg.kind === 'oak' ? oakGeo : birchGeo);
+        const blade = new THREE.Mesh(leafGeo, this.woodlandLeafMats[cfg.matIdx].mat);
+        blade.position.y = -0.52;
+        const stem = new THREE.Mesh(petioleGeo, this.woodlandStemMat);
+        stem.position.y = -0.52;
+        root.add(blade, stem);
+      }
+
+      root.scale.setScalar(cfg.scale);
+      this.woodlandGroup.add(root);
+
+      const isAcorn = cfg.kind === 'acorn';
+      this.woodlandItems.push({
+        root,
+        isAcorn,
+        ox: cfg.ox,
+        oy: cfg.oy,
+        oz: cfg.oz,
+        phase: i * 1.17 + 0.4,
+        swayFreqX: isAcorn ? 0.12 : 0.18 + (i % 3) * 0.03,
+        swayFreqY: isAcorn ? 0.14 : 0.21 + (i % 4) * 0.025,
+        spinX: (i % 2 === 0 ? 1 : -1) * (isAcorn ? 0.14 : 0.20),
+        spinY: (i % 3 === 0 ? -1 : 1) * (isAcorn ? 0.22 : 0.28),
+        spinZ: (i % 2 === 0 ? -1 : 1) * (isAcorn ? 0.10 : 0.16),
+      });
+    }
+
+    this.woodlandGroup.visible = false;
+    this.scene.add(this.woodlandGroup);
+  }
+
+  // 3D WORLD 20: Translucent Glass Playing Cards (8 slim beveled glass cards featuring A/K/Q/J corners
+  // and bold red/black vector suit emblems drifting across wide non-overlapping 3D lanes)
+  _initPlayingCards() {
+    this.arcanaGroup = new THREE.Group();
+    const maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+
+    // Rounded-rectangle helper for slim beveled glass card body & luminous perimeter rim
+    const cardW = 1.24;
+    const cardH = 1.78;
+    const cardR = 0.12;
+    const makeRoundedRectShape = (w, h, r) => {
+      const hw = w * 0.5;
+      const hh = h * 0.5;
+      const s = new THREE.Shape();
+      s.moveTo(-hw + r, -hh);
+      s.lineTo(hw - r, -hh);
+      s.quadraticCurveTo(hw, -hh, hw, -hh + r);
+      s.lineTo(hw, hh - r);
+      s.quadraticCurveTo(hw, hh, hw - r, hh);
+      s.lineTo(-hw + r, hh);
+      s.quadraticCurveTo(-hw, hh, -hw, hh - r);
+      s.lineTo(-hw, -hh + r);
+      s.quadraticCurveTo(-hw, -hh, -hw + r, -hh);
+      return s;
+    };
+
+    const slabShape = makeRoundedRectShape(cardW, cardH, cardR);
+    const slabGeo = new THREE.ExtrudeGeometry(slabShape, {
+      depth: 0.022,
+      bevelEnabled: true,
+      bevelThickness: 0.016,
+      bevelSize: 0.016,
+      bevelSegments: 3,
+      curveSegments: 10,
+    });
+    slabGeo.translate(0, 0, -0.011);
+
+    // Rounded perimeter rim line for crisp etched-glass edge catchlight
+    const rimPts2D = slabShape.getSpacedPoints(56);
+    const rimPts3D = rimPts2D.map((pt) => new THREE.Vector3(pt.x, pt.y, 0.0));
+    const rimLineGeo = new THREE.BufferGeometry().setFromPoints(rimPts3D);
+
+    const facePlaneGeo = new THREE.PlaneGeometry(cardW, cardH);
+
+    // Crisp vector Bezier suit renderer (Hearts, Diamonds, Spades, Clubs — identical on every OS/browser)
+    const drawSuitPath = (ctx, suit, cx, cy, size) => {
+      ctx.beginPath();
+      if (suit === 'hearts') {
+        const topY = cy - size * 0.24;
+        ctx.moveTo(cx, cy + size * 0.62);
+        ctx.bezierCurveTo(cx - size * 0.12, cy + size * 0.42, cx - size * 0.62, cy + size * 0.12, cx - size * 0.62, topY);
+        ctx.bezierCurveTo(cx - size * 0.62, cy - size * 0.66, cx - size * 0.08, cy - size * 0.66, cx, cy - size * 0.28);
+        ctx.bezierCurveTo(cx + size * 0.08, cy - size * 0.66, cx + size * 0.62, cy - size * 0.66, cx + size * 0.62, topY);
+        ctx.bezierCurveTo(cx + size * 0.62, cy + size * 0.12, cx + size * 0.12, cy + size * 0.42, cx, cy + size * 0.62);
+        ctx.closePath();
+      } else if (suit === 'diamonds') {
+        ctx.moveTo(cx, cy - size * 0.66);
+        ctx.quadraticCurveTo(cx + size * 0.24, cy - size * 0.22, cx + size * 0.56, cy);
+        ctx.quadraticCurveTo(cx + size * 0.24, cy + size * 0.22, cx, cy + size * 0.66);
+        ctx.quadraticCurveTo(cx - size * 0.24, cy + size * 0.22, cx - size * 0.56, cy);
+        ctx.quadraticCurveTo(cx - size * 0.24, cy - size * 0.22, cx, cy - size * 0.66);
+        ctx.closePath();
+      } else if (suit === 'spades') {
+        // Inverted heart blade + tapered royal stem base
+        ctx.moveTo(cx, cy - size * 0.66);
+        ctx.bezierCurveTo(cx + size * 0.14, cy - size * 0.42, cx + size * 0.60, cy - size * 0.10, cx + size * 0.60, cy + size * 0.18);
+        ctx.bezierCurveTo(cx + size * 0.60, cy + size * 0.46, cx + size * 0.18, cy + size * 0.48, cx + size * 0.09, cy + size * 0.26);
+        ctx.quadraticCurveTo(cx + size * 0.12, cy + size * 0.48, cx + size * 0.26, cy + size * 0.64);
+        ctx.lineTo(cx - size * 0.26, cy + size * 0.64);
+        ctx.quadraticCurveTo(cx - size * 0.12, cy + size * 0.48, cx - size * 0.09, cy + size * 0.26);
+        ctx.bezierCurveTo(cx - size * 0.18, cy + size * 0.48, cx - size * 0.60, cy + size * 0.46, cx - size * 0.60, cy + size * 0.18);
+        ctx.bezierCurveTo(cx - size * 0.60, cy - size * 0.10, cx - size * 0.14, cy - size * 0.42, cx, cy - size * 0.66);
+        ctx.closePath();
+      } else {
+        // Clubs: 3 sculpted trefoil lobes + tapered royal base
+        const r = size * 0.285;
+        ctx.arc(cx, cy - size * 0.28, r, 0, Math.PI * 2);
+        ctx.moveTo(cx - size * 0.30 + r, cy + size * 0.10);
+        ctx.arc(cx - size * 0.30, cy + size * 0.10, r, 0, Math.PI * 2);
+        ctx.moveTo(cx + size * 0.30 + r, cy + size * 0.10);
+        ctx.arc(cx + size * 0.30, cy + size * 0.10, r, 0, Math.PI * 2);
+        ctx.moveTo(cx, cy + size * 0.06);
+        ctx.lineTo(cx + size * 0.24, cy + size * 0.64);
+        ctx.lineTo(cx - size * 0.24, cy + size * 0.64);
+        ctx.closePath();
+      }
+    };
+
+    const fillSuitStyled = (ctx, suit, cx, cy, size, isRed, isHero) => {
+      ctx.save();
+      drawSuitPath(ctx, suit, cx, cy, size);
+      const grad = ctx.createLinearGradient(cx - size * 0.5, cy - size * 0.6, cx + size * 0.5, cy + size * 0.6);
+      if (isRed) {
+        grad.addColorStop(0.0, 'rgba(255, 72, 102, 0.90)');
+        grad.addColorStop(0.5, 'rgba(220, 24, 62, 0.86)');
+        grad.addColorStop(1.0, 'rgba(154, 14, 42, 0.90)');
+      } else {
+        grad.addColorStop(0.0, 'rgba(42, 48, 64, 0.90)');
+        grad.addColorStop(0.5, 'rgba(14, 17, 26, 0.92)');
+        grad.addColorStop(1.0, 'rgba(4, 6, 10, 0.94)');
+      }
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Luminous rim outline so both crimson & obsidian suits stay jewel-crisp over dark or bright backdrops
+      ctx.lineWidth = isHero ? 3.2 : 1.6;
+      ctx.strokeStyle = isRed
+        ? 'rgba(255, 214, 220, 0.72)'
+        : 'rgba(248, 230, 188, 0.88)';
+      ctx.stroke();
+
+      // Subtle glossy specular crescent glint on the hero emblem
+      if (isHero) {
+        ctx.save();
+        ctx.clip();
+        const spec = ctx.createLinearGradient(cx - size * 0.6, cy - size * 0.6, cx + size * 0.2, cy + size * 0.2);
+        spec.addColorStop(0.0, 'rgba(255, 255, 255, 0.30)');
+        spec.addColorStop(0.55, 'rgba(255, 255, 255, 0.05)');
+        spec.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+        ctx.fillStyle = spec;
+        ctx.fillRect(cx - size, cy - size, size * 2, size * 2);
+        ctx.restore();
+      }
+      ctx.restore();
+    };
+
+    const roundedRectPath2D = (ctx, x, y, w, h, r) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    };
+
+    // High-resolution procedural translucent glass playing card face CanvasTexture
+    const createCardFaceTexture = (rank, suit) => {
+      const W = 320;
+      const H = 448;
+      const c = document.createElement('canvas');
+      c.width = W;
+      c.height = H;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, W, H);
+
+      const isRed = suit === 'hearts' || suit === 'diamonds';
+
+      // Soft translucent frosted-glass card silhouette wash
+      ctx.save();
+      roundedRectPath2D(ctx, 6, 6, W - 12, H - 12, 28);
+      const glassGrad = ctx.createLinearGradient(0, 0, W, H);
+      glassGrad.addColorStop(0.0, 'rgba(255, 252, 246, 0.26)');
+      glassGrad.addColorStop(0.45, 'rgba(235, 242, 255, 0.11)');
+      glassGrad.addColorStop(1.0, 'rgba(248, 232, 200, 0.20)');
+      ctx.fillStyle = glassGrad;
+      ctx.fill();
+
+      // Subtle diagonal glass reflection sheen streak
+      ctx.clip();
+      const sheen = ctx.createLinearGradient(0, 40, W, H - 80);
+      sheen.addColorStop(0.0, 'rgba(255,255,255,0.0)');
+      sheen.addColorStop(0.42, 'rgba(255,255,255,0.14)');
+      sheen.addColorStop(0.50, 'rgba(255,255,255,0.03)');
+      sheen.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+      ctx.fillStyle = sheen;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+
+      // Outer beveled glass border + delicate inner filigree hairline frame
+      roundedRectPath2D(ctx, 8, 8, W - 16, H - 16, 26);
+      ctx.strokeStyle = 'rgba(252, 238, 208, 0.72)';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+
+      roundedRectPath2D(ctx, 20, 20, W - 40, H - 40, 18);
+      ctx.strokeStyle = isRed
+        ? 'rgba(255, 168, 182, 0.42)'
+        : 'rgba(240, 224, 184, 0.44)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // Subtle translucent ornamental halo ring behind the center suit
+      ctx.save();
+      ctx.strokeStyle = isRed
+        ? 'rgba(255, 180, 194, 0.34)'
+        : 'rgba(248, 230, 188, 0.36)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(W * 0.5, H * 0.5, 92, 0, Math.PI * 2);
+      ctx.stroke();
+      if (rank === 'A') {
+        // Ornate rotated diamond halo for Aces
+        ctx.beginPath();
+        ctx.moveTo(W * 0.5, H * 0.5 - 114);
+        ctx.lineTo(W * 0.5 + 88, H * 0.5);
+        ctx.lineTo(W * 0.5, H * 0.5 + 114);
+        ctx.lineTo(W * 0.5 - 88, H * 0.5);
+        ctx.closePath();
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Corner indices helper (top-left upright & bottom-right inverted 180 deg)
+      const drawCorner = () => {
+        ctx.font = '700 48px Georgia, "Times New Roman", serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = isRed ? 'rgba(235, 34, 72, 0.94)' : 'rgba(16, 20, 30, 0.95)';
+        ctx.strokeStyle = isRed ? 'rgba(255, 218, 224, 0.72)' : 'rgba(248, 232, 194, 0.90)';
+        ctx.lineWidth = 2.0;
+        ctx.strokeText(rank, 54, 62);
+        ctx.fillText(rank, 54, 62);
+        fillSuitStyled(ctx, suit, 54, 108, 23, isRed, false);
+      };
+
+      drawCorner();
+      ctx.save();
+      ctx.translate(W, H);
+      ctx.rotate(Math.PI);
+      drawCorner();
+      ctx.restore();
+
+      // Large sculptural center suit emblem
+      fillSuitStyled(ctx, suit, W * 0.5, H * 0.5, 88, isRed, true);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = maxAniso;
+      tex.needsUpdate = true;
+      this._ownedTextures.push(tex);
+      return tex;
+    };
+
+    // Shared translucent beveled optical-glass slab & luminous champagne-gold rim materials
+    this.arcanaGlassMat = new THREE.MeshStandardMaterial({
+      color: 0xf6f0e4,
+      emissive: 0xd9c29c,
+      emissiveIntensity: 0.16,
+      roughness: 0.12,
+      metalness: 0.18,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    });
+
+    this.arcanaRimMat = new THREE.LineBasicMaterial({
+      color: 0xf7e3b5,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    // 8 Full translucent playing cards (A, K, Q, J x Hearts, Diamonds, Spades, Clubs) in wide non-overlapping lanes
+    const cardDeckSpec = [
+      { rank: 'A', suit: 'spades',   ox: -6.0, oy:  2.05, oz: -0.9, scale: 1.06, fullSpin: false },
+      { rank: 'K', suit: 'hearts',   ox: -2.1, oy:  2.25, oz:  0.5, scale: 1.04, fullSpin: true  },
+      { rank: 'Q', suit: 'diamonds', ox:  1.9, oy:  2.00, oz: -0.6, scale: 1.04, fullSpin: false },
+      { rank: 'J', suit: 'clubs',    ox:  5.5, oy:  2.15, oz:  0.4, scale: 1.00, fullSpin: false },
+
+      { rank: 'A', suit: 'hearts',   ox: -5.4, oy: -2.15, oz:  0.6, scale: 1.06, fullSpin: true  },
+      { rank: 'K', suit: 'clubs',    ox: -1.6, oy: -2.05, oz: -0.8, scale: 1.02, fullSpin: false },
+      { rank: 'Q', suit: 'spades',   ox:  2.3, oy: -2.25, oz:  0.3, scale: 1.04, fullSpin: false },
+      { rank: 'J', suit: 'diamonds', ox:  5.9, oy: -1.95, oz: -0.5, scale: 1.00, fullSpin: true  },
+    ];
+
+    this.arcanaCards = [];
+    this.arcanaFaceMats = [];
+
+    for (let i = 0; i < cardDeckSpec.length; i++) {
+      const spec = cardDeckSpec[i];
+      const tex = createCardFaceTexture(spec.rank, spec.suit);
+      const faceMat = new THREE.MeshStandardMaterial({
+        map: tex,
+        color: 0xffffff,
+        emissive: 0xffffff,
+        emissiveMap: tex,
+        emissiveIntensity: 0.34,
+        roughness: 0.16,
+        metalness: 0.10,
+        side: THREE.FrontSide,
+        transparent: true,
+        opacity: 0.0,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      });
+      this.arcanaFaceMats.push(faceMat);
+
+      const root = new THREE.Group();
+      const slab = new THREE.Mesh(slabGeo, this.arcanaGlassMat);
+      root.add(slab);
+
+      // Front & Back crisp non-mirrored faces so A/K/Q/J reads properly from every 3D angle
+      const frontFace = new THREE.Mesh(facePlaneGeo, faceMat);
+      frontFace.position.z = 0.029;
+      root.add(frontFace);
+
+      const backFace = new THREE.Mesh(facePlaneGeo, faceMat);
+      backFace.position.z = -0.029;
+      backFace.rotation.y = Math.PI;
+      root.add(backFace);
+
+      const frontRim = new THREE.LineLoop(rimLineGeo, this.arcanaRimMat);
+      frontRim.position.z = 0.026;
+      const backRim = new THREE.LineLoop(rimLineGeo, this.arcanaRimMat);
+      backRim.position.z = -0.026;
+      root.add(frontRim, backRim);
+
+      root.scale.setScalar(spec.scale);
+      this.arcanaGroup.add(root);
+
+      this.arcanaCards.push({
+        root,
+        ox: spec.ox,
+        oy: spec.oy,
+        oz: spec.oz,
+        phase: i * 1.43 + 0.5,
+        fullSpin: spec.fullSpin,
+        spinDir: i % 2 === 0 ? 1 : -1,
+      });
+    }
+
+    this.arcanaGroup.visible = false;
+    this.scene.add(this.arcanaGroup);
+  }
+
   _emitTitle(force = false) {
     if (!this.onTitleChange) return;
     const activePalIdx = this.paletteClock.blend > 0.55 ? this.paletteClock.next : this.paletteClock.current;
@@ -6253,6 +7330,9 @@ export class DreamscapeEngine {
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
     this.backdropMat.uniforms.uResolution.value.set(w, h);
+    if (this.pondRippleMat) {
+      this.pondRippleMat.uniforms.uResolution.value.set(w, h);
+    }
   }
 
   _afterDraw(cb) {
@@ -6383,6 +7463,7 @@ export class DreamscapeEngine {
     const wPollen = this.atmosWeights.pollen;
     const wGlyphDust = this.atmosWeights.glyphDust;
     const wGoldLeaf = this.atmosWeights.goldLeaf;
+    const wPondRipples = this.atmosWeights.pondRipples;
 
     // 2. Update Layer 1 GLSL Canvas Backdrop Uniforms (Clock 1 + 3 Asynchronous Off-Center Breathing Focals)
     const aspectX = THREE.MathUtils.clamp(
@@ -6905,6 +7986,15 @@ export class DreamscapeEngine {
         this.goldLeafMesh.setMatrixAt(i, this._dummy.matrix);
       }
       this.goldLeafMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // 4M. ATMOS: Top-Down Pond Water Droplets & Ripples (calm concentric rings + glistening drop splashes over Layer 1)
+    this.pondRippleMesh.visible = wPondRipples > 0.01;
+    if (this.pondRippleMesh.visible) {
+      this.pondRippleMat.uniforms.uTime.value = t;
+      this.pondRippleMat.uniforms.uOpacity.value = wPondRipples * 0.92;
+      this.pondRippleMat.uniforms.uColorA.value.copy(this._curRim);
+      this.pondRippleMat.uniforms.uColorB.value.copy(this._curKey);
     }
 
     // 5. Compute strict zero-overlap Layer 3 Subject weights & off-center slow-glide paths (Clock 3, 0..18; world 5 = Open Vista)
@@ -7793,6 +8883,108 @@ export class DreamscapeEngine {
           d.topHinge.rotation.x = openAng * 0.5;
           d.botHinge.rotation.x = -openAng * 0.5;
         }
+      }
+    }
+
+    // World 19: Woodland Autumn (maple leaves, oak/birch leaves & capped acorns drifting in non-overlapping breezy lanes)
+    const wWoodland = this.worldWeights[19];
+    this.woodlandGroup.visible = wWoodland > 0.008;
+    if (this.woodlandGroup.visible) {
+      const anch = this._getWorldAnchor(19);
+      const acornDepth = wWoodland > 0.86;
+
+      // Natural autumn hues softly tinted (~16%) by the active palette so foliage harmonizes with every backdrop
+      for (let m = 0; m < this.woodlandLeafMats.length; m++) {
+        const entry = this.woodlandLeafMats[m];
+        entry.mat.opacity = wWoodland * 0.84;
+        entry.mat.color.copy(entry.baseHex).lerp(this._curKey, 0.15).lerp(this._curRim, 0.06);
+        entry.mat.emissive.copy(entry.emissiveHex).lerp(this._curKey, 0.22);
+      }
+
+      this.woodlandStemMat.opacity = wWoodland * 0.86;
+      this.acornNutMat.opacity = wWoodland * 0.90;
+      this.acornNutMat.depthWrite = acornDepth;
+      this.acornNutMat.emissive.copy(this._curKey).multiplyScalar(0.16);
+
+      this.acornCapMat.opacity = wWoodland * 0.92;
+      this.acornCapMat.depthWrite = acornDepth;
+      this.acornCapMat.emissive.copy(this._curRim).multiplyScalar(0.10);
+
+      const baseX = anch.x * 0.36;
+      const baseY = anch.y * 0.34;
+      const baseZ = -6.8 + Math.sin(t * 0.045) * 1.1;
+
+      for (let i = 0; i < this.woodlandItems.length; i++) {
+        const item = this.woodlandItems[i];
+        // Gentle constrained breeze sway so wide stratified lanes stay strictly non-overlapping
+        const driftX = Math.sin(t * item.swayFreqX + item.phase) * 0.72;
+        const driftY = Math.cos(t * item.swayFreqY + item.phase * 1.1) * 0.44;
+        const driftZ = Math.sin(t * 0.11 + item.phase) * 0.55;
+
+        item.root.position.set(
+          baseX + item.ox * stageScaleX + driftX,
+          baseY + item.oy + driftY,
+          baseZ + item.oz + driftZ
+        );
+
+        if (item.isAcorn) {
+          item.root.rotation.set(
+            Math.sin(t * 0.22 + item.phase) * 0.55 + t * item.spinX * 0.5,
+            t * item.spinY + item.phase,
+            Math.cos(t * 0.18 + item.phase) * 0.38
+          );
+        } else {
+          // Graceful breezy leaf flutter & slow aerodynamic rocking
+          item.root.rotation.set(
+            Math.sin(t * 0.34 + item.phase) * 0.68 + t * item.spinX * 0.35,
+            t * item.spinY + Math.cos(t * 0.26 + item.phase) * 0.45,
+            Math.sin(t * 0.29 + item.phase * 0.8) * 0.62 + t * item.spinZ * 0.25
+          );
+        }
+      }
+    }
+
+    // World 20: Translucent Glass Playing Cards (8 beveled crystal A/K/Q/J cards across wide non-overlapping lanes)
+    const wArcana = this.worldWeights[20];
+    this.arcanaGroup.visible = wArcana > 0.008;
+    if (this.arcanaGroup.visible) {
+      const anch = this._getWorldAnchor(20);
+
+      // Glass slab stays delicate & luminous so Layer 1 & 2 shimmer gently through every card
+      this.arcanaGlassMat.opacity = wArcana * 0.28;
+      this.arcanaGlassMat.emissive.copy(this._curRim).lerp(this._eclipseGold, 0.55).multiplyScalar(0.24);
+
+      this.arcanaRimMat.opacity = wArcana * 0.54;
+      this.arcanaRimMat.color.copy(this._eclipseGold).lerp(this._curRim, 0.28);
+
+      const faceOpacity = wArcana * 0.80;
+      for (let m = 0; m < this.arcanaFaceMats.length; m++) {
+        this.arcanaFaceMats[m].opacity = faceOpacity;
+      }
+
+      const baseX = anch.x * 0.34;
+      const baseY = anch.y * 0.32;
+      const baseZ = -7.0 + Math.sin(t * 0.042) * 1.0;
+
+      for (let i = 0; i < this.arcanaCards.length; i++) {
+        const card = this.arcanaCards[i];
+        // Stately constrained float so cards never cross or stack over one another
+        const driftX = Math.sin(t * 0.13 + card.phase) * 0.58;
+        const driftY = Math.cos(t * 0.15 + card.phase * 1.15) * 0.38;
+        const driftZ = Math.sin(t * 0.10 + card.phase) * 0.45;
+
+        card.root.position.set(
+          baseX + card.ox * stageScaleX + driftX,
+          baseY + card.oy + driftY,
+          baseZ + card.oz + driftZ
+        );
+
+        const yaw = card.fullSpin
+          ? t * 0.16 * card.spinDir + card.phase
+          : Math.sin(t * 0.22 + card.phase) * 0.56;
+        const pitch = Math.sin(t * 0.19 + card.phase * 0.8) * 0.22;
+        const roll = Math.cos(t * 0.14 + card.phase * 1.2) * 0.14;
+        card.root.rotation.set(pitch, yaw, roll);
       }
     }
   }
