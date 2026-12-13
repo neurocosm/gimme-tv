@@ -2251,7 +2251,7 @@ const MANTA_FRAGMENT_SHADER = `
   }
 `;
 
-// Living Star-Map Constellation Line Shader (slowly breathing gossamer starlight edges)
+// Living Star-Map Constellation Line Shader (continuous shimmering gossamer starlight edges that never blink out)
 const CONSTELLATION_LINE_VERTEX_SHADER = `
   attribute float aProgress;
   attribute float aSeed;
@@ -2273,10 +2273,59 @@ const CONSTELLATION_LINE_FRAGMENT_SHADER = `
   uniform vec3 uColorB;
   uniform float uOpacity;
   void main() {
-    float wave = 0.55 + 0.45 * sin(vProgress * 6.28318 - uTime * 0.65 + vSeed * 19.0);
-    float breathe = 0.48 + 0.52 * sin(uTime * 0.28 + vSeed * 11.3);
-    vec3 col = mix(uColorA, uColorB, vProgress * 0.6 + 0.2 * wave);
-    float alpha = clamp(wave * breathe * uOpacity, 0.0, 0.78);
+    float wave = 0.68 + 0.32 * sin(vProgress * 6.28318 - uTime * 0.58 + vSeed * 19.0);
+    float breathe = 0.62 + 0.30 * sin(uTime * 0.26 + vSeed * 11.3);
+    vec3 col = mix(uColorA, uColorB, vProgress * 0.55 + 0.22 * wave);
+    float alpha = clamp(wave * breathe * uOpacity, 0.0, 0.82);
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+// Real-Sky Constellation Star Shader (per-star apparent magnitude, true spectral tints & crisp 4-point diffraction flares)
+const CONSTELLATION_STAR_VERTEX_SHADER = `
+  attribute float aSize;
+  attribute vec3 aColor;
+  attribute float aPhase;
+  attribute float aFlare;
+  uniform float uTime;
+  uniform float uPixelRatio;
+  varying vec3 vColor;
+  varying float vFlare;
+  varying float vTwinkle;
+  void main() {
+    vColor = aColor;
+    vFlare = aFlare;
+    float tw = 0.88 + 0.12 * sin(uTime * 1.45 + aPhase) * cos(uTime * 0.72 + aPhase * 1.7);
+    vTwinkle = tw;
+    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mvPosition;
+    gl_PointSize = clamp(aSize * tw * uPixelRatio * (340.0 / max(-mvPosition.z, 1.0)), 7.0, 96.0);
+  }
+`;
+
+const CONSTELLATION_STAR_FRAGMENT_SHADER = `
+  precision highp float;
+  varying vec3 vColor;
+  varying float vFlare;
+  varying float vTwinkle;
+  uniform float uOpacity;
+  void main() {
+    vec2 uv = gl_PointCoord - 0.5;
+    float d = length(uv);
+    float edgeMask = smoothstep(0.5, 0.32, d);
+    if (edgeMask <= 0.001) discard;
+
+    // Luminous pinpoint core + soft atmospheric bloom halo
+    float core = exp(-d * d * 155.0);
+    float halo = exp(-d * d * 22.0) * 0.78;
+    // Delicate 4-point celestial diffraction rays on brighter 1st-magnitude anchor stars
+    float spikeH = exp(-abs(uv.y) * 34.0) * exp(-abs(uv.x) * 6.4);
+    float spikeV = exp(-abs(uv.x) * 34.0) * exp(-abs(uv.y) * 6.4);
+    float flare = (spikeH + spikeV) * vFlare * 0.62;
+
+    float intensity = (core * 1.15 + halo + flare) * edgeMask;
+    vec3 col = mix(vColor, vec3(1.0, 0.99, 0.97), clamp(core * 0.88 + flare * 0.35, 0.0, 1.0));
+    float alpha = clamp(intensity * vTwinkle * uOpacity, 0.0, 1.0);
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -4853,65 +4902,165 @@ export class DreamscapeEngine {
     this.scene.add(this.heartsGroup);
   }
 
-  // 3D WORLD 11: Living Star-Map Constellations (5 mythic/geometric star patterns + gossamer astrolabe arcs)
+  // 3D WORLD 11: Real-Sky Star-Map Constellations (8 iconic astronomically recognizable constellations
+  // with authentic star geometry, apparent magnitudes, real spectral tints & gossamer astrolabe arcs)
   _initConstellations() {
     this.constellationGroup = new THREE.Group();
     this.constellationItems = [];
 
-    // 5 spacious celestial constellations evenly spaced horizontally with a shared gentle left-to-right speed
-    // so they glide smoothly opposite to right-to-left moons and NEVER overtake or overlap one another
+    // Authentic stellar spectral tints (O/B sapphire-white, A pure white, F cream-gold, K amber-orange, M ruby-orange)
+    const S_BLUE   = '#b8dcff';
+    const S_WHITE  = '#f4f8ff';
+    const S_CREAM  = '#fff3d6';
+    const S_GOLD   = '#ffd28a';
+    const S_ORANGE = '#ff9c63';
+    const S_RUBY   = '#ff744d';
+    const S_NEBULA = '#f5b8e8';
+
+    // 8 instantly recognizable real constellations evenly spaced 5.5 units apart across an extended celestial
+    // panorama so 3-4 glide across the screen at once with generous dark sky between them (never overlapping)
+    // Each star entry: [x, y, z, size(magnitude), hexColor, flare(0..1)]
     const defs = [
       {
-        // Cygnus / Celestial Swan
-        offset: [-8.8, -0.7, -8.4],
-        driftSpeed: 0.19,
-        lanePref: -1,
+        // Leo (The Lion — iconic backwards "?" Sickle head & triangle hindquarters)
+        name: 'Leo',
+        offset: [-19.25, 1.45, -10.4],
+        driftSpeed: 0.24,
+        lanePref: 1,
         stars: [
-          [0.0, 2.1, 0.0], [0.0, 0.5, 0.2], [0.0, -1.6, -0.1],
-          [-2.1, 0.35, 0.3], [-1.0, 0.5, 0.15], [1.1, 0.6, 0.1], [2.2, 0.2, -0.2],
+          [-1.38, -0.58, 0.06, 1.32, S_BLUE,   0.92], // 0: Regulus (bright sapphire heart)
+          [-1.44,  0.08, 0.02, 0.74, S_WHITE,  0.18], // 1: Eta Leonis
+          [-1.12,  0.64, 0.04, 1.06, S_GOLD,   0.62], // 2: Algieba (golden-orange giant)
+          [-1.32,  1.18, 0.00, 0.72, S_CREAM,  0.15], // 3: Adhafera
+          [-1.76,  1.38, -0.02, 0.76, S_GOLD,  0.20], // 4: Rasalas
+          [-2.08,  1.02, -0.04, 0.80, S_GOLD,  0.24], // 5: Algenubi
+          [ 0.64,  0.54, 0.03, 0.90, S_WHITE,  0.40], // 6: Zosma
+          [ 0.60, -0.44, -0.02, 0.76, S_WHITE, 0.20], // 7: Chertan
+          [ 2.02, -0.06, 0.05, 1.12, S_BLUE,   0.72], // 8: Denebola (bright tail star)
         ],
-        edges: [[0, 1], [1, 2], [3, 4], [4, 1], [1, 5], [5, 6]],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [2, 6], [0, 7], [6, 7], [6, 8], [7, 8]],
       },
       {
-        // Cassiopeia / Crown
-        offset: [-4.4, 1.85, -10.8],
-        driftSpeed: 0.19,
+        // Scorpius (The Scorpion — three-pronged claws, fiery red Antares & sweeping J-hook stinger)
+        name: 'Scorpius',
+        offset: [-13.75, -1.55, -9.6],
+        driftSpeed: 0.24,
         lanePref: -1,
         stars: [
-          [-2.0, 0.45, 0.0], [-0.95, -0.4, 0.2], [0.1, 0.35, -0.1], [1.05, -0.5, 0.15], [2.1, 0.4, -0.2],
+          [-1.66,  1.38, 0.02, 0.88, S_BLUE,   0.35], // 0: Graffias (Acrab)
+          [-1.92,  0.80, 0.04, 0.94, S_BLUE,   0.45], // 1: Dschubba
+          [-1.76,  0.22, 0.00, 0.76, S_BLUE,   0.20], // 2: Pi Scorpii
+          [-1.12,  0.84, 0.03, 0.76, S_WHITE,  0.20], // 3: Sigma Scorpii (Alniyat)
+          [-0.60,  0.62, 0.08, 1.44, S_RUBY,   1.00], // 4: Antares (fiery red supergiant heart!)
+          [-0.26,  0.20, 0.02, 0.78, S_BLUE,   0.22], // 5: Tau Scorpii
+          [ 0.10, -0.46, 0.00, 0.92, S_GOLD,   0.42], // 6: Epsilon Scorpii (Larawag)
+          [ 0.50, -1.24, -0.02, 0.80, S_CREAM, 0.22], // 7: Zeta Scorpii
+          [ 1.18, -1.44, 0.02, 0.98, S_CREAM,  0.52], // 8: Sargas
+          [ 1.82, -1.04, 0.06, 1.24, S_BLUE,   0.85], // 9: Shaula (bright stinger!)
+          [ 1.58, -0.82, 0.03, 0.84, S_BLUE,   0.30], // 10: Lesath
+        ],
+        edges: [[0, 3], [1, 3], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10]],
+      },
+      {
+        // Cassiopeia (The Queen — unmistakable crisp asymmetric "W")
+        name: 'Cassiopeia',
+        offset: [-8.25, 1.75, -10.8],
+        driftSpeed: 0.24,
+        lanePref: 1,
+        stars: [
+          [-2.08,  0.38, 0.03, 1.00, S_CREAM,  0.55], // 0: Caph
+          [-1.08, -0.52, 0.06, 1.12, S_GOLD,   0.72], // 1: Schedar (warm K0 giant)
+          [ 0.02,  0.24, 0.05, 1.08, S_BLUE,   0.68], // 2: Gamma Cassiopeiae
+          [ 0.98, -0.58, 0.02, 0.92, S_WHITE,  0.42], // 3: Ruchbah
+          [ 2.12,  0.16, 0.00, 0.82, S_BLUE,   0.26], // 4: Segin
         ],
         edges: [[0, 1], [1, 2], [2, 3], [3, 4]],
       },
       {
-        // Lyra / Harp
-        offset: [0.0, -2.05, -9.6],
-        driftSpeed: 0.19,
+        // The Big Dipper (Ursa Major — iconic 7-star ladle; Dubhe & Merak point up toward Polaris!)
+        name: 'Big Dipper',
+        offset: [-2.75, -1.30, -9.2],
+        driftSpeed: 0.24,
         lanePref: -1,
         stars: [
-          [0.0, 1.45, 0.1], [-0.8, 0.42, 0.2], [0.72, 0.32, -0.1], [-0.52, -1.05, 0.15], [0.8, -1.15, -0.15],
+          [-2.35,  0.30, 0.04, 1.10, S_BLUE,   0.68], // 0: Alkaid (handle tip)
+          [-1.50,  0.68, 0.05, 1.04, S_WHITE,  0.58], // 1: Mizar (handle bend)
+          [-0.74,  0.50, 0.07, 1.18, S_WHITE,  0.78], // 2: Alioth (brightest Big Dipper star)
+          [-0.02,  0.14, 0.02, 0.72, S_WHITE,  0.18], // 3: Megrez (famously dimmer bowl join)
+          [ 0.30, -0.78, 0.00, 0.94, S_WHITE,  0.44], // 4: Phecda (lower inner bowl)
+          [ 1.52, -0.66, 0.03, 1.02, S_BLUE,   0.56], // 5: Merak (lower pointer star)
+          [ 1.76,  0.36, 0.08, 1.22, S_GOLD,   0.84], // 6: Dubhe (warm golden upper pointer star!)
         ],
-        edges: [[0, 1], [0, 2], [1, 2], [1, 3], [2, 4], [3, 4]],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 3]],
       },
       {
-        // Orion / Celestial Bow
-        offset: [4.4, 1.35, -12.0],
-        driftSpeed: 0.19,
-        lanePref: -1,
+        // The Little Dipper (Ursa Minor — compact curved ladle anchored by radiant Polaris!)
+        name: 'Little Dipper',
+        offset: [2.75, 1.70, -10.2],
+        driftSpeed: 0.24,
+        lanePref: 1,
         stars: [
-          [-1.2, 1.65, 0.0], [1.15, 1.45, -0.2], [-0.52, 0.05, 0.2], [0.0, 0.0, 0.25], [0.52, -0.05, 0.2],
-          [-1.05, -1.55, -0.1], [1.2, -1.45, 0.1],
+          [-1.72,  0.78, 0.08, 1.32, S_CREAM,  0.96], // 0: Polaris (radiant North Star beacon!)
+          [-0.98,  0.56, 0.03, 0.64, S_BLUE,   0.12], // 1: Yildun
+          [-0.32,  0.20, 0.00, 0.66, S_CREAM,  0.14], // 2: Epsilon UMi
+          [ 0.28, -0.14, -0.02, 0.66, S_WHITE, 0.14], // 3: Zeta UMi
+          [ 0.46, -0.82, -0.04, 0.56, S_CREAM, 0.08], // 4: Eta UMi (faintest bowl corner)
+          [ 1.20, -0.64, 0.02, 0.84, S_WHITE,  0.32], // 5: Pherkad
+          [ 1.12,  0.14, 0.06, 1.10, S_ORANGE, 0.72], // 6: Kochab (warm orange Guardian of the Pole!)
         ],
-        edges: [[0, 2], [1, 4], [2, 3], [3, 4], [2, 5], [4, 6], [0, 1], [5, 6]],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 3]],
       },
       {
-        // Draco / Astral Serpent
-        offset: [8.8, -1.45, -13.0],
-        driftSpeed: 0.19,
+        // Orion (The Hunter — Betelgeuse, Bellatrix, crisp 3-star Belt, rosy Sword Nebula & Rigel!)
+        name: 'Orion',
+        offset: [8.25, -1.15, -11.0],
+        driftSpeed: 0.24,
         lanePref: -1,
         stars: [
-          [-2.1, -0.55, 0.0], [-1.25, 0.32, 0.2], [-0.2, 0.78, -0.1], [0.9, 0.22, 0.2], [1.65, -0.42, 0.0], [2.35, 0.18, -0.2],
+          [-1.08,  1.56, 0.08, 1.42, S_RUBY,   1.00], // 0: Betelgeuse (fiery red-orange shoulder!)
+          [ 0.98,  1.32, 0.04, 1.06, S_BLUE,   0.64], // 1: Bellatrix (blue-white shoulder)
+          [-0.08,  2.02, 0.00, 0.72, S_BLUE,   0.18], // 2: Meissa (head)
+          [-0.46, -0.10, 0.05, 1.04, S_BLUE,   0.60], // 3: Alnitak (left belt)
+          [ 0.02,  0.02, 0.06, 1.14, S_BLUE,   0.74], // 4: Alnilam (bright center belt)
+          [ 0.48,  0.14, 0.04, 0.96, S_BLUE,   0.48], // 5: Mintaka (right belt)
+          [-0.90, -1.62, 0.03, 0.98, S_BLUE,   0.52], // 6: Saiph (left foot)
+          [ 1.14, -1.52, 0.09, 1.44, S_BLUE,   1.00], // 7: Rigel (brilliant sapphire-white foot!)
+          [-0.18, -0.60, 0.04, 0.80, S_NEBULA, 0.34], // 8: Orion Nebula (M42 soft rosy sword glow)
+          [-0.14, -0.94, 0.02, 0.72, S_BLUE,   0.18], // 9: Hatysa (sword tip)
         ],
-        edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]],
+        edges: [[0, 2], [1, 2], [0, 1], [0, 3], [1, 5], [3, 4], [4, 5], [3, 6], [5, 7], [6, 7], [4, 8], [8, 9]],
+      },
+      {
+        // Cygnus (The Northern Cross / Celestial Swan — soaring Deneb to golden Albireo)
+        name: 'Cygnus',
+        offset: [13.75, 1.50, -10.0],
+        driftSpeed: 0.24,
+        lanePref: 1,
+        stars: [
+          [ 0.00,  2.02, 0.08, 1.36, S_WHITE,  0.96], // 0: Deneb (brilliant luminous tail star!)
+          [ 0.00,  0.42, 0.05, 1.06, S_CREAM,  0.62], // 1: Sadr (central heart)
+          [ 0.00, -1.78, 0.03, 0.92, S_GOLD,   0.46], // 2: Albireo (warm golden beak)
+          [-1.24,  0.66, 0.04, 0.96, S_GOLD,   0.48], // 3: Gienah (inner left wing)
+          [-2.28,  0.18, 0.00, 0.74, S_CREAM,  0.18], // 4: Zeta Cygni (outer left wing)
+          [ 1.22,  0.72, 0.04, 0.92, S_BLUE,   0.42], // 5: Fawaris / Delta (inner right wing)
+          [ 2.22,  0.36, 0.00, 0.72, S_CREAM,  0.16], // 6: Kappa Cygni (outer right wing)
+        ],
+        edges: [[0, 1], [1, 2], [4, 3], [3, 1], [1, 5], [5, 6]],
+      },
+      {
+        // Crux (The Southern Cross — jewel-like kite cross with red Gacrux & sapphire Acrux)
+        name: 'Crux',
+        offset: [19.25, -1.60, -9.8],
+        driftSpeed: 0.24,
+        lanePref: -1,
+        stars: [
+          [ 0.08,  1.48, 0.06, 1.22, S_ORANGE, 0.84], // 0: Gacrux (warm red-orange top!)
+          [-0.14, -1.48, 0.08, 1.36, S_BLUE,   0.96], // 1: Acrux (brilliant blue-white foot!)
+          [ 1.06,  0.24, 0.06, 1.26, S_BLUE,   0.88], // 2: Mimosa (bright east arm)
+          [-0.98,  0.44, 0.03, 0.92, S_BLUE,   0.42], // 3: Imai (west arm)
+          [-0.48, -0.36, 0.01, 0.68, S_GOLD,   0.16], // 4: Ginan (Epsilon Crucis tucked inside!)
+        ],
+        edges: [[0, 1], [2, 3]],
       },
     ];
 
@@ -4924,13 +5073,19 @@ export class DreamscapeEngine {
       const lineProgress = [];
       const lineSeeds = [];
       const starPositions = [];
+      const starSizes = [];
       const starColors = [];
+      const starPhases = [];
+      const starFlares = [];
 
       for (let s = 0; s < def.stars.length; s++) {
-        const st = def.stars[s];
-        starPositions.push(st[0], st[1], st[2]);
-        c.setHSL(0.54 + (d % 2) * 0.06 - 0.04 * (s % 2), 0.35, 0.92);
+        const [sx, sy, sz, sSize, sHex, sFlare] = def.stars[s];
+        starPositions.push(sx, sy, sz);
+        starSizes.push(sSize);
+        c.set(sHex);
         starColors.push(c.r, c.g, c.b);
+        starPhases.push(d * 2.13 + s * 1.37);
+        starFlares.push(sFlare);
       }
       for (let e = 0; e < def.edges.length; e++) {
         const [aIdx, bIdx] = def.edges[e];
@@ -4965,17 +5120,22 @@ export class DreamscapeEngine {
 
       const starGeo = new THREE.BufferGeometry();
       starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3));
-      starGeo.setAttribute('color', new THREE.Float32BufferAttribute(starColors, 3));
+      starGeo.setAttribute('aSize', new THREE.Float32BufferAttribute(starSizes, 1));
+      starGeo.setAttribute('aColor', new THREE.Float32BufferAttribute(starColors, 3));
+      starGeo.setAttribute('aPhase', new THREE.Float32BufferAttribute(starPhases, 1));
+      starGeo.setAttribute('aFlare', new THREE.Float32BufferAttribute(starFlares, 1));
 
-      const starMat = new THREE.PointsMaterial({
-        map: this.glowTex,
-        size: 0.80,
-        sizeAttenuation: true,
-        vertexColors: true,
+      const starMat = new THREE.ShaderMaterial({
+        vertexShader: CONSTELLATION_STAR_VERTEX_SHADER,
+        fragmentShader: CONSTELLATION_STAR_FRAGMENT_SHADER,
         transparent: true,
-        opacity: 0.0,
-        blending: THREE.AdditiveBlending,
         depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uTime: { value: 0 },
+          uPixelRatio: { value: this.renderer ? this.renderer.getPixelRatio() : 1.0 },
+          uOpacity: { value: 0.0 },
+        },
       });
       const stars = new THREE.Points(starGeo, starMat);
       itemGroup.add(stars);
@@ -4983,6 +5143,7 @@ export class DreamscapeEngine {
       itemGroup.position.set(def.offset[0], def.offset[1], def.offset[2]);
       this.constellationGroup.add(itemGroup);
       this.constellationItems.push({
+        name: def.name,
         group: itemGroup,
         lineMat,
         starMat,
@@ -8597,20 +8758,21 @@ export class DreamscapeEngine {
       const bgMoonX = (this._backdropMoonNdcX || 0) * 11.2 * stageScaleX - 0.8;
       const bgMoonY = (this._backdropMoonNdcY || 0.45) * 6.2;
 
-      const wrapHalf = 11.4 * stageScaleX;
+      const wrapHalf = 22.0 * stageScaleX;
       const wrapSpan = wrapHalf * 2.0;
+      const dprNow = this.renderer ? this.renderer.getPixelRatio() : 1.0;
 
       for (let i = 0; i < this.constellationItems.length; i++) {
         const item = this.constellationItems[i];
-        // Continuous serene left-to-right drift (opposite direction to right-to-left moon transit)
+        // Continuous serene left-to-right celestial parade (opposite direction to right-to-left moon transit)
         const rawX = item.baseX * stageScaleX + t * item.driftSpeed;
         const wrappedX = ((((rawX + wrapHalf) % wrapSpan) + wrapSpan) % wrapSpan) - wrapHalf;
 
         // Soft fade at far left/right wrap margins so constellations glide smoothly into and out of view
         const edgeDist = wrapHalf - Math.abs(wrappedX);
-        const edgeFade = THREE.MathUtils.smoothstep(edgeDist, 0.0, 2.8);
+        const edgeFade = THREE.MathUtils.smoothstep(edgeDist, 0.0, 3.6);
 
-        const baseY = item.baseY + Math.cos(t * 0.032 + item.phase) * 0.35;
+        const baseY = item.baseY + Math.cos(t * 0.028 + item.phase) * 0.28;
         let targetAvoidY = 0;
 
         // Helper inline avoidance: smoothly part vertically whenever passing a moon's horizontal corridor
@@ -8641,17 +8803,20 @@ export class DreamscapeEngine {
         // Smoothly damp vertical parting so constellations glide organically around moons without sudden jumps
         item.curOffsetY = THREE.MathUtils.damp(item.curOffsetY, targetAvoidY, 1.4, safeDt);
         const finalY = THREE.MathUtils.clamp(baseY + item.curOffsetY, -4.4, 4.4);
-        const finalZ = item.baseZ + Math.sin(t * 0.028 + item.phase) * 1.1;
+        const finalZ = item.baseZ + Math.sin(t * 0.024 + item.phase) * 0.85;
 
         item.group.position.set(wrappedX, finalY, finalZ);
-        item.group.rotation.y = Math.sin(t * 0.03 + item.phase) * 0.08;
+        // Ultra-gentle yaw keeps real star-chart geometry crisp & instantly recognizable without skewing
+        item.group.rotation.y = Math.sin(t * 0.024 + item.phase) * 0.032;
 
         const vis = wConst * edgeFade;
         item.lineMat.uniforms.uTime.value = t;
-        item.lineMat.uniforms.uOpacity.value = vis * 0.68;
+        item.lineMat.uniforms.uOpacity.value = vis * 0.72;
         item.lineMat.uniforms.uColorA.value.copy(this._eclipseGold).lerp(this._curKey, 0.35);
         item.lineMat.uniforms.uColorB.value.copy(this._curRim).lerp(this._whiteColor, 0.35);
-        item.starMat.opacity = vis * 0.96;
+        item.starMat.uniforms.uTime.value = t;
+        item.starMat.uniforms.uPixelRatio.value = dprNow;
+        item.starMat.uniforms.uOpacity.value = vis * 0.98;
       }
 
       this.constellationGroup.position.set(0, 0, 0);
