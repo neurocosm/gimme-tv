@@ -84,7 +84,7 @@ function updateClock() {
  * Current Application Build Version (Updated with every release & feature update)
  * Format: v1.MMDDYYYY.HHmm (Eastern Time — America/New_York)
  */
-export const APP_BUILD_VERSION = 'v1.12132026.0723';
+export const APP_BUILD_VERSION = 'v1.12132026.2022';
 
 function formatBuildStamp() {
   return APP_BUILD_VERSION;

@@ -2273,10 +2273,10 @@ const CONSTELLATION_LINE_FRAGMENT_SHADER = `
   uniform vec3 uColorB;
   uniform float uOpacity;
   void main() {
-    float wave = 0.68 + 0.32 * sin(vProgress * 6.28318 - uTime * 0.58 + vSeed * 19.0);
-    float breathe = 0.62 + 0.30 * sin(uTime * 0.26 + vSeed * 11.3);
+    float wave = 0.68 + 0.32 * sin(vProgress * 6.28318 - uTime * 0.52 + vSeed * 19.0);
+    float breathe = 0.64 + 0.28 * sin(uTime * 0.24 + vSeed * 11.3);
     vec3 col = mix(uColorA, uColorB, vProgress * 0.55 + 0.22 * wave);
-    float alpha = clamp(wave * breathe * uOpacity, 0.0, 0.82);
+    float alpha = clamp(wave * breathe * uOpacity, 0.0, 0.56);
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -4902,10 +4902,13 @@ export class DreamscapeEngine {
     this.scene.add(this.heartsGroup);
   }
 
-  // 3D WORLD 11: Real-Sky Star-Map Constellations (8 iconic astronomically recognizable constellations
-  // with authentic star geometry, apparent magnitudes, real spectral tints & gossamer astrolabe arcs)
+  // 3D WORLD 11: Real-Sky Circumpolar Star-Map Constellations (8 iconic astronomically recognizable
+  // constellations turning naturally in a loose celestial wheel centered on Polaris / North Star)
   _initConstellations() {
     this.constellationGroup = new THREE.Group();
+    // Single celestial-dome pivot centered on Polaris so all constellations turn naturally with the sky wheel
+    this.constellationWheel = new THREE.Group();
+    this.constellationGroup.add(this.constellationWheel);
     this.constellationItems = [];
 
     // Authentic stellar spectral tints (O/B sapphire-white, A pure white, F cream-gold, K amber-orange, M ruby-orange)
@@ -4917,148 +4920,166 @@ export class DreamscapeEngine {
     const S_RUBY   = '#ff744d';
     const S_NEBULA = '#f5b8e8';
 
-    // 8 instantly recognizable real constellations evenly spaced 5.5 units apart across an extended celestial
-    // panorama so 3-4 glide across the screen at once with generous dark sky between them (never overlapping)
+    // 8 real constellations arranged loosely around Polaris (0, 0) at varied organic radii (never a rigid circle
+    // and never rows): Little Dipper anchors directly on Polaris; Big Dipper & Cassiopeia sit opposite across
+    // the pole (with Dubhe & Merak perpetually pointing straight at Polaris!); outer constellations sweep wide arcs.
     // Each star entry: [x, y, z, size(magnitude), hexColor, flare(0..1)]
+    const DEG = Math.PI / 180;
     const defs = [
       {
-        // Leo (The Lion — iconic backwards "?" Sickle head & triangle hindquarters)
-        name: 'Leo',
-        offset: [-19.25, 1.45, -10.4],
-        driftSpeed: 0.24,
-        lanePref: 1,
+        // The Little Dipper (Ursa Minor — Polaris sits at exact rotational hub (0, 0) while the cup pivots around it!)
+        name: 'Little Dipper',
+        orbitRadius: 0.0,
+        orbitAngle: 0.0,
+        zOffset: 0.25,
+        baseRotZ: 0.0,
+        scale: 1.05,
         stars: [
-          [-1.38, -0.58, 0.06, 1.32, S_BLUE,   0.92], // 0: Regulus (bright sapphire heart)
-          [-1.44,  0.08, 0.02, 0.74, S_WHITE,  0.18], // 1: Eta Leonis
-          [-1.12,  0.64, 0.04, 1.06, S_GOLD,   0.62], // 2: Algieba (golden-orange giant)
-          [-1.32,  1.18, 0.00, 0.72, S_CREAM,  0.15], // 3: Adhafera
-          [-1.76,  1.38, -0.02, 0.76, S_GOLD,  0.20], // 4: Rasalas
-          [-2.08,  1.02, -0.04, 0.80, S_GOLD,  0.24], // 5: Algenubi
-          [ 0.64,  0.54, 0.03, 0.90, S_WHITE,  0.40], // 6: Zosma
-          [ 0.60, -0.44, -0.02, 0.76, S_WHITE, 0.20], // 7: Chertan
-          [ 2.02, -0.06, 0.05, 1.12, S_BLUE,   0.72], // 8: Denebola (bright tail star)
+          [ 0.00,  0.00, 0.14, 1.50, S_CREAM,  1.00], // 0: Polaris (radiant North Star hub!)
+          [ 0.78, -0.22, 0.04, 0.66, S_BLUE,   0.14], // 1: Yildun
+          [ 1.46, -0.58, 0.00, 0.68, S_CREAM,  0.16], // 2: Epsilon UMi
+          [ 2.08, -0.92, -0.02, 0.68, S_WHITE, 0.16], // 3: Zeta UMi
+          [ 2.26, -1.62, -0.04, 0.58, S_CREAM, 0.10], // 4: Eta UMi (faintest bowl corner)
+          [ 3.02, -1.44, 0.02, 0.86, S_WHITE,  0.34], // 5: Pherkad
+          [ 2.94, -0.64, 0.06, 1.14, S_ORANGE, 0.74], // 6: Kochab (warm orange Guardian of the Pole!)
         ],
-        edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [2, 6], [0, 7], [6, 7], [6, 8], [7, 8]],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 3]],
       },
       {
-        // Scorpius (The Scorpion — three-pronged claws, fiery red Antares & sweeping J-hook stinger)
-        name: 'Scorpius',
-        offset: [-13.75, -1.55, -9.6],
-        driftSpeed: 0.24,
-        lanePref: -1,
+        // The Big Dipper (Ursa Major — inner-mid arc; Merak -> Dubhe pointer stars aimed straight at Polaris!)
+        name: 'Big Dipper',
+        orbitRadius: 5.5,
+        orbitAngle: 218 * DEG,
+        zOffset: 0.45,
+        baseRotZ: -0.68, // Locks Merak -> Dubhe pointer vector directly toward Polaris (0, 0)
+        scale: 1.12,
         stars: [
-          [-1.66,  1.38, 0.02, 0.88, S_BLUE,   0.35], // 0: Graffias (Acrab)
-          [-1.92,  0.80, 0.04, 0.94, S_BLUE,   0.45], // 1: Dschubba
-          [-1.76,  0.22, 0.00, 0.76, S_BLUE,   0.20], // 2: Pi Scorpii
-          [-1.12,  0.84, 0.03, 0.76, S_WHITE,  0.20], // 3: Sigma Scorpii (Alniyat)
-          [-0.60,  0.62, 0.08, 1.44, S_RUBY,   1.00], // 4: Antares (fiery red supergiant heart!)
-          [-0.26,  0.20, 0.02, 0.78, S_BLUE,   0.22], // 5: Tau Scorpii
-          [ 0.10, -0.46, 0.00, 0.92, S_GOLD,   0.42], // 6: Epsilon Scorpii (Larawag)
-          [ 0.50, -1.24, -0.02, 0.80, S_CREAM, 0.22], // 7: Zeta Scorpii
-          [ 1.18, -1.44, 0.02, 0.98, S_CREAM,  0.52], // 8: Sargas
-          [ 1.82, -1.04, 0.06, 1.24, S_BLUE,   0.85], // 9: Shaula (bright stinger!)
-          [ 1.58, -0.82, 0.03, 0.84, S_BLUE,   0.30], // 10: Lesath
+          [-2.35,  0.30, 0.04, 1.12, S_BLUE,   0.68], // 0: Alkaid (handle tip)
+          [-1.50,  0.68, 0.05, 1.06, S_WHITE,  0.58], // 1: Mizar (handle bend)
+          [-0.74,  0.50, 0.07, 1.20, S_WHITE,  0.78], // 2: Alioth (brightest Big Dipper star)
+          [-0.02,  0.14, 0.02, 0.74, S_WHITE,  0.18], // 3: Megrez (famously dimmer bowl join)
+          [ 0.30, -0.78, 0.00, 0.96, S_WHITE,  0.44], // 4: Phecda (lower inner bowl)
+          [ 1.52, -0.66, 0.03, 1.04, S_BLUE,   0.56], // 5: Merak (lower pointer star)
+          [ 1.76,  0.36, 0.08, 1.24, S_GOLD,   0.84], // 6: Dubhe (warm golden upper pointer star!)
         ],
-        edges: [[0, 3], [1, 3], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10]],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 3]],
       },
       {
-        // Cassiopeia (The Queen — unmistakable crisp asymmetric "W")
+        // Cassiopeia (The Queen — directly opposite Big Dipper across Polaris, crisp asymmetric "W")
         name: 'Cassiopeia',
-        offset: [-8.25, 1.75, -10.8],
-        driftSpeed: 0.24,
-        lanePref: 1,
+        orbitRadius: 5.1,
+        orbitAngle: 44 * DEG,
+        zOffset: -0.35,
+        baseRotZ: -0.72,
+        scale: 1.06,
         stars: [
-          [-2.08,  0.38, 0.03, 1.00, S_CREAM,  0.55], // 0: Caph
-          [-1.08, -0.52, 0.06, 1.12, S_GOLD,   0.72], // 1: Schedar (warm K0 giant)
-          [ 0.02,  0.24, 0.05, 1.08, S_BLUE,   0.68], // 2: Gamma Cassiopeiae
-          [ 0.98, -0.58, 0.02, 0.92, S_WHITE,  0.42], // 3: Ruchbah
-          [ 2.12,  0.16, 0.00, 0.82, S_BLUE,   0.26], // 4: Segin
+          [-2.08,  0.38, 0.03, 1.02, S_CREAM,  0.55], // 0: Caph
+          [-1.08, -0.52, 0.06, 1.14, S_GOLD,   0.72], // 1: Schedar (warm K0 giant)
+          [ 0.02,  0.24, 0.05, 1.10, S_BLUE,   0.68], // 2: Gamma Cassiopeiae
+          [ 0.98, -0.58, 0.02, 0.94, S_WHITE,  0.42], // 3: Ruchbah
+          [ 2.12,  0.16, 0.00, 0.84, S_BLUE,   0.26], // 4: Segin
         ],
         edges: [[0, 1], [1, 2], [2, 3], [3, 4]],
       },
       {
-        // The Big Dipper (Ursa Major — iconic 7-star ladle; Dubhe & Merak point up toward Polaris!)
-        name: 'Big Dipper',
-        offset: [-2.75, -1.30, -9.2],
-        driftSpeed: 0.24,
-        lanePref: -1,
-        stars: [
-          [-2.35,  0.30, 0.04, 1.10, S_BLUE,   0.68], // 0: Alkaid (handle tip)
-          [-1.50,  0.68, 0.05, 1.04, S_WHITE,  0.58], // 1: Mizar (handle bend)
-          [-0.74,  0.50, 0.07, 1.18, S_WHITE,  0.78], // 2: Alioth (brightest Big Dipper star)
-          [-0.02,  0.14, 0.02, 0.72, S_WHITE,  0.18], // 3: Megrez (famously dimmer bowl join)
-          [ 0.30, -0.78, 0.00, 0.94, S_WHITE,  0.44], // 4: Phecda (lower inner bowl)
-          [ 1.52, -0.66, 0.03, 1.02, S_BLUE,   0.56], // 5: Merak (lower pointer star)
-          [ 1.76,  0.36, 0.08, 1.22, S_GOLD,   0.84], // 6: Dubhe (warm golden upper pointer star!)
-        ],
-        edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 3]],
-      },
-      {
-        // The Little Dipper (Ursa Minor — compact curved ladle anchored by radiant Polaris!)
-        name: 'Little Dipper',
-        offset: [2.75, 1.70, -10.2],
-        driftSpeed: 0.24,
-        lanePref: 1,
-        stars: [
-          [-1.72,  0.78, 0.08, 1.32, S_CREAM,  0.96], // 0: Polaris (radiant North Star beacon!)
-          [-0.98,  0.56, 0.03, 0.64, S_BLUE,   0.12], // 1: Yildun
-          [-0.32,  0.20, 0.00, 0.66, S_CREAM,  0.14], // 2: Epsilon UMi
-          [ 0.28, -0.14, -0.02, 0.66, S_WHITE, 0.14], // 3: Zeta UMi
-          [ 0.46, -0.82, -0.04, 0.56, S_CREAM, 0.08], // 4: Eta UMi (faintest bowl corner)
-          [ 1.20, -0.64, 0.02, 0.84, S_WHITE,  0.32], // 5: Pherkad
-          [ 1.12,  0.14, 0.06, 1.10, S_ORANGE, 0.72], // 6: Kochab (warm orange Guardian of the Pole!)
-        ],
-        edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 3]],
-      },
-      {
-        // Orion (The Hunter — Betelgeuse, Bellatrix, crisp 3-star Belt, rosy Sword Nebula & Rigel!)
-        name: 'Orion',
-        offset: [8.25, -1.15, -11.0],
-        driftSpeed: 0.24,
-        lanePref: -1,
-        stars: [
-          [-1.08,  1.56, 0.08, 1.42, S_RUBY,   1.00], // 0: Betelgeuse (fiery red-orange shoulder!)
-          [ 0.98,  1.32, 0.04, 1.06, S_BLUE,   0.64], // 1: Bellatrix (blue-white shoulder)
-          [-0.08,  2.02, 0.00, 0.72, S_BLUE,   0.18], // 2: Meissa (head)
-          [-0.46, -0.10, 0.05, 1.04, S_BLUE,   0.60], // 3: Alnitak (left belt)
-          [ 0.02,  0.02, 0.06, 1.14, S_BLUE,   0.74], // 4: Alnilam (bright center belt)
-          [ 0.48,  0.14, 0.04, 0.96, S_BLUE,   0.48], // 5: Mintaka (right belt)
-          [-0.90, -1.62, 0.03, 0.98, S_BLUE,   0.52], // 6: Saiph (left foot)
-          [ 1.14, -1.52, 0.09, 1.44, S_BLUE,   1.00], // 7: Rigel (brilliant sapphire-white foot!)
-          [-0.18, -0.60, 0.04, 0.80, S_NEBULA, 0.34], // 8: Orion Nebula (M42 soft rosy sword glow)
-          [-0.14, -0.94, 0.02, 0.72, S_BLUE,   0.18], // 9: Hatysa (sword tip)
-        ],
-        edges: [[0, 2], [1, 2], [0, 1], [0, 3], [1, 5], [3, 4], [4, 5], [3, 6], [5, 7], [6, 7], [4, 8], [8, 9]],
-      },
-      {
-        // Cygnus (The Northern Cross / Celestial Swan — soaring Deneb to golden Albireo)
+        // Cygnus (The Northern Cross / Celestial Swan — soaring along upper-left mid-outer Milky Way arc)
         name: 'Cygnus',
-        offset: [13.75, 1.50, -10.0],
-        driftSpeed: 0.24,
-        lanePref: 1,
+        orbitRadius: 7.4,
+        orbitAngle: 116 * DEG,
+        zOffset: -0.65,
+        baseRotZ: -0.42,
+        scale: 1.08,
         stars: [
-          [ 0.00,  2.02, 0.08, 1.36, S_WHITE,  0.96], // 0: Deneb (brilliant luminous tail star!)
-          [ 0.00,  0.42, 0.05, 1.06, S_CREAM,  0.62], // 1: Sadr (central heart)
-          [ 0.00, -1.78, 0.03, 0.92, S_GOLD,   0.46], // 2: Albireo (warm golden beak)
-          [-1.24,  0.66, 0.04, 0.96, S_GOLD,   0.48], // 3: Gienah (inner left wing)
-          [-2.28,  0.18, 0.00, 0.74, S_CREAM,  0.18], // 4: Zeta Cygni (outer left wing)
-          [ 1.22,  0.72, 0.04, 0.92, S_BLUE,   0.42], // 5: Fawaris / Delta (inner right wing)
-          [ 2.22,  0.36, 0.00, 0.72, S_CREAM,  0.16], // 6: Kappa Cygni (outer right wing)
+          [ 0.00,  2.02, 0.08, 1.38, S_WHITE,  0.96], // 0: Deneb (brilliant luminous tail star!)
+          [ 0.00,  0.42, 0.05, 1.08, S_CREAM,  0.62], // 1: Sadr (central heart)
+          [ 0.00, -1.78, 0.03, 0.94, S_GOLD,   0.46], // 2: Albireo (warm golden beak)
+          [-1.24,  0.66, 0.04, 0.98, S_GOLD,   0.48], // 3: Gienah (inner left wing)
+          [-2.28,  0.18, 0.00, 0.76, S_CREAM,  0.18], // 4: Zeta Cygni (outer left wing)
+          [ 1.22,  0.72, 0.04, 0.94, S_BLUE,   0.42], // 5: Fawaris / Delta (inner right wing)
+          [ 2.22,  0.36, 0.00, 0.74, S_CREAM,  0.16], // 6: Kappa Cygni (outer right wing)
         ],
         edges: [[0, 1], [1, 2], [4, 3], [3, 1], [1, 5], [5, 6]],
       },
       {
-        // Crux (The Southern Cross — jewel-like kite cross with red Gacrux & sapphire Acrux)
-        name: 'Crux',
-        offset: [19.25, -1.60, -9.8],
-        driftSpeed: 0.24,
-        lanePref: -1,
+        // Leo (The Lion — iconic backwards "?" Sickle & triangle hindquarters on a loose wide western arc)
+        name: 'Leo',
+        orbitRadius: 8.7,
+        orbitAngle: 168 * DEG,
+        zOffset: 0.70,
+        baseRotZ: 0.24,
+        scale: 1.06,
         stars: [
-          [ 0.08,  1.48, 0.06, 1.22, S_ORANGE, 0.84], // 0: Gacrux (warm red-orange top!)
-          [-0.14, -1.48, 0.08, 1.36, S_BLUE,   0.96], // 1: Acrux (brilliant blue-white foot!)
-          [ 1.06,  0.24, 0.06, 1.26, S_BLUE,   0.88], // 2: Mimosa (bright east arm)
-          [-0.98,  0.44, 0.03, 0.92, S_BLUE,   0.42], // 3: Imai (west arm)
-          [-0.48, -0.36, 0.01, 0.68, S_GOLD,   0.16], // 4: Ginan (Epsilon Crucis tucked inside!)
+          [-1.38, -0.58, 0.06, 1.34, S_BLUE,   0.92], // 0: Regulus (bright sapphire heart)
+          [-1.44,  0.08, 0.02, 0.76, S_WHITE,  0.18], // 1: Eta Leonis
+          [-1.12,  0.64, 0.04, 1.08, S_GOLD,   0.62], // 2: Algieba (golden-orange giant)
+          [-1.32,  1.18, 0.00, 0.74, S_CREAM,  0.15], // 3: Adhafera
+          [-1.76,  1.38, -0.02, 0.78, S_GOLD,  0.20], // 4: Rasalas
+          [-2.08,  1.02, -0.04, 0.82, S_GOLD,  0.24], // 5: Algenubi
+          [ 0.64,  0.54, 0.03, 0.92, S_WHITE,  0.40], // 6: Zosma
+          [ 0.60, -0.44, -0.02, 0.78, S_WHITE, 0.20], // 7: Chertan
+          [ 2.02, -0.06, 0.05, 1.14, S_BLUE,   0.72], // 8: Denebola (bright tail star)
+        ],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [2, 6], [0, 7], [6, 7], [6, 8], [7, 8]],
+      },
+      {
+        // Scorpius (The Scorpion — wide southern outer arc with fiery red Antares & sweeping J-hook stinger)
+        name: 'Scorpius',
+        orbitRadius: 9.6,
+        orbitAngle: 266 * DEG,
+        zOffset: -0.45,
+        baseRotZ: 0.16,
+        scale: 1.08,
+        stars: [
+          [-1.66,  1.38, 0.02, 0.90, S_BLUE,   0.35], // 0: Graffias (Acrab)
+          [-1.92,  0.80, 0.04, 0.96, S_BLUE,   0.45], // 1: Dschubba
+          [-1.76,  0.22, 0.00, 0.78, S_BLUE,   0.20], // 2: Pi Scorpii
+          [-1.12,  0.84, 0.03, 0.78, S_WHITE,  0.20], // 3: Sigma Scorpii (Alniyat)
+          [-0.60,  0.62, 0.08, 1.46, S_RUBY,   1.00], // 4: Antares (fiery red supergiant heart!)
+          [-0.26,  0.20, 0.02, 0.80, S_BLUE,   0.22], // 5: Tau Scorpii
+          [ 0.10, -0.46, 0.00, 0.94, S_GOLD,   0.42], // 6: Epsilon Scorpii (Larawag)
+          [ 0.50, -1.24, -0.02, 0.82, S_CREAM, 0.22], // 7: Zeta Scorpii
+          [ 1.18, -1.44, 0.02, 1.00, S_CREAM,  0.52], // 8: Sargas
+          [ 1.82, -1.04, 0.06, 1.26, S_BLUE,   0.85], // 9: Shaula (bright stinger!)
+          [ 1.58, -0.82, 0.03, 0.86, S_BLUE,   0.30], // 10: Lesath
+        ],
+        edges: [[0, 3], [1, 3], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10]],
+      },
+      {
+        // Orion (The Hunter — Betelgeuse, Bellatrix, crisp 3-star Belt, rosy Sword Nebula & Rigel!)
+        name: 'Orion',
+        orbitRadius: 8.5,
+        orbitAngle: 314 * DEG,
+        zOffset: 0.55,
+        baseRotZ: -0.28,
+        scale: 1.10,
+        stars: [
+          [-1.08,  1.56, 0.08, 1.44, S_RUBY,   1.00], // 0: Betelgeuse (fiery red-orange shoulder!)
+          [ 0.98,  1.32, 0.04, 1.08, S_BLUE,   0.64], // 1: Bellatrix (blue-white shoulder)
+          [-0.08,  2.02, 0.00, 0.74, S_BLUE,   0.18], // 2: Meissa (head)
+          [-0.46, -0.10, 0.05, 1.06, S_BLUE,   0.60], // 3: Alnitak (left belt)
+          [ 0.02,  0.02, 0.06, 1.16, S_BLUE,   0.74], // 4: Alnilam (bright center belt)
+          [ 0.48,  0.14, 0.04, 0.98, S_BLUE,   0.48], // 5: Mintaka (right belt)
+          [-0.90, -1.62, 0.03, 1.00, S_BLUE,   0.52], // 6: Saiph (left foot)
+          [ 1.14, -1.52, 0.09, 1.46, S_BLUE,   1.00], // 7: Rigel (brilliant sapphire-white foot!)
+          [-0.18, -0.60, 0.04, 0.82, S_NEBULA, 0.34], // 8: Orion Nebula (M42 soft rosy sword glow)
+          [-0.14, -0.94, 0.02, 0.74, S_BLUE,   0.18], // 9: Hatysa (sword tip)
+        ],
+        edges: [[0, 2], [1, 2], [0, 1], [0, 3], [1, 5], [3, 4], [4, 5], [3, 6], [5, 7], [6, 7], [4, 8], [8, 9]],
+      },
+      {
+        // Crux (The Southern Cross — jewel-like kite cross in the open eastern mid-outer pocket)
+        name: 'Crux',
+        orbitRadius: 7.7,
+        orbitAngle: 358 * DEG,
+        zOffset: -0.25,
+        baseRotZ: -0.18,
+        scale: 1.02,
+        stars: [
+          [ 0.08,  1.48, 0.06, 1.24, S_ORANGE, 0.84], // 0: Gacrux (warm red-orange top!)
+          [-0.14, -1.48, 0.08, 1.38, S_BLUE,   0.96], // 1: Acrux (brilliant blue-white foot!)
+          [ 1.06,  0.24, 0.06, 1.28, S_BLUE,   0.88], // 2: Mimosa (bright east arm)
+          [-0.98,  0.44, 0.03, 0.94, S_BLUE,   0.42], // 3: Imai (west arm)
+          [-0.48, -0.36, 0.01, 0.70, S_GOLD,   0.16], // 4: Ginan (Epsilon Crucis tucked inside!)
         ],
         edges: [[0, 1], [2, 3]],
       },
@@ -5140,24 +5161,27 @@ export class DreamscapeEngine {
       const stars = new THREE.Points(starGeo, starMat);
       itemGroup.add(stars);
 
-      itemGroup.position.set(def.offset[0], def.offset[1], def.offset[2]);
-      this.constellationGroup.add(itemGroup);
+      const lx = Math.cos(def.orbitAngle) * def.orbitRadius;
+      const ly = Math.sin(def.orbitAngle) * def.orbitRadius;
+      itemGroup.position.set(lx, ly, def.zOffset);
+      itemGroup.rotation.z = def.baseRotZ;
+      itemGroup.scale.setScalar(def.scale);
+      this.constellationWheel.add(itemGroup);
       this.constellationItems.push({
         name: def.name,
         group: itemGroup,
         lineMat,
         starMat,
-        baseX: def.offset[0],
-        baseY: def.offset[1],
-        baseZ: def.offset[2],
-        driftSpeed: def.driftSpeed,
-        lanePref: def.lanePref,
+        localX: lx,
+        localY: ly,
+        zOffset: def.zOffset,
+        orbitRadius: def.orbitRadius,
         phase: d * 1.45 + 0.6,
-        curOffsetY: 0,
+        curMoonDim: 1.0,
       });
     }
 
-    // Subtle background celestial astrolabe arcs
+    // Subtle background celestial astrolabe arcs centered right on Polaris
     this.astrolabeMat = new THREE.MeshBasicMaterial({
       color: 0xbae6fd,
       transparent: true,
@@ -5165,11 +5189,11 @@ export class DreamscapeEngine {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    this.astrolabeRingA = new THREE.Mesh(new THREE.TorusGeometry(6.8, 0.016, 8, 96), this.astrolabeMat);
-    this.astrolabeRingA.position.set(-1.6, 0.2, -13.5);
-    this.astrolabeRingB = new THREE.Mesh(new THREE.TorusGeometry(5.1, 0.014, 8, 84), this.astrolabeMat);
-    this.astrolabeRingB.position.set(-1.6, 0.2, -13.5);
-    this.astrolabeRingB.rotation.set(0.62, 0.45, 0.2);
+    this.astrolabeRingA = new THREE.Mesh(new THREE.TorusGeometry(6.8, 0.015, 8, 96), this.astrolabeMat);
+    this.astrolabeRingA.position.set(-2.2, 0.45, -13.5);
+    this.astrolabeRingB = new THREE.Mesh(new THREE.TorusGeometry(4.8, 0.013, 8, 84), this.astrolabeMat);
+    this.astrolabeRingB.position.set(-2.2, 0.45, -13.5);
+    this.astrolabeRingB.rotation.set(0.58, 0.42, 0.2);
     this.constellationGroup.add(this.astrolabeRingA, this.astrolabeRingB);
 
     this.constellationGroup.visible = false;
@@ -8744,7 +8768,8 @@ export class DreamscapeEngine {
       this.eclipseRim.scale.setScalar(1.0 + Math.sin(t * 0.5) * 0.008);
     }
 
-    // World 11: Living Star-Map Constellations (slow left-to-right parallax drift opposite to moons, never overlapping)
+    // World 11: Real-Sky Circumpolar Star-Map Constellations (loose organic celestial wheel turning naturally
+    // counter-clockwise around Polaris / North Star; unbroken circular paths & gossamer translucency)
     this.constellationGroup.visible = wConst > 0.008;
     if (this.constellationGroup.visible) {
       const curShader = this.canvasClock.current.shader;
@@ -8754,77 +8779,75 @@ export class DreamscapeEngine {
         (smoothCanvas > 0.02 && (nextShader === 13 || nextShader === 16 || nextShader === 17 || nextShader === 21))
       );
 
-      // Compute world-space coordinates of any visible right-to-left moon (backdrop moon, 3D eclipse moon, or 3D planet)
+      // World-space coordinates of any visible moon purely for soft shimmer blending (never breaks circular orbits!)
       const bgMoonX = (this._backdropMoonNdcX || 0) * 11.2 * stageScaleX - 0.8;
       const bgMoonY = (this._backdropMoonNdcY || 0.45) * 6.2;
 
-      const wrapHalf = 22.0 * stageScaleX;
-      const wrapSpan = wrapHalf * 2.0;
+      // Place Polaris hub calmly left-of-center so the right-side clock/weather HUD stays wide open
+      const poleX = -2.2 * stageScaleX;
+      const poleY = 0.45;
+      const poleZ = -10.8;
+      const wheelAngle = t * 0.026; // Serene counter-clockwise Northern Hemisphere circumpolar rotation
+      const cosW = Math.cos(wheelAngle);
+      const sinW = Math.sin(wheelAngle);
       const dprNow = this.renderer ? this.renderer.getPixelRatio() : 1.0;
+
+      this.constellationWheel.position.set(poleX, poleY, poleZ);
+      this.constellationWheel.rotation.set(0, 0, wheelAngle);
 
       for (let i = 0; i < this.constellationItems.length; i++) {
         const item = this.constellationItems[i];
-        // Continuous serene left-to-right celestial parade (opposite direction to right-to-left moon transit)
-        const rawX = item.baseX * stageScaleX + t * item.driftSpeed;
-        const wrappedX = ((((rawX + wrapHalf) % wrapSpan) + wrapSpan) % wrapSpan) - wrapHalf;
+        // Subtle organic depth breathing only (circular x/y path stays 100% pure and unbroken)
+        item.group.position.z = item.zOffset + Math.sin(t * 0.024 + item.phase) * 0.45;
 
-        // Soft fade at far left/right wrap margins so constellations glide smoothly into and out of view
-        const edgeDist = wrapHalf - Math.abs(wrappedX);
-        const edgeFade = THREE.MathUtils.smoothstep(edgeDist, 0.0, 3.6);
+        // World-space center of this constellation along its true circular path
+        const wx = poleX + item.localX * cosW - item.localY * sinW;
+        const wy = poleY + item.localX * sinW + item.localY * cosW;
 
-        const baseY = item.baseY + Math.cos(t * 0.028 + item.phase) * 0.28;
-        let targetAvoidY = 0;
+        // Gentle celestial horizon fade as outer-arc constellations rise & dip near screen margins
+        const horizonY = THREE.MathUtils.smoothstep(12.2 - Math.abs(wy), 0.0, 3.6);
+        const horizonX = THREE.MathUtils.smoothstep(18.5 * stageScaleX - Math.abs(wx), 0.0, 4.2);
+        const hudSoften = wx > 6.2 * stageScaleX ? 0.80 : 1.0;
 
-        // Helper inline avoidance: smoothly part vertically whenever passing a moon's horizontal corridor
-        const applyMoonAvoid = (mx, my, minSepY, horizWidth, weight) => {
+        // Soft translucent shimmer when a moon glides directly across a constellation (orbit stays completely unbroken)
+        let targetMoonDim = 1.0;
+        const applyMoonShimmer = (mx, my, radSq, weight) => {
           if (weight <= 0.01) return;
-          const dx = wrappedX - mx;
-          const prox = Math.exp(-(dx * dx) / horizWidth) * weight;
-          if (prox < 0.01) return;
-          const curY = baseY + targetAvoidY;
-          const dy = curY - my;
-          if (Math.abs(dy) < minSepY) {
-            // Prefer passing cleanly beneath an upper-sky moon, or opposite its vertical side
-            const dir = my > 0.4 ? -1 : (Math.abs(dy) > 0.35 ? Math.sign(dy) : item.lanePref);
-            targetAvoidY += dir * (minSepY - Math.abs(dy)) * prox;
-          }
+          const dx = wx - mx;
+          const dy = wy - my;
+          const prox = Math.exp(-(dx * dx + dy * dy) / radSq) * weight;
+          targetMoonDim = Math.min(targetMoonDim, 1.0 - prox * 0.58);
         };
-
         if (hasBackdropMoon) {
-          applyMoonAvoid(bgMoonX, bgMoonY, 5.0, 32.0, 1.0);
+          applyMoonShimmer(bgMoonX, bgMoonY, 20.0, 1.0);
         }
         if (wEclipse > 0.02) {
-          applyMoonAvoid(this.eclipseGroup.position.x, this.eclipseGroup.position.y, 5.4, 32.0, Math.min(1.0, wEclipse * 1.4));
+          applyMoonShimmer(this.eclipseGroup.position.x, this.eclipseGroup.position.y, 24.0, Math.min(1.0, wEclipse * 1.4));
         }
         if (wPlanet > 0.02) {
-          applyMoonAvoid(this.planetGroup.position.x, this.planetGroup.position.y, 5.0, 28.0, Math.min(1.0, wPlanet * 1.4));
+          applyMoonShimmer(this.planetGroup.position.x, this.planetGroup.position.y, 20.0, Math.min(1.0, wPlanet * 1.4));
         }
+        item.curMoonDim = THREE.MathUtils.damp(item.curMoonDim, targetMoonDim, 2.2, safeDt);
 
-        // Smoothly damp vertical parting so constellations glide organically around moons without sudden jumps
-        item.curOffsetY = THREE.MathUtils.damp(item.curOffsetY, targetAvoidY, 1.4, safeDt);
-        const finalY = THREE.MathUtils.clamp(baseY + item.curOffsetY, -4.4, 4.4);
-        const finalZ = item.baseZ + Math.sin(t * 0.024 + item.phase) * 0.85;
-
-        item.group.position.set(wrappedX, finalY, finalZ);
-        // Ultra-gentle yaw keeps real star-chart geometry crisp & instantly recognizable without skewing
-        item.group.rotation.y = Math.sin(t * 0.024 + item.phase) * 0.032;
-
-        const vis = wConst * edgeFade;
+        // Gossamer translucent presence so Layer 1 & Layer 2 shimmer softly right through the star map
+        const vis = wConst * horizonY * horizonX * hudSoften * item.curMoonDim;
         item.lineMat.uniforms.uTime.value = t;
-        item.lineMat.uniforms.uOpacity.value = vis * 0.72;
+        item.lineMat.uniforms.uOpacity.value = vis * 0.40;
         item.lineMat.uniforms.uColorA.value.copy(this._eclipseGold).lerp(this._curKey, 0.35);
         item.lineMat.uniforms.uColorB.value.copy(this._curRim).lerp(this._whiteColor, 0.35);
         item.starMat.uniforms.uTime.value = t;
         item.starMat.uniforms.uPixelRatio.value = dprNow;
-        item.starMat.uniforms.uOpacity.value = vis * 0.98;
+        item.starMat.uniforms.uOpacity.value = vis * 0.76;
       }
 
       this.constellationGroup.position.set(0, 0, 0);
-      this.astrolabeMat.opacity = wConst * 0.11;
+      this.astrolabeRingA.position.set(poleX, poleY, -13.5);
+      this.astrolabeRingB.position.set(poleX, poleY, -13.5);
+      this.astrolabeMat.opacity = wConst * 0.075;
       this.astrolabeMat.color.copy(this._curRim);
-      this.astrolabeRingA.rotation.z = t * 0.022;
-      this.astrolabeRingB.rotation.x = 0.62 + t * 0.019;
-      this.astrolabeRingB.rotation.y = 0.45 - t * 0.016;
+      this.astrolabeRingA.rotation.z = t * 0.020;
+      this.astrolabeRingB.rotation.x = 0.58 + t * 0.017;
+      this.astrolabeRingB.rotation.y = 0.42 - t * 0.014;
     }
 
     // World 13: Gliding Bioluminescent Manta Ray (wide off-center pelagic sweep)
