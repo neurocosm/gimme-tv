@@ -211,13 +211,13 @@ const SHADER_WORLDS = [
   { id: 22, key: 'peeledPaint', noun: 'Patina', realm: 'abstract', aquatic: false },
 ];
 
-// Layer 2: Atmosphere — Middle Environmental Layer Keys (0..12)
+// Layer 2: Atmosphere — Middle Environmental Layer Keys (0..11)
 const ATMOS_TYPES = [
   'stars', 'underwater', 'forest', 'snow', 'rain', 'embers',
-  'lanterns', 'comets', 'mist', 'pollen', 'glyphDust', 'goldLeaf', 'pondRipples',
+  'comets', 'mist', 'pollen', 'glyphDust', 'goldLeaf', 'pondRipples',
 ];
 
-// Layer 3: Subjects — Top Interchangeable Translucent 3D Elements (0..20)
+// Layer 3: Subjects — Top Interchangeable Translucent 3D Elements (0..21)
 const THREE_WORLDS = [
   { id: 0, key: 'tunnel', noun: 'Sanctuary', realm: 'science', aquatic: false },
   { id: 1, key: 'planet', noun: 'Horizon', realm: 'space', aquatic: false },
@@ -240,6 +240,7 @@ const THREE_WORLDS = [
   { id: 18, key: 'woodland', noun: 'Woodland', realm: 'earth', aquatic: false },
   { id: 19, key: 'arcana', noun: 'Arcana', realm: 'artifacts', aquatic: false },
   { id: 20, key: 'raptors', noun: 'Raptors', realm: 'sky', aquatic: false },
+  { id: 21, key: 'skyLanterns', noun: 'Lanterns', realm: 'artifacts', aquatic: false },
 ];
 
 // 4-Clock Asynchronous Polyrhythmic Timings (prime-offset durations + +/-7..9s jitter per transition)
@@ -2098,45 +2099,63 @@ const ICE_CRYSTAL_FRAGMENT_SHADER = `
   }
 `;
 
-// Instanced Floating Paper Sky Lantern Shader
-const LANTERN_VERTEX_SHADER = `
+// Layer 3 World 21: Handcrafted Translucent Yi Peng / Kongming Paper Sky Lantern Shader
+const SKY_LANTERN_VERTEX_SHADER = `
   varying vec2 vUv;
   varying vec3 vNormal;
   varying vec3 vViewPos;
-  varying float vSeed;
   void main() {
     vUv = uv;
-    vec4 instOrigin = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-    vSeed = fract(sin(dot(instOrigin.xz, vec2(12.9898, 78.233))) * 43758.5453);
-    mat4 mvMat = modelViewMatrix * instanceMatrix;
-    vec4 mvPos = mvMat * vec4(position, 1.0);
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
     vViewPos = -mvPos.xyz;
-    vNormal = normalize(mat3(mvMat) * normal);
+    vNormal = normalize(normalMatrix * normal);
     gl_Position = projectionMatrix * mvPos;
   }
 `;
 
-const LANTERN_FRAGMENT_SHADER = `
+const SKY_LANTERN_FRAGMENT_SHADER = `
   precision highp float;
   varying vec2 vUv;
   varying vec3 vNormal;
   varying vec3 vViewPos;
-  varying float vSeed;
+  uniform sampler2D uPaperTex;
   uniform float uTime;
-  uniform vec3 uColorWarm;
-  uniform vec3 uColorRim;
+  uniform float uPhase;
+  uniform vec3 uColorHot;
+  uniform vec3 uColorMid;
+  uniform vec3 uColorTop;
   uniform float uOpacity;
   void main() {
     vec3 n = normalize(vNormal);
     vec3 v = normalize(vViewPos);
-    float fres = pow(1.0 - abs(dot(n, v)), 1.6);
-    float candleCore = smoothstep(1.0, 0.02, vUv.y);
-    float ribs = 0.88 + 0.12 * cos(vUv.x * 37.699);
-    float flicker = 0.88 + 0.12 * sin(uTime * 2.4 + vSeed * 25.0) * cos(uTime * 1.5 + vSeed * 11.0);
-    vec3 col = mix(uColorRim, uColorWarm, candleCore * 0.78 + 0.18) * ribs * (0.75 + 0.65 * candleCore) * flicker;
-    col += vec3(1.0, 0.92, 0.72) * pow(candleCore, 3.0) * 0.55;
-    float alpha = clamp((0.36 + 0.45 * candleCore + 0.25 * fres) * uOpacity, 0.0, 0.88);
-    gl_FragColor = vec4(col, alpha);
+    float ndotv = abs(dot(n, v));
+    float fres = pow(1.0 - ndotv, 1.75);
+
+    // Sample mulberry rice-paper fiber & bamboo seam texture (R=paper translucency/fibers, G=bamboo ribs/ink motif)
+    vec4 paper = texture2D(uPaperTex, vUv);
+    float fiberLight = paper.r;
+    float seamMask = paper.g; // 1.0 on open rice paper, lower on dark vertical bamboo ribs & faint ink motif
+
+    // Live warm candle-flame breathing inside the bottom opening (vUv.y = 0 bottom mouth -> 1 dome top)
+    float flicker = 0.90 + 0.06 * sin(uTime * 3.1 + uPhase * 7.3)
+                  + 0.04 * cos(uTime * 5.3 + uPhase * 13.1);
+
+    // Internal upward thermal light falloff from glowing fuel cell to rich warm amber/vermilion upper crown
+    float hotCore = pow(smoothstep(0.72, 0.02, vUv.y), 1.55) * flicker;
+    float midGlow = smoothstep(0.98, 0.14, vUv.y);
+    float innerWall = gl_FrontFacing ? 1.0 : 1.18; // Warm glowing interior visible through the open mouth!
+
+    vec3 shellCol = mix(uColorTop, uColorMid, midGlow);
+    shellCol = mix(shellCol, uColorHot, clamp(hotCore * 0.86, 0.0, 1.0));
+    // Mulberry paper pulp texture & delicate vertical bamboo ribs
+    shellCol *= (0.76 + 0.32 * fiberLight) * mix(0.46, 1.0, seamMask) * innerWall;
+    // Soft warm backlit edge halo along curved lantern walls
+    shellCol += uColorHot * (hotCore * 0.36 + fres * 0.18 * midGlow);
+
+    // Graceful rice-paper translucency (~0.74-0.84) so stars, clouds & backdrops softly shimmer through
+    float paperAlpha = mix(0.68, 0.86, clamp(hotCore * 0.5 + (1.0 - seamMask) * 0.45 + fres * 0.35, 0.0, 1.0));
+    float alpha = clamp(paperAlpha * uOpacity, 0.0, 0.90);
+    gl_FragColor = vec4(shellCol, alpha);
   }
 `;
 
@@ -2815,7 +2834,6 @@ export class DreamscapeEngine {
       snow: 0,
       rain: 0,
       embers: 0,
-      lanterns: 0,
       comets: 0,
       mist: 0,
       pollen: 0,
@@ -2830,14 +2848,13 @@ export class DreamscapeEngine {
     this._initScene();
     this._initBackdrop();
 
-    // Layer 2: 13 Modular Atmospheric Middle Layers
+    // Layer 2: 12 Modular Atmospheric Middle Layers
     this._initWarpStarfield();
     this._initUnderwaterFX();
     this._initForestFX();
     this._initSnowFX();
     this._initRainFX();
     this._initEmberFX();
-    this._initLanternFX();
     this._initCometFX();
     this._initMistFX();
     this._initPollenFX();
@@ -2845,7 +2862,7 @@ export class DreamscapeEngine {
     this._initGoldLeafFX();
     this._initPondRipples();
 
-    // Layer 3: 19 Active 3D Top Subjects (+ world 5 Open Vista = 20 cards)
+    // Layer 3: 21 Active 3D Top Subjects (+ world 5 Open Vista = 22 cards)
     this._initSacredTunnel();
     this._initExoplanet();
     this._initBioluminescence();
@@ -2866,6 +2883,7 @@ export class DreamscapeEngine {
     this._initWoodlandAutumn();
     this._initPlayingCards();
     this._initSoaringRaptors();
+    this._initSkyLanterns();
 
     this._onResize = this._handleResize.bind(this);
     window.addEventListener('resize', this._onResize);
@@ -3580,61 +3598,6 @@ export class DreamscapeEngine {
 
     this.emberGroup.visible = false;
     this.scene.add(this.emberGroup);
-  }
-
-  // ATMOS G: Floating Paper Sky Lanterns (26 warm translucent lanterns in a single InstancedMesh)
-  _initLanternFX() {
-    this.lanternGroup = new THREE.Group();
-    const count = 26;
-
-    // Tapered softly-bulged paper sky lantern shell
-    const geo = new THREE.CylinderGeometry(0.19, 0.125, 0.36, 12, 5, true);
-    const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const y = pos.getY(i);
-      const z = pos.getZ(i);
-      const yn = (y + 0.18) / 0.36; // 0..1 bottom to top
-      const bulge = 1.0 + Math.sin(yn * Math.PI) * 0.32;
-      pos.setXYZ(i, x * bulge, y, z * bulge);
-    }
-    geo.computeVertexNormals();
-
-    this.lanternMat = new THREE.ShaderMaterial({
-      vertexShader: LANTERN_VERTEX_SHADER,
-      fragmentShader: LANTERN_FRAGMENT_SHADER,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      uniforms: {
-        uTime: { value: 0 },
-        uColorWarm: { value: new THREE.Color('#ffbe6b') },
-        uColorRim: { value: new THREE.Color('#f97316') },
-        uOpacity: { value: 0 },
-      },
-    });
-
-    this.lanternMesh = new THREE.InstancedMesh(geo, this.lanternMat, count);
-    this.lanternMesh.frustumCulled = false;
-    this.lanternData = [];
-
-    for (let i = 0; i < count; i++) {
-      this.lanternData.push({
-        x: (Math.random() - 0.5) * 26 - 1.2,
-        y: (Math.random() - 0.5) * 20,
-        z: -3.5 - Math.random() * 14.5,
-        riseSpeed: 0.24 + Math.random() * 0.34,
-        swayAmp: 0.35 + Math.random() * 0.65,
-        swayFreq: 0.18 + Math.random() * 0.22,
-        scale: 0.62 + Math.random() * 0.72,
-        phase: Math.random() * Math.PI * 2,
-      });
-    }
-
-    this.lanternGroup.add(this.lanternMesh);
-    this.lanternGroup.visible = false;
-    this.scene.add(this.lanternGroup);
   }
 
   // ATMOS H: Slow Shooting Stars & Comets (sparse serene comets gliding lazily across open sky)
@@ -7893,6 +7856,301 @@ export class DreamscapeEngine {
     this.scene.add(this.raptorGroup);
   }
 
+  // 3D WORLD 21: Rising Paper Sky Lanterns (Yi Peng / Kongming miniature rice-paper hot-air balloons
+  // with sculpted 8-ribbed mulberry paper shells, visible dark bamboo rims, wire cross-frames & flickering inner flames)
+  _initSkyLanterns() {
+    this.skyLanternGroup = new THREE.Group();
+    this.skyLanterns = [];
+
+    // 1. Procedural 512x512 Mulberry Washi Rice-Paper Texture (R = organic paper fibers, G = vertical bamboo ribs + optional ink blossom)
+    const createRicePaperTex = (withBlossom) => {
+      const W = 512;
+      const H = 512;
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+
+      // Base warm translucent mulberry paper (R=208, G=255 open paper)
+      ctx.fillStyle = 'rgb(208, 255, 255)';
+      ctx.fillRect(0, 0, W, H);
+
+      // Soft organic washi pulp cloud mottling & fine crisscross mulberry fibers
+      for (let i = 0; i < 420; i++) {
+        const rx = Math.random() * W;
+        const ry = Math.random() * H;
+        const rad = 10 + Math.random() * 32;
+        const bright = Math.random() > 0.48 ? 242 : 162;
+        const g = ctx.createRadialGradient(rx, ry, 0, rx, ry, rad);
+        g.addColorStop(0.0, `rgba(${bright}, 255, 255, 0.16)`);
+        g.addColorStop(1.0, `rgba(${bright}, 255, 255, 0.0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(rx, ry, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(135, 245, 255, 0.16)';
+      ctx.lineWidth = 1.0;
+      for (let i = 0; i < 240; i++) {
+        const fx = Math.random() * W;
+        const fy = Math.random() * H;
+        const fa = Math.random() * Math.PI * 2;
+        const fl = 12 + Math.random() * 34;
+        ctx.beginPath();
+        ctx.moveTo(fx, fy);
+        ctx.lineTo(fx + Math.cos(fa) * fl, fy + Math.sin(fa) * fl);
+        ctx.stroke();
+      }
+
+      // 8 Crisp vertical bamboo-rib seam panels & 2 subtle horizontal reinforcement paper folds
+      for (let r = 0; r < 8; r++) {
+        const x = (r / 8) * W;
+        const ribGrad = ctx.createLinearGradient(x - 7, 0, x + 7, 0);
+        ribGrad.addColorStop(0.0, 'rgba(200, 255, 255, 0.0)');
+        ribGrad.addColorStop(0.5, 'rgba(130, 72, 255, 0.82)');
+        ribGrad.addColorStop(1.0, 'rgba(200, 255, 255, 0.0)');
+        ctx.fillStyle = ribGrad;
+        ctx.fillRect(x - 7, 0, 14, H);
+      }
+      // Subtle horizontal paper-ring fold seams + slightly thicker paper collar at bottom mouth (vUv.y = 0 -> canvas bottom)
+      for (const yFold of [H * 0.28, H * 0.64]) {
+        ctx.fillStyle = 'rgba(165, 165, 255, 0.34)';
+        ctx.fillRect(0, yFold - 2, W, 4);
+      }
+      const collarGrad = ctx.createLinearGradient(0, H - 30, 0, H);
+      collarGrad.addColorStop(0.0, 'rgba(180, 255, 255, 0.0)');
+      collarGrad.addColorStop(1.0, 'rgba(120, 95, 255, 0.68)');
+      ctx.fillStyle = collarGrad;
+      ctx.fillRect(0, H - 30, W, 30);
+
+      // Optional whisper-delicate sumi-ink plum blossom branch painted faintly on hero rice paper
+      if (withBlossom) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(140, 128, 255, 0.46)';
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(W * 0.14, H * 0.66);
+        ctx.bezierCurveTo(W * 0.26, H * 0.56, W * 0.38, H * 0.44, W * 0.56, H * 0.38);
+        ctx.stroke();
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(W * 0.34, H * 0.50);
+        ctx.quadraticCurveTo(W * 0.42, H * 0.54, W * 0.48, H * 0.49);
+        ctx.stroke();
+        // Delicate 5-petal blossom clusters
+        const buds = [
+          [W * 0.28, H * 0.53, 8],
+          [W * 0.42, H * 0.43, 10],
+          [W * 0.52, H * 0.40, 7],
+          [W * 0.47, H * 0.50, 7],
+          [W * 0.78, H * 0.52, 8],
+        ];
+        ctx.fillStyle = 'rgba(155, 150, 255, 0.42)';
+        for (const [bx, by, br] of buds) {
+          for (let p = 0; p < 5; p++) {
+            const pa = (p / 5) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.arc(bx + Math.cos(pa) * br * 0.72, by + Math.sin(pa) * br * 0.72, br * 0.48, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.colorSpace = THREE.NoColorSpace;
+      tex.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+      tex.needsUpdate = true;
+      this._ownedTextures.push(tex);
+      return tex;
+    };
+
+    const plainPaperTex = createRicePaperTex(false);
+    const blossomPaperTex = createRicePaperTex(true);
+
+    // 2. Sculpted Iconic Yi Peng / Kongming Balloon Envelope (open circular bottom mouth -> full paper belly -> domed crown)
+    const profilePts = [
+      new THREE.Vector2(0.35, -0.82), // Open bamboo mouth bottom rim
+      new THREE.Vector2(0.41, -0.62),
+      new THREE.Vector2(0.51, -0.34),
+      new THREE.Vector2(0.62, -0.02),
+      new THREE.Vector2(0.69,  0.28), // Classic high shoulder swell
+      new THREE.Vector2(0.71,  0.52),
+      new THREE.Vector2(0.66,  0.71),
+      new THREE.Vector2(0.52,  0.84),
+      new THREE.Vector2(0.28,  0.91),
+      new THREE.Vector2(0.01,  0.93), // Soft domed closed crown
+    ];
+    const shellGeo = new THREE.LatheGeometry(profilePts, 32);
+    // Subtle 8-panel fluted rice-paper pillowing between vertical bamboo ribs
+    const sPos = shellGeo.attributes.position;
+    for (let i = 0; i < sPos.count; i++) {
+      const x = sPos.getX(i);
+      const y = sPos.getY(i);
+      const z = sPos.getZ(i);
+      const r = Math.hypot(x, z);
+      if (r > 0.04) {
+        const ang = Math.atan2(z, x);
+        const hMask = Math.sin(THREE.MathUtils.clamp((y + 0.82) / 1.75, 0, 1) * Math.PI);
+        // Gentle outward billow between the 8 bamboo seam ribs
+        const pillow = 1.0 + 0.032 * Math.abs(Math.sin(ang * 4.0)) * hMask;
+        sPos.setXYZ(i, x * pillow, y, z * pillow);
+      }
+    }
+    shellGeo.computeVertexNormals();
+
+    // 3. Visible Dark Bamboo Rim Hoop + Crossed Wire Fuel Frame + Tiny Wax Fuel Pad
+    const rimGeo = new THREE.TorusGeometry(0.355, 0.022, 10, 32);
+    rimGeo.rotateX(Math.PI * 0.5);
+    const wireGeo = new THREE.CylinderGeometry(0.007, 0.007, 0.70, 6);
+    wireGeo.rotateZ(Math.PI * 0.5);
+    const fuelPadGeo = new THREE.BoxGeometry(0.11, 0.035, 0.11);
+
+    // 4. Sculpted Teardrop Inner Candle Flame
+    const flameGeo = new THREE.SphereGeometry(0.075, 10, 10);
+    const fPos = flameGeo.attributes.position;
+    for (let i = 0; i < fPos.count; i++) {
+      const x = fPos.getX(i);
+      const y = fPos.getY(i);
+      const z = fPos.getZ(i);
+      const ny = (y + 0.075) / 0.15; // 0 bottom .. 1 tip
+      const taper = 1.0 - Math.pow(ny, 1.4) * 0.72;
+      fPos.setXYZ(i, x * taper, y * 1.75, z * taper);
+    }
+    flameGeo.computeVertexNormals();
+
+    // Shared bamboo & wire materials (opacity animated uniformly with wSkyLanterns)
+    this.skyLanternBambooMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#3a2214'),
+      roughness: 0.78,
+      metalness: 0.08,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    });
+    this.skyLanternWireMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color('#2a1a10'),
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    });
+
+    // 10 Spaciously Staggered Rising Lanterns (foreground heroes -> midground -> soft high-sky companions)
+    const specs = [
+      // 3 Foreground Hero Lanterns (richly readable bamboo hoops, inner flames & faint ink blossoms)
+      { x: -5.6, y: -3.2, z: -6.0, scale: 0.98, speed: 0.30, swayAmp: 0.52, swayFreq: 0.17, spin: 0.10, blossom: true,  warmTone: 'gold',    baseAlpha: 0.94 },
+      { x: -1.4, y:  2.4, z: -6.8, scale: 0.92, speed: 0.27, swayAmp: 0.48, swayFreq: 0.15, spin: -0.09, blossom: true, warmTone: 'amber',   baseAlpha: 0.92 },
+      { x:  2.6, y: -5.8, z: -7.2, scale: 0.86, speed: 0.31, swayAmp: 0.45, swayFreq: 0.18, spin: 0.08, blossom: true,  warmTone: 'peach',   baseAlpha: 0.88 },
+      // 4 Mid-Sky Lanterns
+      { x: -7.8, y:  3.8, z: -9.4, scale: 0.70, speed: 0.25, swayAmp: 0.58, swayFreq: 0.14, spin: -0.11, blossom: false, warmTone: 'amber',  baseAlpha: 0.82 },
+      { x: -3.4, y: -7.4, z: -10.2, scale: 0.68, speed: 0.28, swayAmp: 0.50, swayFreq: 0.16, spin: 0.12, blossom: false, warmTone: 'gold',   baseAlpha: 0.80 },
+      { x:  0.8, y:  5.6, z: -9.8, scale: 0.64, speed: 0.24, swayAmp: 0.44, swayFreq: 0.15, spin: -0.08, blossom: false, warmTone: 'saffron', baseAlpha: 0.78 },
+      { x:  5.2, y: -0.8, z: -10.8, scale: 0.60, speed: 0.26, swayAmp: 0.42, swayFreq: 0.17, spin: 0.09, blossom: false, warmTone: 'peach',  baseAlpha: 0.70 },
+      // 3 Soft Distant Festival Lanterns for deep atmospheric parallax
+      { x: -6.2, y: -0.6, z: -13.6, scale: 0.48, speed: 0.21, swayAmp: 0.60, swayFreq: 0.13, spin: 0.07, blossom: false, warmTone: 'gold',   baseAlpha: 0.64 },
+      { x: -0.6, y: -4.2, z: -14.4, scale: 0.44, speed: 0.20, swayAmp: 0.54, swayFreq: 0.12, spin: -0.07, blossom: false, warmTone: 'amber', baseAlpha: 0.60 },
+      { x:  3.6, y:  4.2, z: -13.8, scale: 0.42, speed: 0.22, swayAmp: 0.48, swayFreq: 0.14, spin: 0.08, blossom: false, warmTone: 'saffron', baseAlpha: 0.56 },
+    ];
+
+    const toneMap = {
+      gold:    { hot: '#fff6cc', mid: '#ffb84d', top: '#d96f24' },
+      amber:   { hot: '#fff3c4', mid: '#ff9d3b', top: '#c4511d' },
+      peach:   { hot: '#fff5d6', mid: '#ffad66', top: '#d96b43' },
+      saffron: { hot: '#fff8d4', mid: '#ffc44d', top: '#cc7a1f' },
+    };
+
+    for (let i = 0; i < specs.length; i++) {
+      const sp = specs[i];
+      const pal = toneMap[sp.warmTone];
+      const phase = i * 1.93 + 0.5;
+
+      const root = new THREE.Group();
+      const shellMat = new THREE.ShaderMaterial({
+        vertexShader: SKY_LANTERN_VERTEX_SHADER,
+        fragmentShader: SKY_LANTERN_FRAGMENT_SHADER,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.NormalBlending,
+        side: THREE.DoubleSide,
+        uniforms: {
+          uPaperTex: { value: sp.blossom ? blossomPaperTex : plainPaperTex },
+          uTime: { value: 0 },
+          uPhase: { value: phase },
+          uColorHot: { value: new THREE.Color(pal.hot) },
+          uColorMid: { value: new THREE.Color(pal.mid) },
+          uColorTop: { value: new THREE.Color(pal.top) },
+          uOpacity: { value: 0.0 },
+        },
+      });
+      const shellMesh = new THREE.Mesh(shellGeo, shellMat);
+
+      // Visible dark bamboo hoop & crossed fuel wires at the open bottom mouth
+      const rimMesh = new THREE.Mesh(rimGeo, this.skyLanternBambooMat);
+      rimMesh.position.y = -0.82;
+      const wireA = new THREE.Mesh(wireGeo, this.skyLanternWireMat);
+      wireA.position.y = -0.815;
+      const wireB = new THREE.Mesh(wireGeo, this.skyLanternWireMat);
+      wireB.position.y = -0.815;
+      wireB.rotation.y = Math.PI * 0.5;
+      const fuelPad = new THREE.Mesh(fuelPadGeo, this.skyLanternWireMat);
+      fuelPad.position.y = -0.81;
+
+      // Glowing flickering teardrop flame right inside the bamboo crossbars
+      const flameMat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color('#fff4c4'),
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const flameMesh = new THREE.Mesh(flameGeo, flameMat);
+      flameMesh.position.y = -0.68;
+
+      // Soft warm golden-amber lantern glow halo radiating into the night air
+      const haloMat = new THREE.SpriteMaterial({
+        map: this.glowTex,
+        color: new THREE.Color(pal.mid),
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const haloSprite = new THREE.Sprite(haloMat);
+      haloSprite.position.y = -0.22;
+      haloSprite.scale.set(2.55, 2.75, 1.0);
+
+      root.add(haloSprite, shellMesh, rimMesh, wireA, wireB, fuelPad, flameMesh);
+      root.scale.setScalar(sp.scale);
+      this.skyLanternGroup.add(root);
+
+      this.skyLanterns.push({
+        root,
+        shellMat,
+        flameMesh,
+        flameMat,
+        haloMat,
+        baseX: sp.x,
+        y: sp.y,
+        baseZ: sp.z,
+        speed: sp.speed,
+        swayAmp: sp.swayAmp,
+        swayFreq: sp.swayFreq,
+        spin: sp.spin,
+        baseAlpha: sp.baseAlpha,
+        phase,
+        baseHot: new THREE.Color(pal.hot),
+        baseMid: new THREE.Color(pal.mid),
+        baseTop: new THREE.Color(pal.top),
+      });
+    }
+
+    this.skyLanternGroup.visible = false;
+    this.scene.add(this.skyLanternGroup);
+  }
+
   // Helper: Organic free-wandering drift with smooth edge wrap + soft pairwise repulsion (strict zero overlap)
   _stepFreeWandering(items, dt, t, halfW, halfH, basePad, hasBgMoon, moonX, moonY) {
     const wrapW = halfW + 1.45;
@@ -8203,7 +8461,6 @@ export class DreamscapeEngine {
     const wSnow = this.atmosWeights.snow;
     const wRain = this.atmosWeights.rain;
     const wEmbers = this.atmosWeights.embers;
-    const wLanterns = this.atmosWeights.lanterns;
     const wComets = this.atmosWeights.comets;
     const wMist = this.atmosWeights.mist;
     const wPollen = this.atmosWeights.pollen;
@@ -8527,36 +8784,6 @@ export class DreamscapeEngine {
         w.mat.uniforms.uColorA.value.copy(this._curAccent).lerp(this._warmEmberB, 0.35);
         w.mat.uniforms.uColorB.value.copy(this._curKey).lerp(this._warmEmberA, 0.35);
       }
-    }
-
-    // 4G. ATMOS: Floating Paper Sky Lanterns
-    this.lanternGroup.visible = wLanterns > 0.015;
-    if (this.lanternGroup.visible) {
-      this.lanternMat.uniforms.uTime.value = t;
-      this.lanternMat.uniforms.uOpacity.value = wLanterns * 0.78;
-      this.lanternMat.uniforms.uColorWarm.value.copy(this._lanternWarm).lerp(this._curKey, 0.25);
-      this.lanternMat.uniforms.uColorRim.value.copy(this._warmEmberB).lerp(this._curAccent, 0.35);
-
-      for (let i = 0; i < this.lanternData.length; i++) {
-        const ln = this.lanternData[i];
-        ln.y += safeDt * ln.riseSpeed;
-        if (ln.y > 11.2) {
-          ln.y = -11.2 - Math.random() * 1.5;
-          ln.x = (Math.random() - 0.5) * 26 - 1.2;
-        }
-        const driftX = Math.sin(t * ln.swayFreq + ln.phase) * ln.swayAmp;
-        const driftZ = Math.cos(t * ln.swayFreq * 0.8 + ln.phase) * ln.swayAmp * 0.55;
-        this._dummy.position.set(ln.x + driftX, ln.y, ln.z + driftZ);
-        this._dummy.rotation.set(
-          Math.sin(t * 0.45 + ln.phase) * 0.08,
-          t * 0.16 + ln.phase,
-          Math.cos(t * 0.4 + ln.phase) * 0.07
-        );
-        this._dummy.scale.setScalar(ln.scale);
-        this._dummy.updateMatrix();
-        this.lanternMesh.setMatrixAt(i, this._dummy.matrix);
-      }
-      this.lanternMesh.instanceMatrix.needsUpdate = true;
     }
 
     // 4H. ATMOS: Slow Shooting Stars & Comets
@@ -9752,6 +9979,63 @@ export class DreamscapeEngine {
         u.uColorCore.value.copy(r.baseCore).lerp(this._curAccent, 0.14);
         u.uColorMid.value.copy(r.baseMid).lerp(this._curKey, 0.18);
         u.uColorRim.value.copy(r.baseRim).lerp(this._curRim, 0.42);
+      }
+    }
+
+    // World 21: Rising Yi Peng / Kongming Paper Sky Lanterns (buoyant serene ascent, gentle sway & flickering candle cores)
+    const wSkyLanterns = this.worldWeights[21];
+    this.skyLanternGroup.visible = wSkyLanterns > 0.008;
+    if (this.skyLanternGroup.visible) {
+      this.skyLanternBambooMat.opacity = wSkyLanterns * 0.84;
+      this.skyLanternWireMat.opacity = wSkyLanterns * 0.72;
+
+      for (let i = 0; i < this.skyLanterns.length; i++) {
+        const ln = this.skyLanterns[i];
+        // Continuous serene buoyant ascent with seamless wrap below bottom horizon
+        ln.y += safeDt * ln.speed;
+        const wrapLimit = 8.4 + Math.abs(ln.baseZ) * 0.16;
+        if (ln.y > wrapLimit) {
+          ln.y = -wrapLimit - (i % 3) * 0.65;
+        }
+
+        const swayX = Math.sin(t * ln.swayFreq + ln.phase) * ln.swayAmp
+                    + Math.cos(t * ln.swayFreq * 0.53 + ln.phase * 1.7) * ln.swayAmp * 0.35;
+        const swayZ = Math.cos(t * ln.swayFreq * 0.78 + ln.phase) * ln.swayAmp * 0.42;
+        const px = ln.baseX * stageScaleX + swayX;
+        const pz = ln.baseZ + swayZ;
+        ln.root.position.set(px, ln.y, pz);
+
+        // Gentle buoyant pendulum lean following horizontal breeze + slow lazy vertical rotation showing bamboo ribs
+        const swayVelX = Math.cos(t * ln.swayFreq + ln.phase) * ln.swayAmp * ln.swayFreq;
+        ln.root.rotation.set(
+          Math.sin(t * 0.32 + ln.phase) * 0.065,
+          t * ln.spin + ln.phase,
+          THREE.MathUtils.clamp(-swayVelX * 0.55 + Math.cos(t * 0.28 + ln.phase) * 0.04, -0.18, 0.18)
+        );
+
+        // Smooth fade-in from below & fade-out high in the twilight sky + subtle HUD column courtesy
+        const edgeFadeY = THREE.MathUtils.smoothstep(wrapLimit - Math.abs(ln.y), 0.0, 2.6);
+        const hudSoften = px > 4.4 * stageScaleX ? 0.68 : 1.0;
+        const vis = wSkyLanterns * ln.baseAlpha * edgeFadeY * hudSoften;
+
+        // Live inner candle flame dance & synced halo pulse
+        const flicker = 0.88 + 0.08 * Math.sin(t * 3.1 + ln.phase * 7.3)
+                      + 0.05 * Math.cos(t * 5.7 + ln.phase * 11.4);
+        ln.flameMesh.scale.set(
+          0.92 + 0.10 * Math.sin(t * 4.4 + ln.phase),
+          0.86 + 0.22 * flicker,
+          0.92 + 0.10 * Math.cos(t * 4.1 + ln.phase)
+        );
+        ln.flameMat.opacity = vis * 0.94 * flicker;
+        ln.haloMat.opacity = vis * 0.30 * flicker;
+
+        const u = ln.shellMat.uniforms;
+        u.uTime.value = t;
+        u.uOpacity.value = vis;
+        // Keep iconic warm candlelight heart while softly harmonizing upper dome tint with the active palette
+        u.uColorHot.value.copy(ln.baseHot);
+        u.uColorMid.value.copy(ln.baseMid).lerp(this._curKey, 0.14);
+        u.uColorTop.value.copy(ln.baseTop).lerp(this._curAccent, 0.20);
       }
     }
   }
