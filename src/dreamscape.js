@@ -1336,7 +1336,7 @@ const BACKDROP_FRAGMENT_SHADER = `
     return vec3(s2 - s1, s1, cellHash);
   }
 
-  // World 20: Gold-Leaf Kintsugi & Lacquer Wash (deep ceramic pigment shards joined by glowing molten gold veins)
+  // World 20: Antique Gold-Leaf Kintsugi & Lacquer Wash (deep ceramic pigment shards joined by subtle burnished gold hairlines)
   vec3 renderKintsugiLacquer(vec2 p, float t) {
     float grain = paperGrain(p);
     vec2 warp = vec2(
@@ -1352,20 +1352,24 @@ const BACKDROP_FRAGMENT_SHADER = `
     float glazeMottle = fbm2(p * 2.8 + cellId * 5.0 + vec2(t * 0.01, -t * 0.008));
     float fineRidge = abs(glazeMottle - 0.44);
 
-    vec3 plateCol = palette(0.54 + cellId * 0.28 + glazeMottle * 0.14 + uColorTime * 0.010) * (0.20 + 0.18 * glazeMottle);
-    plateCol *= smoothstep(0.0, 0.10, seamD) * 0.55 + 0.45;
+    vec3 plateCol = palette(0.54 + cellId * 0.28 + glazeMottle * 0.14 + uColorTime * 0.010) * (0.17 + 0.15 * glazeMottle);
+    plateCol *= smoothstep(0.0, 0.08, seamD) * 0.62 + 0.38;
 
-    float goldShimmer = 0.72 + 0.28 * sin(p.x * 4.5 + p.y * 3.2 - t * 0.40 + warp.x * 4.0);
-    float mainVein = exp(-seamD * 34.0) * (0.85 + 0.35 * goldShimmer);
-    float mainHalo = exp(-seamD * 8.5) * 0.34;
-    float hairlineVein = exp(-fineRidge * 62.0) * 0.28 * goldShimmer;
+    // Slow diagonal raking light so seams rest dim and only catch a soft gallery glint as light drifts across
+    float rakingLight = pow(0.5 + 0.5 * sin(p.x * 1.45 - p.y * 0.95 - t * 0.14 + warp.y * 2.2), 2.6);
+    float microGlint = 0.5 + 0.5 * sin(p.x * 4.2 + p.y * 3.1 - t * 0.32 + warp.x * 3.5);
 
-    vec3 goldCore = mix(vec3(1.0, 0.85, 0.44), palette(0.08 + uColorTime * 0.011), 0.20);
-    vec3 goldWarm = mix(vec3(0.88, 0.60, 0.22), palette(0.14 + uColorTime * 0.011), 0.25);
+    float mainVein = exp(-seamD * 64.0) * (0.34 + 0.46 * rakingLight * (0.65 + 0.35 * microGlint));
+    float mainHalo = exp(-seamD * 22.0) * (0.04 + 0.06 * rakingLight);
+    float hairlineVein = exp(-fineRidge * 78.0) * (0.06 + 0.08 * rakingLight * microGlint);
 
-    vec3 col = plateCol + goldWarm * mainHalo + goldCore * (mainVein * 0.98 + hairlineVein);
+    vec3 goldBase = mix(vec3(0.54, 0.38, 0.17), palette(0.14 + uColorTime * 0.011), 0.38);
+    vec3 goldGlint = mix(vec3(0.76, 0.59, 0.30), palette(0.08 + uColorTime * 0.011), 0.32);
+    vec3 seamCol = mix(goldBase, goldGlint, rakingLight);
+
+    vec3 col = plateCol + goldBase * mainHalo + seamCol * (mainVein * 0.72 + hairlineVein);
     col *= (1.0 + grain * 0.09);
-    return col * 0.94;
+    return col * 0.92;
   }
 
   // World 21: Ukiyo-e Woodblock Mist & Waves (layered Japanese woodblock swells on mulberry washi paper)
