@@ -2569,27 +2569,29 @@ const POND_RIPPLE_FRAGMENT_SHADER = `
     vec2 aspect = vec2(uResolution.x / max(uResolution.y, 1.0), 1.0);
     vec2 p = (vUv - 0.5) * 2.0 * aspect;
 
-    // Sum wave height, 2D analytical surface slope (for specular pond sheen), and splash sparkles across 8 async drops
+    // Sum wave height, 2D analytical surface slope (for specular pond sheen), and splash sparkles across 6 calm async drops
     float heightSum = 0.0;
     vec2 gradSum = vec2(0.0);
     float ringGlowSum = 0.0;
     float splashSum = 0.0;
 
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < 6; i++) {
       float fi = float(i);
-      // Prime-offset calm pond drop periods (5.8s..9.4s) so rain falls organically across the canvas
-      float period = 5.8 + mod(fi * 1.37, 3.6);
-      float phase = fi * 2.13 + 0.7;
+      // Prime-offset serene pond drop periods (7.6s..11.4s) with a quiet breathing pause after each ripple fades
+      float period = 7.6 + mod(fi * 1.53, 3.8);
+      float phase = fi * 2.71 + 0.9;
       float cycleTime = uTime + phase;
       float epoch = floor(cycleTime / period);
-      float age = fract(cycleTime / period);
+      float cycleFrac = fract(cycleTime / period);
+      if (cycleFrac >= 0.80) continue;
+      float age = cycleFrac / 0.80;
 
-      // Stratified non-clumping pond quadrants + fresh per-epoch random offset
-      float colIdx = mod(fi, 4.0);
-      float rowIdx = floor(fi / 4.0);
+      // Stratified non-clumping 3x2 pond zones + fresh per-epoch random offset
+      float colIdx = mod(fi, 3.0);
+      float rowIdx = floor(fi / 3.0);
       float hX = hash12(vec2(epoch + fi * 13.7, fi * 3.1 + 1.9));
       float hY = hash12(vec2(fi * 7.3 + 4.2, epoch + fi * 19.1));
-      float baseX = ((colIdx + 0.18 + hX * 0.64) / 4.0 - 0.5) * 2.0 * aspect.x * 0.90;
+      float baseX = ((colIdx + 0.18 + hX * 0.64) / 3.0 - 0.5) * 2.0 * aspect.x * 0.88;
       float baseY = ((rowIdx + 0.16 + hY * 0.68) / 2.0 - 0.5) * 2.0 * 0.86;
       vec2 dropPos = vec2(baseX, baseY);
 
