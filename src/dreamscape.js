@@ -3169,6 +3169,20 @@ export class DreamscapeEngine {
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
+    this._onContextLost = (e) => {
+      e.preventDefault();
+      this._wasRunningBeforeContextLoss = this.isRunning;
+      this.pause();
+    };
+    this._onContextRestored = () => {
+      this._lastResizeW = 0;
+      this._handleResize();
+      if (this._wasRunningBeforeContextLoss && !this.isDisposed) {
+        this.start();
+      }
+    };
+    this.renderer.domElement.addEventListener('webglcontextlost', this._onContextLost, false);
+    this.renderer.domElement.addEventListener('webglcontextrestored', this._onContextRestored, false);
     this.container.appendChild(this.renderer.domElement);
   }
 
@@ -9030,6 +9044,7 @@ export class DreamscapeEngine {
       0.65,
       2.2
     );
+    const stageScaleX = THREE.MathUtils.clamp(aspectX / 1.65, 0.38, 1.18);
     const focalScaleX = aspectX / 1.68;
     for (let i = 0; i < this.bgFocals.length; i++) {
       const f = this.bgFocals[i];
@@ -9526,8 +9541,20 @@ export class DreamscapeEngine {
       this.pondRippleMat.uniforms.uColorB.value.copy(this._curKey);
     }
 
+    // 5. Compute strict zero-overlap Layer 3 Subject weights & off-center slow-glide paths (Clock 3, 0..22; world 5 = Open Vista)
+    // Strict dip-to-clear handoff: outgoing Layer 3 element fades completely out (0..0.46) with a calm breath before
+    // the incoming Layer 3 element fades in (0.54..1.0), guaranteeing ZERO overlap between any two Layer 3 worlds.
+    const subjOut = smoothSubject <= 0.001 ? 1.0 : 1.0 - THREE.MathUtils.smootherstep(smoothSubject, 0.0, 0.46);
+    const subjIn = smoothSubject <= 0.001 ? 0.0 : THREE.MathUtils.smootherstep(smoothSubject, 0.54, 1.0);
+    for (let i = 0; i < THREE_WORLDS.length; i++) {
+      let target = 0;
+      if (this.subjectClock.current.world3d === i) target += subjOut;
+      if (this.subjectClock.next.world3d === i) target += subjIn;
+      this.worldWeights[i] = THREE.MathUtils.clamp(target, 0, 1);
+    }
+
     // 4N. ATMOS: Ultra-Faint Giant Background Cartographic Globe (deep blueprint watermark behind Layer 3;
-    // courtesy-dims smoothly whenever a spherical Layer 3 world like Terra/Exoplanet/Eclipse/Orrery is active)
+    // evaluated after Layer 3 weights so courtesy-dimming reacts on the exact same frame as Exoplanet/Orrery/Eclipse/Terra)
     this.globeGridGroup.visible = wGlobeGrid > 0.01;
     if (this.globeGridGroup.visible) {
       const sphericalConflict = Math.max(
@@ -9554,19 +9581,6 @@ export class DreamscapeEngine {
       this.globeGridRingMat.color.copy(this._curKey);
     }
 
-    // 5. Compute strict zero-overlap Layer 3 Subject weights & off-center slow-glide paths (Clock 3, 0..18; world 5 = Open Vista)
-    // Strict dip-to-clear handoff: outgoing Layer 3 element fades completely out (0..0.46) with a calm breath before
-    // the incoming Layer 3 element fades in (0.54..1.0), guaranteeing ZERO overlap between any two Layer 3 worlds.
-    const subjOut = smoothSubject <= 0.001 ? 1.0 : 1.0 - THREE.MathUtils.smootherstep(smoothSubject, 0.0, 0.46);
-    const subjIn = smoothSubject <= 0.001 ? 0.0 : THREE.MathUtils.smootherstep(smoothSubject, 0.54, 1.0);
-    for (let i = 0; i < THREE_WORLDS.length; i++) {
-      let target = 0;
-      if (this.subjectClock.current.world3d === i) target += subjOut;
-      if (this.subjectClock.next.world3d === i) target += subjIn;
-      this.worldWeights[i] = THREE.MathUtils.clamp(target, 0, 1);
-    }
-
-    const stageScaleX = THREE.MathUtils.clamp(aspectX / 1.65, 0.38, 1.18);
     const subjProgA = THREE.MathUtils.clamp(this.subjectClock.elapsed / Math.max(this.subjectClock.duration, 1.0), 0, 1);
     const subjProgB = smoothSubject * 0.18;
     this._evalSubjectAnchor(this.subjectClock.current, subjProgA, stageScaleX, this._subjAnchorA);
@@ -10669,8 +10683,15 @@ export class DreamscapeEngine {
     const nowMs = performance.now();
     const dt = this._lastFrameMs > 0 ? Math.max(0, (nowMs - this._lastFrameMs) * 0.001) : 0.016;
     this._lastFrameMs = nowMs;
-    this._update(dt);
-    this.renderer.render(this.scene, this.camera);
+    try {
+      this._update(dt);
+      this.renderer.render(this.scene, this.camera);
+    } catch (err) {
+      if (!this._loggedTickErr) {
+        this._loggedTickErr = true;
+        console.error('[Dreamscape] Render frame error:', err);
+      }
+    }
 
     if (this.isSoftwareGl) {
       this._afterDraw(this._tick);
@@ -10683,6 +10704,14 @@ export class DreamscapeEngine {
     this.pause();
     this.isDisposed = true;
     window.removeEventListener('resize', this._onResize);
+    if (this.renderer && this.renderer.domElement) {
+      if (this._onContextLost) {
+        this.renderer.domElement.removeEventListener('webglcontextlost', this._onContextLost, false);
+      }
+      if (this._onContextRestored) {
+        this.renderer.domElement.removeEventListener('webglcontextrestored', this._onContextRestored, false);
+      }
+    }
 
     this.scene.traverse((obj) => {
       if (obj.geometry) obj.geometry.dispose();

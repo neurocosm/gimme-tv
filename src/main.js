@@ -84,7 +84,7 @@ function updateClock() {
  * Current Application Build Version (Updated with every release & feature update)
  * Format: v1.MMDDYYYY.HHmm (Eastern Time — America/New_York)
  */
-export const APP_BUILD_VERSION = 'v1.12142026.2030';
+export const APP_BUILD_VERSION = 'v1.12152026.0450';
 
 function formatBuildStamp() {
   return APP_BUILD_VERSION;
@@ -1607,27 +1607,45 @@ async function transitionToNextArtwork(skipCount = 0) {
 
   isTransitioning = true;
 
-  // Prune old played slides to keep memory flat during 24/7 playback
-  if (currentQueueIndex > 20) {
-    const pruneCount = currentQueueIndex - 10;
-    artworkQueue.splice(0, pruneCount);
-    currentQueueIndex -= pruneCount;
+  let nextArtwork = null;
+  try {
+    // Prune old played slides to keep memory flat during 24/7 playback
+    if (currentQueueIndex > 20) {
+      const pruneCount = currentQueueIndex - 10;
+      artworkQueue.splice(0, pruneCount);
+      currentQueueIndex -= pruneCount;
+    }
+
+    // If user advances quickly before batch flush completes, deal any waiting pool items immediately
+    if (artworkQueue.length - 1 - currentQueueIndex < 2) {
+      dealBalancedDeckFromPools(true);
+    }
+
+    // Trigger rolling background refill whenever < 10 unseen slides remain
+    const remainingCount = artworkQueue.length - 1 - currentQueueIndex;
+    if (remainingCount < REPLENISH_THRESHOLD) {
+      replenishArtworkQueue();
+    }
+
+    if (artworkQueue.length === 0) {
+      isTransitioning = false;
+      return;
+    }
+
+    // Advance queue index
+    currentQueueIndex = (currentQueueIndex + 1) % artworkQueue.length;
+    nextArtwork = artworkQueue[currentQueueIndex];
+  } catch (err) {
+    console.warn('[Art] Transition queue error:', err);
+    isTransitioning = false;
+    return;
   }
 
-  // If user advances quickly before batch flush completes, deal any waiting pool items immediately
-  if (artworkQueue.length - 1 - currentQueueIndex < 2) {
-    dealBalancedDeckFromPools(true);
+  if (!nextArtwork || !nextArtwork.imageUrl) {
+    isTransitioning = false;
+    transitionToNextArtwork(skipCount + 1);
+    return;
   }
-
-  // Trigger rolling background refill whenever < 10 unseen slides remain
-  const remainingCount = artworkQueue.length - 1 - currentQueueIndex;
-  if (remainingCount < REPLENISH_THRESHOLD) {
-    replenishArtworkQueue();
-  }
-
-  // Advance queue index
-  currentQueueIndex = (currentQueueIndex + 1) % artworkQueue.length;
-  const nextArtwork = artworkQueue[currentQueueIndex];
 
   let loadedRatio = nextArtwork.aspectRatio || null;
   try {
@@ -1640,7 +1658,12 @@ async function transitionToNextArtwork(skipCount = 0) {
     return;
   }
 
-  commitLayerTransition(targetLayerKey, nextArtwork, loadedRatio);
+  try {
+    commitLayerTransition(targetLayerKey, nextArtwork, loadedRatio);
+  } catch (err) {
+    console.warn('[Art] Layer commit error:', err);
+    isTransitioning = false;
+  }
 }
 
 /**
@@ -1871,7 +1894,7 @@ function initializeArtworkEngine() {
         transitionToNextArtwork();
       }
     };
-    artworkAEl.addEventListener('error', handleBootError);
+    artworkAEl.addEventListener('error', handleBootError, { once: true });
     if (artworkAEl.complete && artworkAEl.naturalWidth === 0) {
       handleBootError();
     }
