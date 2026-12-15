@@ -9553,10 +9553,22 @@ export class DreamscapeEngine {
       this.worldWeights[i] = THREE.MathUtils.clamp(target, 0, 1);
     }
 
-    // 4N. ATMOS: Ultra-Faint Giant Background Cartographic Globe (deep blueprint watermark behind Layer 3;
-    // evaluated after Layer 3 weights so courtesy-dimming reacts on the exact same frame as Exoplanet/Orrery/Eclipse/Terra)
+    // 4N. ATMOS: Ultra-Faint Giant Background Cartographic Globe (timed orbital-approach journey:
+    // emerges small & distant, steadily grows across its ~97s stay until reaching full architectural scale at handoff;
+    // courtesy-dims smoothly on the exact same frame as Exoplanet/Orrery/Eclipse/Terra)
     this.globeGridGroup.visible = wGlobeGrid > 0.01;
     if (this.globeGridGroup.visible) {
+      let globeLife = 1.0;
+      if (this.atmosClock.current === 'globeGrid') {
+        const frac = THREE.MathUtils.clamp(this.atmosClock.elapsed / Math.max(this.atmosClock.duration, 1.0), 0, 1);
+        globeLife = 0.14 + 0.86 * frac;
+      } else if (this.atmosClock.next === 'globeGrid') {
+        globeLife = smoothAtmos * 0.14;
+      }
+      const growEase = THREE.MathUtils.lerp(globeLife, THREE.MathUtils.smootherstep(globeLife, 0.0, 1.0), 0.35);
+      const globeScale = THREE.MathUtils.lerp(0.24, 1.22, growEase);
+      const globeZ = THREE.MathUtils.lerp(-28.0, -19.2, growEase);
+
       const sphericalConflict = Math.max(
         this.worldWeights[1] || 0,  // Exoplanet
         this.worldWeights[4] || 0,  // Orrery
@@ -9564,20 +9576,29 @@ export class DreamscapeEngine {
         this.worldWeights[22] || 0  // Wireframe Earth (Terra)
       );
       const courtesy = 1.0 - sphericalConflict * 0.72;
-      const vis = wGlobeGrid * courtesy;
-      this.globeGridGroup.position.set(-1.6 * stageScaleX, 0.25 + Math.sin(t * 0.022) * 0.35, -20.5);
+      const presenceSwell = 0.78 + 0.28 * THREE.MathUtils.smoothstep(growEase, 0.05, 0.85);
+      const vis = wGlobeGrid * courtesy * presenceSwell;
+
+      this.globeGridGroup.position.set(
+        THREE.MathUtils.lerp(-0.9, -1.75, growEase) * stageScaleX,
+        THREE.MathUtils.lerp(-0.25, 0.30, growEase) + Math.sin(t * 0.022) * 0.30,
+        globeZ
+      );
+      this.globeGridGroup.scale.setScalar(globeScale);
+      this.globeGridTilt.rotation.x = THREE.MathUtils.lerp(-0.10, 0.16, growEase);
       this.globeGridSphere.rotation.y = t * 0.024;
       this.globeGridCage.rotation.y = t * 0.024;
+      this.globeGridRing.rotation.x = Math.PI * (0.42 + growEase * 0.14);
       this.globeGridRing.rotation.z = t * 0.014;
 
       this.globeGridMat.uniforms.uTime.value = t;
-      this.globeGridMat.uniforms.uOpacity.value = vis * 0.16;
+      this.globeGridMat.uniforms.uOpacity.value = vis * 0.17;
       this.globeGridMat.uniforms.uColorLine.value.copy(this._curRim).lerp(this._whiteColor, 0.28);
       this.globeGridMat.uniforms.uColorFill.value.copy(this._curAccent);
       this.globeGridMat.uniforms.uColorRim.value.copy(this._curKey);
-      this.globeGridCageMat.opacity = vis * 0.075;
+      this.globeGridCageMat.opacity = vis * 0.08;
       this.globeGridCageMat.color.copy(this._curRim);
-      this.globeGridRingMat.opacity = vis * 0.09;
+      this.globeGridRingMat.opacity = vis * 0.10;
       this.globeGridRingMat.color.copy(this._curKey);
     }
 
@@ -10637,39 +10658,57 @@ export class DreamscapeEngine {
       }
     }
 
-    // World 22: Spinning Translucent Wireframe Earth ("Terra" — tilted 23.5°, glowing continents & world cities)
+    // World 22: Spinning Translucent Wireframe Earth ("Terra" — orbital approach journey:
+    // enters small & distant, steadily grows closer across its timed stay until reaching heroic peak size at handoff)
     const wWireEarth = this.worldWeights[22];
     this.wireEarthGroup.visible = wWireEarth > 0.008;
     if (this.wireEarthGroup.visible) {
       const anch = this._getWorldAnchor(22);
-      // Calm gallery presence left-of-center so the clock/weather column stays wide open
-      const gx = (-2.2 + anch.x * 0.34) * stageScaleX + Math.sin(t * 0.042) * 0.45;
-      const gy = 0.15 + anch.y * 0.32 + Math.cos(t * 0.036) * 0.32;
-      const gz = -7.8 + Math.sin(t * 0.028) * 0.45;
-      this.wireEarthGroup.position.set(gx, gy, gz);
 
-      // Authentic unhurried West-to-East Earth rotation (~95s per full 360° spin)
+      // Continuous 0..1 lifecycle across dip-to-clear fade-in -> full timed stay -> peak-size fade-out
+      let earthLife = 1.0;
+      if (this.subjectClock.current.world3d === 22) {
+        const activeSpan = Math.max(this.subjectClock.duration - this.subjectClock.fadeSec * 0.54, 1.0);
+        const activeFrac = THREE.MathUtils.clamp(this.subjectClock.elapsed / activeSpan, 0, 1);
+        earthLife = 0.14 + 0.86 * activeFrac;
+      } else if (this.subjectClock.next.world3d === 22) {
+        earthLife = subjIn * 0.14;
+      }
+      const growEase = THREE.MathUtils.lerp(earthLife, THREE.MathUtils.smootherstep(earthLife, 0.0, 1.0), 0.35);
+      const earthScale = THREE.MathUtils.lerp(0.34, 1.38, growEase);
+
+      // Calm gallery presence left-of-center while approaching smoothly from deep space into low orbit
+      const gx = (-2.35 + anch.x * 0.28) * stageScaleX + Math.sin(t * 0.042) * 0.38;
+      const gy = THREE.MathUtils.lerp(-0.25, 0.28, growEase) + anch.y * 0.28 + Math.cos(t * 0.036) * 0.28;
+      const gz = THREE.MathUtils.lerp(-12.6, -6.8, growEase) + Math.sin(t * 0.028) * 0.30;
+      this.wireEarthGroup.position.set(gx, gy, gz);
+      this.wireEarthGroup.scale.setScalar(earthScale);
+
+      // Authentic unhurried West-to-East Earth rotation + slow axial hemisphere sweep as we approach
       this.wireEarthSpin.rotation.y = t * 0.066;
-      this.wireEarthTilt.rotation.x = 0.18 + Math.sin(t * 0.045) * 0.06;
+      this.wireEarthTilt.rotation.x = THREE.MathUtils.lerp(-0.14, 0.28, growEase) + Math.sin(t * 0.045) * 0.04;
       this.wireEarthOrbitRing.rotation.z = t * 0.055;
+      this.wireEarthOrbitRing.scale.setScalar(THREE.MathUtils.lerp(1.16, 0.98, growEase));
 
       const u = this.wireEarthMat.uniforms;
       u.uTime.value = t;
-      u.uOpacity.value = wWireEarth * 0.84;
+      u.uOpacity.value = wWireEarth * THREE.MathUtils.lerp(0.74, 0.88, growEase);
       u.uColorLine.value.copy(this._curRim).lerp(this._whiteColor, 0.36);
       u.uColorFill.value.copy(this._curAccent).lerp(this._curKey, 0.25);
       u.uColorRim.value.copy(this._curKey).lerp(this._whiteColor, 0.28);
 
-      this.wireEarthCageMat.opacity = wWireEarth * 0.22;
+      this.wireEarthCageMat.opacity = wWireEarth * THREE.MathUtils.lerp(0.16, 0.25, growEase);
       this.wireEarthCageMat.color.copy(this._curRim).lerp(this._whiteColor, 0.20);
-      this.wireEarthEqMat.opacity = wWireEarth * 0.40;
+      this.wireEarthEqMat.opacity = wWireEarth * THREE.MathUtils.lerp(0.28, 0.44, growEase);
       this.wireEarthEqMat.color.copy(this._eclipseGold).lerp(this._curKey, 0.40);
-      this.wireEarthOrbitMat.opacity = wWireEarth * 0.28;
+      this.wireEarthOrbitMat.opacity = wWireEarth * THREE.MathUtils.lerp(0.18, 0.32, growEase);
       this.wireEarthOrbitMat.color.copy(this._curRim);
 
+      // World city lights brighten naturally as you descend closer into orbit
+      const cityBloom = THREE.MathUtils.lerp(0.55, 1.0, growEase);
       this.wireEarthCityMat.uniforms.uTime.value = t;
       this.wireEarthCityMat.uniforms.uPixelRatio.value = this.renderer ? this.renderer.getPixelRatio() : 1.0;
-      this.wireEarthCityMat.uniforms.uOpacity.value = wWireEarth * 0.88;
+      this.wireEarthCityMat.uniforms.uOpacity.value = wWireEarth * 0.92 * cityBloom;
     }
   }
 
