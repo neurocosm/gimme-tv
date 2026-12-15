@@ -84,7 +84,7 @@ function updateClock() {
  * Current Application Build Version (Updated with every release & feature update)
  * Format: v1.MMDDYYYY.HHmm (Eastern Time — America/New_York)
  */
-export const APP_BUILD_VERSION = 'v1.12142026.1926';
+export const APP_BUILD_VERSION = 'v1.12142026.2030';
 
 function formatBuildStamp() {
   return APP_BUILD_VERSION;
@@ -257,8 +257,8 @@ const artSourceWrapEl = document.getElementById('hud-art-source-wrap');
 const artSourceNameEl = document.getElementById('hud-art-source-name');
 const artCaptionEl = document.getElementById('artwork-caption');
 
-// TV Aspect Ratio & Resolution Thresholds (Relaxed for classic museum canvases framed by ambient halo)
-const MIN_ASPECT_RATIO = 0.78; // Allows 4:5 portraits, squares, 4:3, and widescreen; rejects skinny phone strips
+// TV Aspect Ratio & Resolution Thresholds (Relaxed for museum canvases, posters, ukiyo-e & botanical plates framed by ambient halo)
+const MIN_ASPECT_RATIO = 0.6; // Allows classic 2:3 vertical posters/prints, 4:5 portraits, squares, 4:3, and widescreen; rejects skinny strips
 const FULL_BLEED_MIN_RATIO = 1.55; // Auto-fills 16:9 screen edge-to-edge
 const FULL_BLEED_MAX_RATIO = 2.25;
 const MIN_TV_LONG_EDGE = 720; // Crisp TV resolution on either width or height
@@ -402,28 +402,61 @@ function hasRecentlySeen(id) {
 }
 
 /**
- * 8-Source Equal-Seat Maximum Variety Engine
+ * 13-Source Equal-Seat Maximum Variety Engine
  * Strict rules:
- * 1. Equal seat cap (MAX_ITEMS_PER_PROVIDER = 6) so fast/large APIs never flood the queue.
- * 2. Provider-level round-robin across 8 distinct seats (Wikimedia capped to 1 of 8 seats ~12.5%).
- * 3. Hard cooldown: never repeat a provider back-to-back (4-slide window) or an artist within 8 slides.
+ * 1. Equal seat cap (MAX_ITEMS_PER_PROVIDER = 5) so fast/large APIs never flood the queue.
+ * 2. Provider-level round-robin across 13 distinct visual genre seats (museums, V&A design, LOC posters/maps, live Earth, ESO/APOD observatories, natural history, award photography, street art).
+ * 3. Hard cooldown: never repeat a provider within 6 slides (~18 min) or an artist within 10 slides.
  * 4. No tail dump: stops dealing once < 3 distinct providers remain, triggering an early fresh refill.
  */
 const IS_STATIC_HOST = /(?:github\.io|pages\.dev|netlify\.app|vercel\.app)$/i.test(window.location.hostname);
 const PROVIDER_KEYS = IS_STATIC_HOST
-  ? ['met', 'cma', 'smk', 'loc', 'nasa', 'wikimedia']
-  : ['met', 'cma', 'smk', 'smithsonian', 'loc', 'nasa', 'wikimedia'];
-const MAX_ITEMS_PER_PROVIDER = 6;
-const PROVIDER_COOLDOWN_WINDOW = 4;
-const ARTIST_COOLDOWN_WINDOW = 8;
+  ? [
+      'met',
+      'cma',
+      'smk',
+      'vam',
+      'loc',
+      'locArchive',
+      'nasa',
+      'earthArt',
+      'observatory',
+      'naturalHistory',
+      'awardPhoto',
+      'wikimedia',
+    ]
+  : [
+      'met',
+      'cma',
+      'smk',
+      'smithsonian',
+      'vam',
+      'loc',
+      'locArchive',
+      'nasa',
+      'earthArt',
+      'observatory',
+      'naturalHistory',
+      'awardPhoto',
+      'wikimedia',
+    ];
+const MAX_ITEMS_PER_PROVIDER = 5;
+const PROVIDER_COOLDOWN_WINDOW = 6;
+const ARTIST_COOLDOWN_WINDOW = 10;
 
 const providerPools = {
   met: [],
   cma: [],
   smk: [],
   smithsonian: [],
+  vam: [],
   loc: [],
+  locArchive: [],
   nasa: [],
+  earthArt: [],
+  observatory: [],
+  naturalHistory: [],
+  awardPhoto: [],
   wikimedia: [],
 };
 const queuedIds = new Set();
@@ -432,8 +465,11 @@ const usedPages = {
   cma: new Set(),
   smk: new Set(),
   smithsonian: new Set(),
+  vam: new Set(),
   loc: new Set(),
+  locArchive: new Set(),
   nasa: new Set(),
+  earthArt: new Set(),
 };
 
 let artworkQueue = [];
@@ -689,36 +725,95 @@ async function fetchSmithsonianArtworks() {
 }
 
 /**
- * 6. Library of Congress (Rotates across Highsmith Modern, 1940s Kodachrome, and 1890s Photochroms)
+ * 6. Victoria & Albert Museum, London (Ukiyo-e, Art Nouveau, Stained Glass, William Morris, Posters & Design)
  */
-async function fetchLOCPhotography() {
-  const collections = [
-    {
-      slug: 'carol-m-highsmith',
-      maxPage: 1500,
-      defaultArtist: 'Carol M. Highsmith',
-      sourceLabel: 'Library of Congress',
-    },
-    {
-      slug: 'photochrom-prints',
-      maxPage: 500,
-      defaultArtist: 'Photochrom Print Archive',
-      sourceLabel: 'Library of Congress Photochrom',
-    },
-    {
-      slug: 'fsa-owi-color-photographs',
-      maxPage: 108,
-      defaultArtist: 'FSA / OWI Photographer',
-      sourceLabel: 'Library of Congress 1940s Color',
-    },
+function formatVAMMakerName(rawName) {
+  const cleaned = String(rawName || '').trim();
+  if (!cleaned || /^unknown$/i.test(cleaned)) return 'Unknown Artist';
+  if (cleaned.includes(',')) {
+    const [last, first] = cleaned.split(',').map((s) => s.trim());
+    if (first && last && !/^unknown$/i.test(first)) {
+      return `${first} ${last}`;
+    }
+  }
+  return cleaned;
+}
+
+async function fetchVAMArtworks() {
+  const topics = [
+    { q: 'ukiyo-e', maxPage: 4 },
+    { q: 'art nouveau', maxPage: 20 },
+    { q: 'stained glass', maxPage: 25 },
+    { q: 'william morris', maxPage: 20 },
+    { q: 'art deco', maxPage: 18 },
+    { q: 'travel poster', maxPage: 15 },
+    { q: 'illuminated manuscript', maxPage: 12 },
+    { q: 'japanese screen', maxPage: 8 },
+    { q: 'botanical textile', maxPage: 18 },
+    { q: 'theatre design', maxPage: 18 },
+    { q: 'wallpaper', maxPage: 20 },
+    { q: 'kimono', maxPage: 12 },
+    { q: 'engraving', maxPage: 25 },
+    { q: 'ceramic glaze', maxPage: 18 },
   ];
 
   try {
+    const topic = topics[Math.floor(Math.random() * topics.length)];
+    const page = pickUniqueRandomPage('vam', 1, topic.maxPage);
+    const buildUrl = (p) =>
+      `https://api.vam.ac.uk/v2/objects/search?images_exist=1&q=${encodeURIComponent(topic.q)}&page_size=24&page=${p}`;
+
+    let res = await fetchWithTimeout(buildUrl(page), { cache: 'no-store' }, 6500);
+    if (!res.ok) throw new Error(`V&A status: ${res.status}`);
+    let json = await res.json();
+    let records = Array.isArray(json.records) ? json.records : [];
+
+    if (records.length === 0 && page > 1) {
+      res = await fetchWithTimeout(buildUrl(1), { cache: 'no-store' }, 5500);
+      if (res.ok) {
+        json = await res.json();
+        records = Array.isArray(json.records) ? json.records : [];
+      }
+    }
+
+    const withImages = records.filter((rec) => rec && rec._primaryImageId);
+    const highRes = withImages.filter((rec) => rec._images?.imageResolution === 'high');
+    const pool = highRes.length >= 4 ? highRes : withImages;
+
+    return shuffleArray(pool)
+      .slice(0, 14)
+      .map((rec) => {
+        const rawTitle = String(rec._primaryTitle || rec.objectType || 'Decorative Arts Object')
+          .replace(/^['"\s]+|['"\s]+$/g, '')
+          .trim();
+        const yearMatch = String(rec._primaryDate || '').match(/\b(1[4-9]|20)\d{2}\b/);
+        return {
+          id: `vam-${rec.systemNumber || rec._primaryImageId}`,
+          title: rawTitle || 'V&A Collection Piece',
+          artist: formatVAMMakerName(rec._primaryMaker?.name),
+          year: yearMatch ? yearMatch[0] : '',
+          source: 'Victoria & Albert Museum',
+          sourceIcon: '🏛️',
+          providerKey: 'vam',
+          imageUrl: `https://framemark.vam.ac.uk/collections/${rec._primaryImageId}/full/!1600,1600/0/default.jpg`,
+        };
+      });
+  } catch (e) {
+    console.warn('[Art] V&A fetch failed:', e);
+    return [];
+  }
+}
+
+/**
+ * Shared Library of Congress Collection Fetcher
+ */
+async function fetchLOCCollectionBatch(collections, pageBucketKey, providerKey, defaultIcon) {
+  try {
     const col = collections[Math.floor(Math.random() * collections.length)];
-    const page = pickUniqueRandomPage('loc', 1, col.maxPage);
+    const page = pickUniqueRandomPage(pageBucketKey, 1, col.maxPage);
     const url = `https://www.loc.gov/collections/${col.slug}/?fo=json&c=15&sp=${page}`;
     const res = await fetchWithTimeout(url, { cache: 'no-store' }, 7000);
-    if (!res.ok) throw new Error(`LOC status: ${res.status}`);
+    if (!res.ok) throw new Error(`LOC (${col.slug}) status: ${res.status}`);
     const json = await res.json();
 
     return (json.results || [])
@@ -741,11 +836,11 @@ async function fetchLOCPhotography() {
 
         if (!best || !passesDimensionGate(best.w, best.h)) return null;
 
-        const cleanTitle = String(r.title || 'Archival Photograph')
+        const cleanTitle = String(r.title || 'Archival Work')
           .replace(/^\[|\]$/g, '')
           .replace(/[\s,./]+$/, '')
           .trim();
-        const yearMatch = String(r.date || '').match(/\b(18|19|20)\d{2}\b/);
+        const yearMatch = String(r.date || '').match(/\b(1[5-9]|20)\d{2}\b/);
 
         let artist = col.defaultArtist;
         if (col.slug !== 'carol-m-highsmith' && Array.isArray(r.contributor) && r.contributor[0]) {
@@ -755,6 +850,8 @@ async function fetchLOCPhotography() {
             if (first && last) {
               artist = `${first} ${last}`.replace(/\b\w/g, (c) => c.toUpperCase());
             }
+          } else if (rawContrib.length > 2 && rawContrib.length < 55) {
+            artist = rawContrib;
           }
         }
 
@@ -764,22 +861,107 @@ async function fetchLOCPhotography() {
           artist,
           year: yearMatch ? yearMatch[0] : '',
           source: col.sourceLabel,
-          sourceIcon: '📷',
-          providerKey: 'loc',
+          sourceIcon: col.sourceIcon || defaultIcon,
+          providerKey,
           aspectRatio: best.w / best.h,
           imageUrl: best.url,
         };
       })
       .filter(Boolean);
   } catch (e) {
-    console.warn('[Art] Library of Congress fetch failed:', e);
+    console.warn(`[Art] Library of Congress (${providerKey}) fetch failed:`, e);
     return [];
   }
 }
 
 /**
- * 7. NASA Cosmic & Earth Library (Deep Query + Random Page Sampling)
+ * 7. Library of Congress Photography (Highsmith Modern, 1940s Kodachrome, 1890s Photochroms)
  */
+async function fetchLOCPhotography() {
+  return fetchLOCCollectionBatch(
+    [
+      {
+        slug: 'carol-m-highsmith',
+        maxPage: 1500,
+        defaultArtist: 'Carol M. Highsmith',
+        sourceLabel: 'Library of Congress',
+        sourceIcon: '📷',
+      },
+      {
+        slug: 'photochrom-prints',
+        maxPage: 500,
+        defaultArtist: 'Photochrom Print Archive',
+        sourceLabel: 'Library of Congress Photochrom',
+        sourceIcon: '📷',
+      },
+      {
+        slug: 'fsa-owi-color-photographs',
+        maxPage: 108,
+        defaultArtist: 'FSA / OWI Photographer',
+        sourceLabel: 'Library of Congress 1940s Color',
+        sourceIcon: '📷',
+      },
+    ],
+    'loc',
+    'loc',
+    '📷'
+  );
+}
+
+/**
+ * 8. Library of Congress Vintage Posters, Japanese Fine Prints, Antique Maps & Architectural Drawings
+ */
+async function fetchLOCArchiveArtworks() {
+  return fetchLOCCollectionBatch(
+    [
+      {
+        slug: 'works-progress-administration-posters',
+        maxPage: 63,
+        defaultArtist: 'WPA Federal Art Project',
+        sourceLabel: 'Library of Congress WPA Posters',
+        sourceIcon: '🎨',
+      },
+      {
+        slug: 'japanese-fine-prints-pre-1915',
+        maxPage: 186,
+        defaultArtist: 'Edo / Meiji Printmaker',
+        sourceLabel: 'Library of Congress Ukiyo-e',
+        sourceIcon: '🎨',
+      },
+      {
+        slug: 'discovery-and-exploration',
+        maxPage: 16,
+        defaultArtist: 'Historic Cartographer',
+        sourceLabel: 'Library of Congress Antique Maps',
+        sourceIcon: '🗺️',
+      },
+      {
+        slug: 'architecture-design-and-engineering-drawings',
+        maxPage: 124,
+        defaultArtist: 'Historic Architectural Archive',
+        sourceLabel: 'Library of Congress Architecture',
+        sourceIcon: '🏛️',
+      },
+    ],
+    'locArchive',
+    'locArchive',
+    '🗺️'
+  );
+}
+
+/**
+ * 9. NASA Cosmic Library (Deep Query + Random Page Sampling)
+ */
+function pickBestNASALink(links) {
+  if (!Array.isArray(links) || links.length === 0) return null;
+  const imgLinks = links.filter((l) => l?.href && /\.(jpe?g|png)$/i.test(l.href));
+  if (imgLinks.length === 0) return null;
+  return (
+    imgLinks.find((l) => /~(medium|large|orig)\.(jpe?g|png)$/i.test(l.href))?.href ||
+    imgLinks[0].href
+  );
+}
+
 async function fetchNASAPhotography() {
   const topics = [
     'nebula',
@@ -812,7 +994,7 @@ async function fetchNASAPhotography() {
     if (!res.ok) throw new Error(`NASA status: ${res.status}`);
     const json = await res.json();
     const candidates = (json.collection?.items || []).filter(
-      (it) => it.links?.[0]?.href && /\.(jpe?g|png)/i.test(it.links[0].href) && it.data?.[0]
+      (it) => pickBestNASALink(it.links) && it.data?.[0]
     );
 
     return shuffleArray(candidates)
@@ -827,7 +1009,7 @@ async function fetchNASAPhotography() {
           source: 'NASA Cosmic Library',
           sourceIcon: '🔭',
           providerKey: 'nasa',
-          imageUrl: it.links[0].href,
+          imageUrl: pickBestNASALink(it.links),
         };
       });
   } catch (e) {
@@ -837,7 +1019,141 @@ async function fetchNASAPhotography() {
 }
 
 /**
- * Strip HTML tags from Wikimedia Commons extmetadata fields
+ * 10. Earth as Abstract Art & NASA DSCOVR EPIC Live Sunlit Earth
+ */
+function describeEarthCentroid(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return 'Sunlit Hemisphere';
+  if (lat < -55) return 'Southern Ocean & Antarctica';
+  if (lat > 55) return 'Arctic & Northern Hemisphere';
+  if (lon >= -170 && lon < -115) return 'Eastern Pacific Ocean';
+  if (lon >= -115 && lon < -45) return 'The Americas';
+  if (lon >= -45 && lon < -12) return 'Atlantic Ocean';
+  if (lon >= -12 && lon < 45) return 'Europe, Africa & Mediterranean';
+  if (lon >= 45 && lon < 105) return 'Indian Ocean & South Asia';
+  if (lon >= 105 && lon <= 155) return 'East Asia & Australia';
+  return 'Pacific & Oceania';
+}
+
+function formatEpicDate(rawDate) {
+  const m = String(rawDate || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return { yyyy: '', mm: '', dd: '', label: '' };
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const monthIdx = Math.max(0, Math.min(11, Number(m[2]) - 1));
+  return {
+    yyyy: m[1],
+    mm: m[2],
+    dd: m[3],
+    label: `${months[monthIdx]} ${Number(m[3])}, ${m[1]}`,
+  };
+}
+
+async function fetchEarthArtPhotography() {
+  const results = [];
+
+  // A. NASA DSCOVR EPIC — actual near-live full-disc sunlit Earth from 1 million miles away (L1)
+  const epicPromise = (async () => {
+    try {
+      const res = await fetchWithTimeout('https://epic.gsfc.nasa.gov/api/natural', { cache: 'no-store' }, 6500);
+      if (!res.ok) return [];
+      const frames = await res.json();
+      if (!Array.isArray(frames) || frames.length === 0) return [];
+      return shuffleArray(frames)
+        .slice(0, 3)
+        .map((frame) => {
+          const parsed = formatEpicDate(frame.date);
+          if (!parsed.yyyy || !frame.image) return null;
+          const coords = frame.centroid_coordinates || {};
+          const region = describeEarthCentroid(Number(coords.lat), Number(coords.lon));
+          return {
+            id: `epic-${frame.identifier || frame.image}`,
+            title: `Live Sunlit Earth — ${region} (${parsed.label})`,
+            artist: 'NOAA DSCOVR / NASA EPIC',
+            year: parsed.yyyy,
+            source: 'NASA EPIC Live Earth',
+            sourceIcon: '🌍',
+            providerKey: 'earthArt',
+            aspectRatio: 1.0,
+            imageUrl: `https://epic.gsfc.nasa.gov/archive/natural/${parsed.yyyy}/${parsed.mm}/${parsed.dd}/jpg/${frame.image}.jpg`,
+          };
+        })
+        .filter(Boolean);
+    } catch (_e) {
+      return [];
+    }
+  })();
+
+  // B. Orbital Earth as Art (Landsat / Earth Observatory / ISS Earth Photography + Wikimedia Earth from Space)
+  const orbitalTopics = [
+    'Landsat desert dunes',
+    'Landsat river delta',
+    'ISS Earth aurora',
+    'Earth Observatory glacier',
+    'Earth Observatory coral atoll',
+    'Earth Observatory volcano',
+    'ISS Earth city lights',
+    'Earth from space clouds ocean',
+  ];
+  const badEarthTitle = /artist concept|diagram|chart|infographic|logo|portrait|astronaut|spacewalk|crew|patch|launch|rocket|press|briefing|illustration/i;
+
+  const orbitalPromise = (async () => {
+    try {
+      const q = orbitalTopics[Math.floor(Math.random() * orbitalTopics.length)];
+      const page = pickUniqueRandomPage('earthArt', 1, 2);
+      const url = `https://images-api.nasa.gov/search?q=${encodeURIComponent(q)}&media_type=image&page=${page}`;
+      const res = await fetchWithTimeout(url, { cache: 'no-store' }, 5500);
+      if (!res.ok) return [];
+      const json = await res.json();
+      const candidates = (json.collection?.items || []).filter((it) => {
+        const d = it.data?.[0];
+        const href = pickBestNASALink(it.links);
+        if (!d || !href) return false;
+        if (badEarthTitle.test(String(d.title || ''))) return false;
+        return true;
+      });
+      return shuffleArray(candidates)
+        .slice(0, 6)
+        .map((it) => {
+          const d = it.data[0];
+          return {
+            id: `earth-${d.nasa_id || Math.random()}`,
+            title: String(d.title || 'Earth from Orbit').trim(),
+            artist: d.secondary_creator || 'NASA Earth Observatory / USGS',
+            year: d.date_created ? d.date_created.substring(0, 4) : '',
+            source: 'Earth as Art (NASA / USGS)',
+            sourceIcon: '🌍',
+            providerKey: 'earthArt',
+            imageUrl: pickBestNASALink(it.links),
+          };
+        });
+    } catch (_e) {
+      return [];
+    }
+  })();
+
+  const wikiEarthPromise = fetchWikimediaCategoryFiles(
+    Math.random() < 0.72
+      ? { name: 'Category:Featured_pictures_of_Earth_from_space', label: 'Earth from Orbit' }
+      : { name: 'Category:NASA_Earth_Observatory', label: 'Earth Observatory' },
+    'Earth as Art (Orbital Archive)',
+    '🌍',
+    'earthArt'
+  );
+
+  const [epicItems, orbitalItems, wikiEarthItems] = await Promise.all([
+    epicPromise,
+    orbitalPromise,
+    wikiEarthPromise,
+  ]);
+
+  results.push(
+    ...shuffleArray(epicItems).slice(0, 2),
+    ...shuffleArray([...orbitalItems, ...wikiEarthItems]).slice(0, 5)
+  );
+  return shuffleArray(results);
+}
+
+/**
+ * Strip HTML tags from Wikimedia Commons / RSS metadata fields
  */
 function stripHtml(raw) {
   if (!raw) return '';
@@ -851,7 +1167,7 @@ function stripHtml(raw) {
 function cleanWikiTitle(rawTitle, fallbackLabel) {
   let title = stripHtml(rawTitle)
     .replace(/^File:/i, '')
-    .replace(/\.(jpe?g|png|webp|gif)$/i, '')
+    .replace(/\.(jpe?g|png|webp|gif|tif|tiff)$/i, '')
     .replace(/\s*-\s*panoramio\s*\(\d+\)\s*$/i, '')
     .replace(/\s*\(\d{6,}\)\s*$/, '')
     .replace(/_/g, ' ')
@@ -874,9 +1190,24 @@ function getRandomWikiStartIso() {
 }
 
 /**
- * Shared Wikimedia Commons Category File Fetcher (Single Seat Capped)
+ * Polite Wikimedia API Stagger Queue (prevents concurrent bursts triggering HTTP 429)
  */
-async function fetchWikimediaCategoryFiles(cat, sourceLabel, sourceIcon) {
+let wikimediaQueueTail = Promise.resolve();
+function enqueueWikimediaFetch(taskFn) {
+  const run = wikimediaQueueTail.then(
+    () => taskFn(),
+    () => taskFn()
+  );
+  wikimediaQueueTail = run
+    .catch(() => {})
+    .then(() => new Promise((resolve) => setTimeout(resolve, 350)));
+  return run;
+}
+
+/**
+ * Shared Wikimedia Commons Category File Fetcher
+ */
+async function fetchWikimediaCategoryFiles(cat, sourceLabel, sourceIcon, providerKey = 'wikimedia') {
   const buildUrl = (useTimestampWindow) => {
     const base =
       `https://commons.wikimedia.org/w/api.php?action=query&generator=categorymembers` +
@@ -913,11 +1244,11 @@ async function fetchWikimediaCategoryFiles(cat, sourceLabel, sourceIcon) {
           .replace(/\s*\([^)]*\)\s*/g, ' ')
           .trim();
         if (!artist || /^unknown$/i.test(artist) || artist.length > 60) {
-          artist = 'Unknown Artist';
+          artist = cat.defaultArtist || 'Unknown Artist';
         }
 
         const rawDate = stripHtml(meta.DateTimeOriginal?.value || '');
-        const yearMatch = rawDate.match(/\b(18|19|20)\d{2}\b/);
+        const yearMatch = rawDate.match(/\b(1[6-9]|20)\d{2}\b/);
         const year = yearMatch ? yearMatch[0] : '';
 
         return {
@@ -927,7 +1258,7 @@ async function fetchWikimediaCategoryFiles(cat, sourceLabel, sourceIcon) {
           year,
           source: sourceLabel,
           sourceIcon,
-          providerKey: 'wikimedia',
+          providerKey,
           aspectRatio: w / h,
           imageUrl: ii.thumburl,
         };
@@ -935,12 +1266,16 @@ async function fetchWikimediaCategoryFiles(cat, sourceLabel, sourceIcon) {
   };
 
   try {
-    const res = await fetchWithTimeout(buildUrl(true), { cache: 'no-store' }, 5000);
+    const res = await enqueueWikimediaFetch(() =>
+      fetchWithTimeout(buildUrl(true), { cache: 'no-store' }, 5500)
+    );
     if (!res.ok) throw new Error(`Wikimedia status: ${res.status}`);
     let items = parseResponse(await res.json());
 
     if (items.length < 3) {
-      const fallbackRes = await fetchWithTimeout(buildUrl(false), { cache: 'no-store' }, 4500);
+      const fallbackRes = await enqueueWikimediaFetch(() =>
+        fetchWithTimeout(buildUrl(false), { cache: 'no-store' }, 5000)
+      );
       if (fallbackRes.ok) {
         const fallbackItems = parseResponse(await fallbackRes.json());
         if (fallbackItems.length > items.length) items = fallbackItems;
@@ -954,37 +1289,153 @@ async function fetchWikimediaCategoryFiles(cat, sourceLabel, sourceIcon) {
 }
 
 /**
- * 8. Wikimedia Commons (Unified Single Seat: Featured Pictures + Street Art/Murals)
+ * 11. Ground-Based Night-Sky Observatories (ESO Picture of the Week + NASA APOD Archive)
+ */
+async function fetchESORssFeed(feedUrl, sourceLabel) {
+  try {
+    const res = await fetchWithTimeout(feedUrl, { cache: 'no-store' }, 6500);
+    if (!res.ok) return [];
+    const xmlText = await res.text();
+    const doc = new DOMParser().parseFromString(xmlText, 'text/xml');
+    const itemNodes = Array.from(doc.querySelectorAll('item'));
+
+    return itemNodes
+      .map((node) => {
+        const title = (node.querySelector('title')?.textContent || '').trim();
+        const link = (node.querySelector('link')?.textContent || '').trim();
+        const pubDate = (node.querySelector('pubDate')?.textContent || '').trim();
+
+        // Only actual image releases (skip videos and seasonal greeting cards)
+        if (!link.includes('/public/images/') || /greeting/i.test(link) || /greeting/i.test(title)) {
+          return null;
+        }
+        const slug = link.split('/').filter(Boolean).pop();
+        if (!slug) return null;
+
+        const yearMatch = pubDate.match(/\b(20\d{2})\b/);
+        return {
+          id: `eso-${slug}`,
+          title: title || 'ESO Observatory Night Sky',
+          artist: 'European Southern Observatory (ESO)',
+          year: yearMatch ? yearMatch[0] : '',
+          source: sourceLabel,
+          sourceIcon: '🌌',
+          providerKey: 'observatory',
+          imageUrl: `https://cdn.eso.org/images/screen/${slug}.jpg`,
+        };
+      })
+      .filter(Boolean);
+  } catch (e) {
+    console.warn('[Art] ESO feed fetch failed:', e);
+    return [];
+  }
+}
+
+async function fetchObservatoryPhotography() {
+  const esoFeedUrl =
+    Math.random() < 0.7
+      ? 'https://www.eso.org/public/images/potw/feed/'
+      : 'https://www.eso.org/public/images/feed/';
+
+  const [esoItems, apodItems] = await Promise.all([
+    fetchESORssFeed(esoFeedUrl, 'ESO Observatory'),
+    fetchWikimediaCategoryFiles(
+      {
+        name: 'Category:Astronomy_Picture_of_the_Day',
+        label: 'Astronomy Picture of the Day',
+        defaultArtist: 'NASA APOD',
+      },
+      'NASA Astronomy Picture of the Day',
+      '🌌',
+      'observatory'
+    ),
+  ]);
+
+  return shuffleArray([
+    ...shuffleArray(esoItems).slice(0, 4),
+    ...shuffleArray(apodItems).slice(0, 4),
+  ]);
+}
+
+/**
+ * 12. Natural History & Botanical Plates (Ernst Haeckel, Audubon, Redouté, Antique Flora)
+ */
+async function fetchNaturalHistoryPlates() {
+  const archives = [
+    {
+      name: 'Category:Kunstformen_der_Natur',
+      label: 'Kunstformen der Natur',
+      sourceLabel: 'Ernst Haeckel — Natural History',
+      defaultArtist: 'Ernst Haeckel',
+    },
+    {
+      name: 'Category:The_Birds_of_America',
+      label: 'Birds of America Plate',
+      sourceLabel: 'Audubon — Birds of America',
+      defaultArtist: 'John James Audubon',
+    },
+    {
+      name: 'Category:Les_Roses_(Redouté)',
+      label: 'Botanical Rose Plate',
+      sourceLabel: 'Redouté Botanical Archive',
+      defaultArtist: 'Pierre-Joseph Redouté',
+    },
+    {
+      name: 'Category:Botanical_illustrations',
+      label: 'Botanical Plate',
+      sourceLabel: 'Botanical Illustration Archive',
+      defaultArtist: 'Natural History Archive',
+    },
+  ];
+
+  const picked = archives[Math.floor(Math.random() * archives.length)];
+  return fetchWikimediaCategoryFiles(picked, picked.sourceLabel, '🌿', 'naturalHistory');
+}
+
+/**
+ * 13. Award-Winning Wildlife, Macro, Landscape & Architectural Heritage Photography
+ */
+async function fetchAwardPhotography() {
+  const awardCategories = [
+    { name: 'Category:Featured_pictures_of_landscapes', label: 'Featured Landscape', sourceLabel: 'Wikimedia Featured Landscapes' },
+    { name: 'Category:Featured_pictures_of_mountains', label: 'Mountain Panorama', sourceLabel: 'Wikimedia Featured Mountains' },
+    { name: 'Category:Featured_pictures_of_flowers', label: 'Botanical Macro', sourceLabel: 'Wikimedia Macro Photography' },
+    { name: 'Category:Featured_pictures_of_bridges', label: 'Architectural Bridge', sourceLabel: 'Wikimedia Architectural Photo' },
+    { name: 'Category:Featured_pictures_of_castles', label: 'Historic Castle', sourceLabel: 'Wikimedia Heritage Photo' },
+    { name: 'Category:Featured_pictures_of_architecture', label: 'Architectural Study', sourceLabel: 'Wikimedia Architectural Photo' },
+    { name: 'Category:Featured_pictures_of_natural_phenomena', label: 'Natural Phenomenon', sourceLabel: 'Wikimedia Natural Phenomena' },
+    { name: 'Category:Images_from_Wiki_Loves_Earth_2023', label: 'Wiki Loves Earth', sourceLabel: 'Wiki Loves Earth' },
+    { name: 'Category:Images_from_Wiki_Loves_Monuments_2023', label: 'Wiki Loves Monuments', sourceLabel: 'Wiki Loves Monuments' },
+  ];
+
+  const picked = awardCategories[Math.floor(Math.random() * awardCategories.length)];
+  return fetchWikimediaCategoryFiles(picked, picked.sourceLabel, '📸', 'awardPhoto');
+}
+
+/**
+ * 14. Wikimedia Commons Street Art, Murals & Featured Pictures
  */
 async function fetchWikimediaUnified() {
   const streetCategories = [
-    { name: 'Category:Street_art', label: 'Street Art' },
-    { name: 'Category:Murals', label: 'Wall Mural' },
-    { name: 'Category:East_Side_Gallery', label: 'East Side Gallery Mural' },
-    { name: 'Category:Street_art_in_London', label: 'London Street Art' },
-    { name: 'Category:Street_art_in_New_York_City', label: 'NYC Street Art' },
-    { name: 'Category:Street_art_in_Berlin', label: 'Berlin Street Art' },
-    { name: 'Category:Street_art_in_Melbourne', label: 'Melbourne Street Art' },
-    { name: 'Category:Graffiti', label: 'Graffiti Art' },
-    { name: 'Category:Contemporary_art', label: 'Contemporary Art' },
+    { name: 'Category:Street_art', label: 'Street Art', sourceLabel: 'Wikimedia Street Art', icon: '🎨' },
+    { name: 'Category:Murals', label: 'Wall Mural', sourceLabel: 'Wikimedia Murals', icon: '🎨' },
+    { name: 'Category:East_Side_Gallery', label: 'East Side Gallery Mural', sourceLabel: 'East Side Gallery', icon: '🎨' },
+    { name: 'Category:Street_art_in_London', label: 'London Street Art', sourceLabel: 'Wikimedia Street Art', icon: '🎨' },
+    { name: 'Category:Street_art_in_New_York_City', label: 'NYC Street Art', sourceLabel: 'Wikimedia Street Art', icon: '🎨' },
+    { name: 'Category:Street_art_in_Berlin', label: 'Berlin Street Art', sourceLabel: 'Wikimedia Street Art', icon: '🎨' },
+    { name: 'Category:Street_art_in_Melbourne', label: 'Melbourne Street Art', sourceLabel: 'Wikimedia Street Art', icon: '🎨' },
+    { name: 'Category:Graffiti', label: 'Graffiti Art', sourceLabel: 'Wikimedia Street Art', icon: '🎨' },
+    { name: 'Category:Contemporary_art', label: 'Contemporary Art', sourceLabel: 'Wikimedia Contemporary Art', icon: '🎨' },
+    {
+      name: 'Category:Featured_pictures_on_Wikimedia_Commons',
+      label: 'Featured Picture',
+      sourceLabel: 'Wikimedia Featured Pictures',
+      icon: '📷',
+    },
   ];
 
-  const featuredCat = {
-    name: 'Category:Featured_pictures_on_Wikimedia_Commons',
-    label: 'Featured Picture',
-  };
-  const streetCat = streetCategories[Math.floor(Math.random() * streetCategories.length)];
-
-  const [featuredItems, streetItems] = await Promise.all([
-    fetchWikimediaCategoryFiles(featuredCat, 'Wikimedia Featured Pictures', '📷'),
-    fetchWikimediaCategoryFiles(streetCat, 'Wikimedia Street Art', '🎨'),
-  ]);
-
-  // Blend 50/50 within the single Wikimedia seat (capped to MAX_ITEMS_PER_PROVIDER downstream)
-  return shuffleArray([
-    ...shuffleArray(featuredItems).slice(0, 4),
-    ...shuffleArray(streetItems).slice(0, 4),
-  ]);
+  const picked = streetCategories[Math.floor(Math.random() * streetCategories.length)];
+  return fetchWikimediaCategoryFiles(picked, picked.sourceLabel, picked.icon, 'wikimedia');
 }
 
 /**
@@ -1336,9 +1787,9 @@ function ingestProviderBatch(providerKey, newItems, isLiveRemote = false) {
 
   if (isLiveRemote) hasLiveItemsDealt = true;
 
-  // Batch concurrent arrivals for up to 2.5s (or once 5+ distinct providers have arrived)
+  // Batch concurrent arrivals for up to 2.5s (or once 6+ distinct providers have arrived)
   const populatedProviders = PROVIDER_KEYS.filter((k) => providerPools[k].length > 0).length;
-  if (populatedProviders >= 5) {
+  if (populatedProviders >= 6) {
     dealBalancedDeckFromPools(false);
   } else if (!deckDealTimer) {
     deckDealTimer = setTimeout(() => {
@@ -1357,7 +1808,7 @@ function pickRandomStarter() {
 }
 
 /**
- * Fetch one deep randomized batch across all 8 distinct providers in parallel
+ * Fetch one deep randomized batch across all 13 distinct visual genre providers in parallel
  */
 async function replenishArtworkQueue() {
   if (isReplenishing) return;
@@ -1367,8 +1818,14 @@ async function replenishArtworkQueue() {
     ['met', fetchMetArtworks()],
     ['cma', fetchCMAArtworks()],
     ['smk', fetchSMKArtworks()],
+    ['vam', fetchVAMArtworks()],
     ['loc', fetchLOCPhotography()],
+    ['locArchive', fetchLOCArchiveArtworks()],
     ['nasa', fetchNASAPhotography()],
+    ['earthArt', fetchEarthArtPhotography()],
+    ['observatory', fetchObservatoryPhotography()],
+    ['naturalHistory', fetchNaturalHistoryPlates()],
+    ['awardPhoto', fetchAwardPhotography()],
     ['wikimedia', fetchWikimediaUnified()],
   ];
   if (!IS_STATIC_HOST) {
