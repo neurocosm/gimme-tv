@@ -239,6 +239,7 @@ const THREE_WORLDS = [
   { id: 17, key: 'seashells', noun: 'Shells', realm: 'sea', aquatic: true },
   { id: 18, key: 'woodland', noun: 'Woodland', realm: 'earth', aquatic: false },
   { id: 19, key: 'arcana', noun: 'Arcana', realm: 'artifacts', aquatic: false },
+  { id: 20, key: 'raptors', noun: 'Raptors', realm: 'sky', aquatic: false },
 ];
 
 // 4-Clock Asynchronous Polyrhythmic Timings (prime-offset durations + +/-7..9s jitter per transition)
@@ -2251,6 +2252,87 @@ const MANTA_FRAGMENT_SHADER = `
   }
 `;
 
+// Layer 3 World 20: Twilight Ink-Wash Soaring Raptors (sculpted thermal wingbeat, wingtip aero-flex & sunlit translucent rims)
+const RAPTOR_VERTEX_SHADER = `
+  varying vec2 vUv;
+  varying vec3 vNormal;
+  varying vec3 vViewPos;
+  varying vec3 vLocalPos;
+  uniform float uTime;
+  uniform float uPhase;
+  uniform float uBeat;
+  uniform float uBeatVel;
+  uniform float uBank;
+  void main() {
+    vUv = uv;
+    vec3 pos = position;
+    float ax = abs(pos.x);
+    // Smooth shoulder hinge to flexible outer primary wingtips
+    float wingT = smoothstep(0.24, 2.55, ax);
+    float outerT = smoothstep(1.35, 2.55, ax);
+
+    // Occasional deep majestic wingbeat with natural outer-feather trailing lag (near-zero during serene thermal glide)
+    float innerStroke = uBeat * 0.58 * pow(wingT, 1.35);
+    float tipLag = -uBeatVel * 0.24 * pow(outerT, 1.55);
+    // Subtle thermal updraft micro-flutter right on the splayed primary wingtip "fingers"
+    float tipFlutter = sin(uTime * 2.1 + uPhase + ax * 2.4 + pos.y * 1.8) * 0.036 * outerT;
+    // Slight wingtip inward curl during downstroke so silhouette stays organically aerodynamic
+    pos.z += innerStroke + tipLag + tipFlutter;
+    pos.x -= sign(pos.x) * abs(uBeat) * 0.14 * outerT;
+
+    // Gentle fanned-tail rudder tilt steering subtly into thermal banks
+    float tailT = smoothstep(-0.28, -1.25, pos.y);
+    pos.z += uBank * pos.x * 0.22 * tailT;
+    pos.z += sin(uTime * 0.95 + uPhase) * 0.032 * tailT;
+
+    vLocalPos = pos;
+    vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
+    vViewPos = -mvPos.xyz;
+    vNormal = normalize(normalMatrix * normal);
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const RAPTOR_FRAGMENT_SHADER = `
+  precision highp float;
+  varying vec2 vUv;
+  varying vec3 vNormal;
+  varying vec3 vViewPos;
+  varying vec3 vLocalPos;
+  uniform sampler2D uTex;
+  uniform vec3 uColorCore;
+  uniform vec3 uColorMid;
+  uniform vec3 uColorRim;
+  uniform float uOpacity;
+  void main() {
+    vec4 tex = texture2D(uTex, vUv);
+    if (tex.a < 0.03) discard;
+
+    vec3 n = normalize(vNormal);
+    vec3 v = normalize(vViewPos);
+    float fres = pow(1.0 - abs(dot(n, v)), 1.9);
+
+    // R = dense ink-wash plumage core, G = fine feather barb/barring texture, B = sunlit translucent rim & wingtip fingers
+    float inkDensity = tex.r;
+    float featherGrain = tex.g;
+    float sunlitRim = tex.b;
+
+    // Twilight ink-wash shading: deep smoky umber/slate body bleeding into warm sunlit translucent feathers
+    vec3 col = mix(uColorMid, uColorCore, smoothstep(0.18, 0.88, inkDensity));
+    // Subtle feather shaft & underwing barring detail
+    col *= (0.86 + 0.24 * featherGrain);
+    // Warm twilight backlight transmitting right through splayed primary tips, trailing edges & fanned tail
+    float rimAmt = clamp(sunlitRim * 0.88 + fres * 0.42 * (1.0 - inkDensity * 0.45), 0.0, 1.0);
+    col = mix(col, uColorRim, rimAmt * 0.82);
+    col += uColorRim * (sunlitRim * sunlitRim * 0.26 + fres * 0.14);
+
+    // Translucent ink-wash density: denser smoky torso (~0.84) thinning softly to glowing translucent tips (~0.56)
+    float featherAlpha = mix(0.56, 0.86, inkDensity);
+    float alpha = clamp(tex.a * featherAlpha * uOpacity, 0.0, 0.90);
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
 // Living Star-Map Constellation Line Shader (continuous shimmering gossamer starlight edges that never blink out)
 const CONSTELLATION_LINE_VERTEX_SHADER = `
   attribute float aProgress;
@@ -2781,6 +2863,7 @@ export class DreamscapeEngine {
     this._initSeashells();
     this._initWoodlandAutumn();
     this._initPlayingCards();
+    this._initSoaringRaptors();
 
     this._onResize = this._handleResize.bind(this);
     window.addEventListener('resize', this._onResize);
@@ -7461,6 +7544,353 @@ export class DreamscapeEngine {
     this.scene.add(this.arcanaGroup);
   }
 
+  // 3D WORLD 20: Twilight Ink-Wash Soaring Raptors (Golden Eagle, Red-Tailed Hawk & Peregrine Falcon
+  // wheeling lazily on wide thermals with splayed primary wingtip feathers, sunlit translucent rims & rare slow wingbeats)
+  _initSoaringRaptors() {
+    this.raptorGroup = new THREE.Group();
+    this.raptors = [];
+
+    // Helper: Paint crisp 1024x512 procedural feather atlas encoding:
+    //   R = ink-wash plumage density (high in torso/coverts, soft at outer wingtips/tail)
+    //   G = feather barb/shaft striations & natural underwing twilight barring
+    //   B = sunlit translucent backlight mask (strong along splayed primary fingers, trailing edge & fanned tail)
+    //   A = razor-sharp feathered raptor silhouette alpha mask
+    const createRaptorFeatherTex = (variant) => {
+      const W = 1024;
+      const H = 512;
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, W, H);
+
+      const cx = W * 0.5;
+      const isFalcon = variant === 'falcon';
+
+      // Helper to paint one tapered individual feather (quill + translucent sunlit edges)
+      const drawFeather = (x0, y0, angle, len, halfW, inkR, grainG, rimB, alpha = 1.0) => {
+        ctx.save();
+        ctx.translate(x0, y0);
+        ctx.rotate(angle);
+        const grad = ctx.createLinearGradient(0, 0, len, 0);
+        const r0 = Math.round(inkR * 255);
+        const r1 = Math.round(Math.max(22, inkR * 0.42 * 255));
+        const g0 = Math.round(grainG * 255);
+        const b0 = Math.round(Math.min(255, rimB * 0.55 * 255));
+        const b1 = Math.round(Math.min(255, Math.max(150, rimB * 255)));
+        grad.addColorStop(0.0, `rgba(${r0}, ${g0}, ${b0}, ${alpha})`);
+        grad.addColorStop(0.62, `rgba(${Math.round((r0 + r1) * 0.5)}, ${Math.min(255, g0 + 24)}, ${Math.round((b0 + b1) * 0.6)}, ${alpha})`);
+        grad.addColorStop(1.0, `rgba(${r1}, ${Math.min(255, g0 + 38)}, ${b1}, ${alpha * 0.92})`);
+        ctx.fillStyle = grad;
+
+        ctx.beginPath();
+        ctx.moveTo(0, -halfW * 0.72);
+        ctx.bezierCurveTo(len * 0.35, -halfW * 1.06, len * 0.78, -halfW * 0.85, len, 0);
+        ctx.bezierCurveTo(len * 0.78, halfW * 0.85, len * 0.35, halfW * 1.06, 0, halfW * 0.72);
+        ctx.closePath();
+        ctx.fill();
+
+        // Delicate sunlit feather rachis (central quill shaft)
+        ctx.strokeStyle = `rgba(${Math.max(15, r1 - 15)}, 228, ${Math.min(255, b1 + 20)}, ${alpha * 0.34})`;
+        ctx.lineWidth = Math.max(1.2, halfW * 0.14);
+        ctx.beginPath();
+        ctx.moveTo(len * 0.08, 0);
+        ctx.lineTo(len * 0.92, 0);
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      // 1. Fanned Raptor Tail (9 overlapping fanned rectrices for eagle/hawk; sleek 7-feather tapered wedge for falcon)
+      const tailRootY = isFalcon ? 318 : 326;
+      const tailCount = isFalcon ? 7 : 9;
+      const tailSpread = isFalcon ? 0.34 : 0.78;
+      const tailLenBase = isFalcon ? 168 : 158;
+      for (let i = 0; i < tailCount; i++) {
+        const u = tailCount > 1 ? (i / (tailCount - 1)) * 2 - 1 : 0; // -1..1
+        const ang = Math.PI * 0.5 + u * tailSpread;
+        const fLen = tailLenBase * (1.0 - Math.abs(u) * (isFalcon ? 0.10 : 0.13));
+        const fW = isFalcon ? 13.5 : 19.5;
+        const rimGlow = 0.74 + Math.abs(u) * 0.22;
+        drawFeather(cx + u * (isFalcon ? 8 : 14), tailRootY, ang, fLen, fW, 0.58, 0.56 + (i % 2) * 0.12, rimGlow, 0.96);
+      }
+
+      // 2. Sculpted Wings (symmetric left & right)
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(cx, 0);
+        ctx.scale(side, 1);
+
+        if (!isFalcon) {
+          // --- Broad Thermal Soarer (Golden Eagle / Red-Tailed Hawk) ---
+          // Main broad plank-wing silhouette
+          const wGrad = ctx.createLinearGradient(0, 125, 0, 295);
+          wGrad.addColorStop(0.0, 'rgba(235, 130, 55, 0.98)');   // Dense dark leading covert edge
+          wGrad.addColorStop(0.54, 'rgba(162, 165, 125, 0.96)'); // Translucent underwing flight feathers
+          wGrad.addColorStop(0.84, 'rgba(110, 195, 198, 0.94)'); // Sunlit backlit secondary feather band
+          wGrad.addColorStop(1.0, 'rgba(72, 220, 248, 0.92)');   // Glowing translucent trailing tips
+          ctx.fillStyle = wGrad;
+
+          ctx.beginPath();
+          ctx.moveTo(14, 146);
+          ctx.bezierCurveTo(108, 128, 224, 108, 326, 120);
+          ctx.bezierCurveTo(366, 125, 396, 138, 412, 154);
+          ctx.bezierCurveTo(404, 196, 386, 232, 356, 256);
+          ctx.bezierCurveTo(286, 282, 178, 292, 86, 286);
+          ctx.bezierCurveTo(48, 282, 24, 272, 12, 258);
+          ctx.closePath();
+          ctx.fill();
+
+          // Scalloped secondary trailing-edge feathers (individual rounded tips along the back of the wing)
+          const secCount = 11;
+          for (let s = 0; s < secCount; s++) {
+            const st = s / (secCount - 1); // 0 inner .. 1 outer
+            const sx = 46 + st * 298;
+            const sy = 258 - Math.pow(st, 1.45) * 28 + Math.sin(st * Math.PI) * 10;
+            const sLen = 42 + Math.sin(st * Math.PI) * 14;
+            const sAng = Math.PI * 0.5 + 0.14 - st * 0.24;
+            drawFeather(sx, sy, sAng, sLen, 16.5, 0.48, 0.62 + (s % 2) * 0.10, 0.88, 0.95);
+          }
+
+          // 6 Iconic Splayed Primary Wingtip "Finger" Feathers (clean open sky gaps between each feather!)
+          const primaries = [
+            { x: 374, y: 134, ang: -0.22, len: 108, w: 11.0 },
+            { x: 386, y: 150, ang: -0.09, len: 120, w: 11.8 },
+            { x: 386, y: 170, ang:  0.04, len: 122, w: 12.0 },
+            { x: 378, y: 192, ang:  0.17, len: 116, w: 11.8 },
+            { x: 365, y: 214, ang:  0.31, len: 104, w: 11.5 },
+            { x: 348, y: 234, ang:  0.46, len:  90, w: 11.2 },
+          ];
+          for (let p = 0; p < primaries.length; p++) {
+            const pr = primaries[p];
+            drawFeather(pr.x, pr.y, pr.ang, pr.len, pr.w, 0.44, 0.66, 0.98, 0.97);
+          }
+
+          // Subtle ink-wash underwing covert depth & dark carpal leading-edge shoulder bar
+          const covGrad = ctx.createLinearGradient(0, 118, 0, 218);
+          covGrad.addColorStop(0.0, 'rgba(245, 115, 36, 0.65)');
+          covGrad.addColorStop(1.0, 'rgba(180, 140, 80, 0.0)');
+          ctx.fillStyle = covGrad;
+          ctx.beginPath();
+          ctx.moveTo(16, 146);
+          ctx.bezierCurveTo(118, 128, 232, 110, 344, 126);
+          ctx.bezierCurveTo(306, 184, 182, 208, 18, 210);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          // --- Sleek Swept Scythe Wings (Peregrine Falcon) ---
+          const fGrad = ctx.createLinearGradient(0, 118, 460, 255);
+          fGrad.addColorStop(0.0, 'rgba(232, 132, 58, 0.98)');
+          fGrad.addColorStop(0.55, 'rgba(148, 178, 142, 0.95)');
+          fGrad.addColorStop(1.0, 'rgba(72, 224, 246, 0.93)');
+          ctx.fillStyle = fGrad;
+
+          ctx.beginPath();
+          ctx.moveTo(12, 148);
+          // Sharp forward carpal wrist sweeping straight back into a razor-tapered scythe wingtip
+          ctx.bezierCurveTo(92, 124, 168, 108, 224, 122);
+          ctx.bezierCurveTo(316, 146, 412, 184, 492, 236);
+          // Clean swept concave falcon trailing edge
+          ctx.bezierCurveTo(398, 232, 304, 224, 216, 242);
+          ctx.bezierCurveTo(136, 258, 62, 266, 12, 250);
+          ctx.closePath();
+          ctx.fill();
+
+          // Subtle tapered outer primary feather striations along the swept blade
+          for (let p = 0; p < 5; p++) {
+            const pt = p / 4;
+            const px = 278 + pt * 124;
+            const py = 186 + pt * 32;
+            drawFeather(px, py, 0.34 + pt * 0.05, 86 - pt * 10, 9.5, 0.48, 0.72, 0.95, 0.84);
+          }
+        }
+
+        // Delicate underwing twilight feather-barb striations across both wing styles
+        ctx.strokeStyle = 'rgba(42, 215, 195, 0.22)';
+        ctx.lineWidth = 2.0;
+        for (let b = 0; b < 14; b++) {
+          const bt = b / 13;
+          const bx = 42 + bt * (isFalcon ? 320 : 310);
+          ctx.beginPath();
+          ctx.moveTo(bx, 144 + bt * (isFalcon ? 45 : 8));
+          ctx.lineTo(bx + (isFalcon ? 36 : 10), 270 - bt * (isFalcon ? 32 : 24));
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 3. Sculpted Muscular Raptor Torso, Neck & Proud Hooked-Beak Head
+      const bodyGrad = ctx.createLinearGradient(0, 62, 0, 355);
+      bodyGrad.addColorStop(0.0, 'rgba(235, 138, 92, 0.99)');
+      bodyGrad.addColorStop(0.28, 'rgba(250, 122, 42, 1.0)');
+      bodyGrad.addColorStop(0.76, 'rgba(225, 140, 66, 0.98)');
+      bodyGrad.addColorStop(1.0, 'rgba(165, 165, 122, 0.95)');
+      ctx.fillStyle = bodyGrad;
+
+      const bodyHalfW = isFalcon ? 26 : 33;
+      ctx.beginPath();
+      // Hooked raptor beak tip (subtle proud turn so the raptor head silhouette reads unmistakably!)
+      ctx.moveTo(cx + 3, 56);
+      ctx.bezierCurveTo(cx + 12, 66, cx + 16, 86, cx + 15, 108);
+      ctx.bezierCurveTo(cx + bodyHalfW * 0.95, 134, cx + bodyHalfW, 198, cx + bodyHalfW * 0.72, 276);
+      ctx.bezierCurveTo(cx + 18, 316, cx + 14, 338, cx, 348);
+      ctx.bezierCurveTo(cx - 14, 338, cx - 18, 316, cx - bodyHalfW * 0.72, 276);
+      ctx.bezierCurveTo(cx - bodyHalfW, 198, cx - bodyHalfW * 0.95, 134, cx - 15, 108);
+      ctx.bezierCurveTo(cx - 16, 84, cx - 10, 68, cx - 3, 62);
+      ctx.quadraticCurveTo(cx + 0, 56, cx + 3, 56);
+      ctx.closePath();
+      ctx.fill();
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.NoColorSpace; // Raw linear data channels (R=density, G=grain, B=sunlit rim, A=mask)
+      tex.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+      tex.needsUpdate = true;
+      this._ownedTextures.push(tex);
+      return tex;
+    };
+
+    const broadTex = createRaptorFeatherTex('broad');
+    const falconTex = createRaptorFeatherTex('falcon');
+
+    // Sculpted 3D aerodynamic wing-and-body mesh (2:1 wingspan-to-length matching the 1024x512 feather atlas)
+    // Local axes: +Y = beak/forward, -Y = fanned tail, +-X = wingspan, +Z = ventral underside facing viewer
+    const buildRaptorGeo = (dihedralCurl, camberDepth) => {
+      const geo = new THREE.PlaneGeometry(5.2, 2.6, 44, 24);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const ax = Math.abs(x) / 2.6; // 0 centerline .. 1 wingtip
+        const ny = y / 1.3;           // -1 tail .. +1 head
+        // Subtle aerodynamic breast/spine fullness on ventral side (+Z) + proud upward thermal wingtip curl (-Z)
+        const breast = Math.exp(-ax * ax * 9.0) * Math.exp(-Math.pow((ny - 0.10) * 2.1, 2)) * camberDepth;
+        const wingCamber = Math.exp(-Math.pow((ny - 0.16) * 2.4, 2)) * (1.0 - ax * 0.65) * 0.08;
+        const wingDihedral = -Math.pow(ax, 1.85) * dihedralCurl;
+        const tipUpcurl = -Math.pow(Math.max(0, ax - 0.68) / 0.32, 2.0) * 0.16;
+        pos.setZ(i, breast + wingCamber + wingDihedral + tipUpcurl);
+      }
+      geo.computeVertexNormals();
+      return geo;
+    };
+
+    const broadGeo = buildRaptorGeo(0.24, 0.18);
+    const falconGeo = buildRaptorGeo(0.14, 0.14);
+
+    // 3 Distinct Soaring Raptors at staggered altitudes, depths & thermal rhythms (zero collisions!)
+    const raptorSpecs = [
+      {
+        name: 'Golden Eagle',
+        geo: broadGeo,
+        tex: broadTex,
+        scale: 1.18,
+        centerX: -2.2,
+        centerY: 0.45,
+        baseZ: -7.4,
+        radiusX: 5.8,
+        radiusY: 3.0,
+        radiusZ: 1.4,
+        speed: 0.135,       // ~46s majestic full thermal circle
+        dir: 1,             // Counter-clockwise thermal soar
+        phase: 0.4,
+        beatPeriod: 14.5,   // Soars calmly ~11s, then 1 slow deep 3.4s wingbeat
+        beatDur: 3.4,
+        beatOffset: 2.2,
+        baseOpacity: 0.86,
+        coreHex: '#1b1411', // Deep smoky twilight umber-charcoal
+        midHex:  '#3a2920',
+        rimHex:  '#f4be74', // Warm gilded sunset wingtip light
+      },
+      {
+        name: 'Red-Tailed Hawk',
+        geo: broadGeo,
+        tex: broadTex,
+        scale: 0.84,
+        centerX: -0.6,
+        centerY: -0.55,
+        baseZ: -10.8,
+        radiusX: 7.0,
+        radiusY: 3.4,
+        radiusZ: 1.6,
+        speed: 0.112,       // ~56s unhurried wide thermal circle
+        dir: -1,            // Clockwise opposing thermal
+        phase: 2.65,
+        beatPeriod: 16.5,
+        beatDur: 3.2,
+        beatOffset: 8.4,
+        baseOpacity: 0.72,
+        coreHex: '#211514', // Warm twilight sepia-slate
+        midHex:  '#4b2a22', // Whisper of warm rufous hawk underwing
+        rimHex:  '#e88b5a', // Backlit russet-amber tail & feather glow
+      },
+      {
+        name: 'Peregrine Falcon',
+        geo: falconGeo,
+        tex: falconTex,
+        scale: 0.62,
+        centerX: -1.4,
+        centerY: 1.05,
+        baseZ: -14.2,
+        radiusX: 8.2,
+        radiusY: 2.8,
+        radiusZ: 1.8,
+        speed: 0.162,       // Sleeker high-altitude figure-8 thermal glide
+        dir: 1,
+        figureEight: true,
+        phase: 4.5,
+        beatPeriod: 12.8,
+        beatDur: 2.6,
+        beatOffset: 5.5,
+        baseOpacity: 0.60,
+        coreHex: '#171b24', // Cool high-altitude twilight ink-slate
+        midHex:  '#2e3848',
+        rimHex:  '#d9c6a3', // Pale sunlit silver-gold feather rim
+      },
+    ];
+
+    for (let i = 0; i < raptorSpecs.length; i++) {
+      const spec = raptorSpecs[i];
+      const mat = new THREE.ShaderMaterial({
+        vertexShader: RAPTOR_VERTEX_SHADER,
+        fragmentShader: RAPTOR_FRAGMENT_SHADER,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.NormalBlending,
+        side: THREE.DoubleSide,
+        uniforms: {
+          uTime: { value: 0 },
+          uPhase: { value: spec.phase },
+          uBeat: { value: 0 },
+          uBeatVel: { value: 0 },
+          uBank: { value: 0 },
+          uTex: { value: spec.tex },
+          uColorCore: { value: new THREE.Color(spec.coreHex) },
+          uColorMid: { value: new THREE.Color(spec.midHex) },
+          uColorRim: { value: new THREE.Color(spec.rimHex) },
+          uOpacity: { value: 0.0 },
+        },
+      });
+
+      const holder = new THREE.Group();
+      holder.rotation.order = 'ZXY'; // Z = clean sky heading, X = subtle climb pitch, Y = inward thermal wing bank
+      const mesh = new THREE.Mesh(spec.geo, mat);
+      holder.add(mesh);
+      holder.scale.setScalar(spec.scale);
+      this.raptorGroup.add(holder);
+
+      this.raptors.push({
+        holder,
+        mat,
+        spec,
+        baseCore: new THREE.Color(spec.coreHex),
+        baseMid: new THREE.Color(spec.midHex),
+        baseRim: new THREE.Color(spec.rimHex),
+        curBank: 0,
+      });
+    }
+
+    this.raptorGroup.visible = false;
+    this.scene.add(this.raptorGroup);
+  }
+
   // Helper: Organic free-wandering drift with smooth edge wrap + soft pairwise repulsion (strict zero overlap)
   _stepFreeWandering(items, dt, t, halfW, halfH, basePad, hasBgMoon, moonX, moonY) {
     const wrapW = halfW + 1.45;
@@ -9241,6 +9671,85 @@ export class DreamscapeEngine {
         const tiltZ = card.baseAngleZ + Math.sin(t * card.tiltFreq + card.phase) * card.tiltAmp;
         // Zero pitch (rotation.x = 0) keeps every card razor-flat with zero 3D perspective skew
         card.root.rotation.set(0.0, flipAngle, tiltZ);
+      }
+    }
+
+    // World 20: Twilight Ink-Wash Soaring Raptors (wide serene thermal circles, natural banking & rare slow wingbeats)
+    const wRaptors = this.worldWeights[20];
+    this.raptorGroup.visible = wRaptors > 0.008;
+    if (this.raptorGroup.visible) {
+      const anch = this._getWorldAnchor(20);
+      for (let i = 0; i < this.raptors.length; i++) {
+        const r = this.raptors[i];
+        const sp = r.spec;
+        const a = t * sp.speed * sp.dir + sp.phase;
+        const rx = sp.radiusX * stageScaleX;
+        const ry = sp.radiusY;
+        const cx = sp.centerX * stageScaleX + anch.x * (i === 0 ? 0.30 : -0.18);
+        const cy = sp.centerY + anch.y * (i === 0 ? 0.25 : -0.15);
+
+        // Smooth wide thermal ellipse (or high-altitude figure-8 glide for the falcon)
+        let px, py, vx, vy, ax, ay;
+        const wRate = sp.speed * sp.dir;
+        if (sp.figureEight) {
+          px = cx + Math.sin(a) * rx;
+          py = cy + Math.sin(a * 2.0) * ry * 0.72 + Math.cos(a * 0.5) * 0.45;
+          vx = Math.cos(a) * rx * wRate;
+          vy = (Math.cos(a * 2.0) * 2.0 * ry * 0.72 - Math.sin(a * 0.5) * 0.225) * wRate;
+          ax = -Math.sin(a) * rx * wRate * wRate;
+          ay = (-Math.sin(a * 2.0) * 4.0 * ry * 0.72 - Math.cos(a * 0.5) * 0.1125) * wRate * wRate;
+        } else {
+          // Gentle elliptical thermal with slow organic center wander so circles never feel mechanical
+          px = cx + Math.cos(a) * rx + Math.sin(a * 0.37) * 0.75 * stageScaleX;
+          py = cy + Math.sin(a) * ry + Math.cos(a * 0.43) * 0.45;
+          vx = (-Math.sin(a) * rx + Math.cos(a * 0.37) * 0.75 * 0.37 * stageScaleX) * wRate;
+          vy = (Math.cos(a) * ry - Math.sin(a * 0.43) * 0.45 * 0.43) * wRate;
+          ax = (-Math.cos(a) * rx - Math.sin(a * 0.37) * 0.75 * 0.137 * stageScaleX) * wRate * wRate;
+          ay = (-Math.sin(a) * ry - Math.cos(a * 0.43) * 0.45 * 0.185) * wRate * wRate;
+        }
+
+        // Intermittent slow majestic wingbeat (soars motionless ~10-13s, then 1 graceful deep stroke to ride the thermal)
+        const beatCycle = (t + sp.beatOffset) % sp.beatPeriod;
+        let beatVal = 0.0;
+        let beatVel = 0.0;
+        if (beatCycle < sp.beatDur) {
+          const p = beatCycle / sp.beatDur; // 0..1
+          const env = Math.sin(p * Math.PI); // Smooth ease-in / ease-out envelope
+          const stroke = Math.sin(p * Math.PI * 2.0); // One full graceful up-down-return wingbeat
+          beatVal = env * stroke;
+          beatVel = env * Math.cos(p * Math.PI * 2.0);
+        }
+
+        // Gentle thermal altitude rise & subtle lift during each wingbeat
+        const pz = sp.baseZ + Math.sin(a * 0.85 + sp.phase) * sp.radiusZ - beatVal * 0.12;
+        r.holder.position.set(px, py, pz);
+
+        // Always fly beak-first (+Y along 2D tangent) and bank organically inward into every thermal turn
+        const speedMag = Math.hypot(vx, vy) + 0.0001;
+        const headingZ = Math.atan2(vy, vx) - Math.PI * 0.5;
+        // Signed lateral curvature tells us left vs right turn direction so inside wing banks smoothly inward
+        const crossTurn = (vx * ay - vy * ax) / (speedMag * speedMag + 0.08);
+        const targetBank = THREE.MathUtils.clamp(crossTurn * 1.45 + Math.sin(a * 1.1) * 0.16, -0.68, 0.68);
+        r.curBank = THREE.MathUtils.damp(r.curBank, targetBank, 2.2, safeDt);
+
+        const climbPitch = THREE.MathUtils.clamp((vy / speedMag) * 0.18, -0.22, 0.22);
+        r.holder.rotation.set(climbPitch, r.curBank, headingZ);
+
+        // Soft courtesy fade near far right HUD column and outer sky margins
+        const edgeFadeX = THREE.MathUtils.smoothstep(13.5 * stageScaleX - Math.abs(px), 0.0, 2.8);
+        const edgeFadeY = THREE.MathUtils.smoothstep(7.4 - Math.abs(py), 0.0, 2.0);
+        const hudSoften = px > 4.2 * stageScaleX ? 0.72 : 1.0;
+
+        const u = r.mat.uniforms;
+        u.uTime.value = t;
+        u.uBeat.value = beatVal;
+        u.uBeatVel.value = beatVel;
+        u.uBank.value = r.curBank;
+        u.uOpacity.value = wRaptors * sp.baseOpacity * edgeFadeX * edgeFadeY * hudSoften;
+        // Harmonize twilight ink core & sunlit translucent wingtips softly with the active palette
+        u.uColorCore.value.copy(r.baseCore).lerp(this._curAccent, 0.14);
+        u.uColorMid.value.copy(r.baseMid).lerp(this._curKey, 0.18);
+        u.uColorRim.value.copy(r.baseRim).lerp(this._curRim, 0.42);
       }
     }
   }
