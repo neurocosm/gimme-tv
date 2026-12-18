@@ -127,17 +127,43 @@ html, body {
   transition: opacity 0.3s ease;
 }
 
-/* Option B: Minimal Wake Lock Corner Dot */
-.wake-corner-dot {
+/* Top-Right Wake Lock Corner Dot Button (Exact mirror of lower-right mode dot — opens Secret Mode) */
+.wake-corner-dot-btn {
   position: absolute;
-  top: 12px;
-  right: 12px;
+  top: 2px;
+  right: 2px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 50%;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  z-index: 2;
+}
+
+.wake-corner-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background-color: #34d399;
   box-shadow: 0 0 8px rgba(52, 211, 153, 0.85);
-  pointer-events: none;
+  transition: transform 0.2s ease, box-shadow 0.25s ease, background-color 0.25s ease;
+}
+
+.wake-corner-dot-btn:hover .wake-corner-dot,
+.wake-corner-dot-btn:focus-visible .wake-corner-dot {
+  transform: scale(1.45);
+  box-shadow: 0 0 12px rgba(52, 211, 153, 1);
+}
+
+.wake-corner-dot-btn:focus-visible {
+  box-shadow: 0 0 0 1.5px rgba(52, 211, 153, 0.65);
 }
 
 /* Interactive One-Touch HUD Toggles (Time & Temperature -> 24H / Metric) */
@@ -654,4 +680,670 @@ body.dreamscape-active .mode-corner-dot {
   background: #38bdf8;
   box-shadow: 0 0 10px rgba(56, 189, 248, 0.95), 0 0 18px rgba(192, 132, 252, 0.55);
 }
+
+/* ============================================================
+   SECRET MODE & BROADCAST DISPLAY STATES (OBS / YOUTUBE LIVE)
+   ============================================================ */
+
+/* Hide Weather & Time Card cleanly */
+body.hud-hidden .floating-hud {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%) translateX(18px);
+}
+
+body.hud-hidden .floating-hud {
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+/* Hide Bottom-Left Captions cleanly */
+body.caption-hidden .artwork-caption,
+body.caption-hidden .dreamscape-title {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
+/* Auto-hide mouse pointer when HUD is hidden and pointer is idle */
+body.hud-hidden.cursor-idle,
+body.hud-hidden.cursor-idle * {
+  cursor: none !important;
+}
+
+/* Invisible top-right corner hot-spot to reopen Secret Mode when HUD is hidden */
+.secret-corner-hotspot {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 56px;
+  height: 56px;
+  z-index: 45;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  pointer-events: none;
+  opacity: 0;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body.hud-hidden .secret-corner-hotspot {
+  pointer-events: auto;
+}
+
+/* Dim & soften the theater stage while Secret Mode overlay is open */
+#stage {
+  transition: filter 0.35s ease, opacity 0.35s ease;
+}
+
+body.secret-mode-open #stage {
+  filter: brightness(0.28) saturate(0.75) blur(4px);
+}
+
+body.secret-mode-open .floating-hud {
+  opacity: 0.22;
+  pointer-events: none;
+}
+
+body.secret-mode-open .artwork-caption,
+body.secret-mode-open .dreamscape-title {
+  opacity: 0.15 !important;
+}
+
+/* Full-Viewport Frosted Scrim */
+.secret-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(3, 5, 16, 0.62);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.28s ease, visibility 0.28s ease;
+}
+
+body.secret-mode-open .secret-overlay {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+/* Director Overlay Card */
+.secret-panel {
+  width: min(640px, 94vw);
+  max-height: 92vh;
+  overflow-y: auto;
+  background: linear-gradient(165deg, rgba(17, 22, 42, 0.90) 0%, rgba(9, 12, 26, 0.94) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 22px;
+  box-shadow:
+    0 28px 70px rgba(0, 0, 0, 0.72),
+    inset 0 1px 1px rgba(255, 255, 255, 0.22);
+  padding: 22px 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  transform: translateY(10px) scale(0.985);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  color: #f8fafc;
+}
+
+body.secret-mode-open .secret-panel {
+  transform: translateY(0) scale(1);
+}
+
+/* Header */
+.secret-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+}
+
+.secret-title-group {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.secret-live-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 10px rgba(52, 211, 153, 0.9);
+  flex-shrink: 0;
+}
+
+.secret-title {
+  font-size: 0.92rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: rgba(248, 250, 252, 0.96);
+  margin: 0;
+}
+
+.secret-subtitle {
+  font-size: 0.72rem;
+  color: rgba(203, 213, 225, 0.68);
+  margin-top: 2px;
+}
+
+.secret-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.secret-mode-segmented {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+}
+
+.secret-seg-btn {
+  border: none;
+  background: transparent;
+  color: rgba(203, 213, 225, 0.76);
+  font-size: 0.72rem;
+  font-weight: 500;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.secret-seg-btn[aria-pressed="true"] {
+  background: rgba(255, 255, 255, 0.92);
+  color: #090d1f;
+  font-weight: 600;
+}
+
+.secret-icon-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(226, 232, 240, 0.85);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease, transform 0.15s ease;
+}
+
+.secret-icon-close svg {
+  width: 15px;
+  height: 15px;
+}
+
+.secret-icon-close:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+/* Display Toggles Row */
+.secret-toggles-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.secret-toggle-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 13px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.secret-toggle-card:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.secret-toggle-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.secret-toggle-name {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: #f8fafc;
+}
+
+.secret-toggle-hint {
+  font-size: 0.67rem;
+  color: rgba(203, 213, 225, 0.62);
+  line-height: 1.25;
+}
+
+/* Minimal Pill Switch */
+.secret-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.secret-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.secret-switch-track {
+  width: 40px;
+  height: 22px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  position: relative;
+  transition: background-color 0.22s ease, border-color 0.22s ease;
+}
+
+.secret-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.secret-switch input:checked + .secret-switch-track {
+  background: #34d399;
+  border-color: rgba(52, 211, 153, 0.85);
+}
+
+.secret-switch input:checked + .secret-switch-track::after {
+  transform: translateX(18px);
+}
+
+/* Layer Timing Section */
+.secret-layers-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.secret-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.secret-section-label {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  color: rgba(203, 213, 225, 0.68);
+}
+
+.secret-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.68rem;
+  color: rgba(203, 213, 225, 0.64);
+}
+
+.secret-legend-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #38bdf8;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.9);
+}
+
+.secret-layer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.secret-layer-row {
+  padding: 11px 14px 12px;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.secret-layer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.secret-layer-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.secret-layer-order {
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  color: rgba(148, 163, 184, 0.85);
+}
+
+.secret-layer-name {
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: #f8fafc;
+}
+
+.secret-layer-right {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.secret-layer-duration {
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: rgba(248, 250, 252, 0.94);
+  min-width: 52px;
+  text-align: right;
+}
+
+.secret-layer-next-btn {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(226, 232, 240, 0.85);
+  font-size: 0.66rem;
+  font-weight: 500;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+}
+
+.secret-layer-next-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.secret-layer-next-btn:active {
+  transform: scale(0.95);
+}
+
+/* Queue Order Readout (Current -> Next -> Upcoming) */
+.secret-layer-queue {
+  font-size: 0.71rem;
+  color: rgba(203, 213, 225, 0.62);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.secret-layer-queue .queue-active {
+  color: rgba(248, 250, 252, 0.92);
+  font-weight: 500;
+}
+
+.secret-layer-queue .queue-arrow {
+  color: rgba(56, 189, 248, 0.85);
+  font-weight: 600;
+}
+
+.secret-layer-queue .queue-next {
+  color: rgba(226, 232, 240, 0.78);
+}
+
+.secret-layer-queue .queue-rest {
+  color: rgba(148, 163, 184, 0.56);
+}
+
+/* Sleek Pill Slide Bar + Animated Process Dot */
+.secret-slider-shell {
+  position: relative;
+  height: 26px;
+  display: flex;
+  align-items: center;
+}
+
+.secret-slider-track {
+  position: relative;
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.secret-slider-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 40%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(15, 23, 42, 0.92) 0%, rgba(148, 163, 184, 0.68) 65%, rgba(241, 245, 249, 0.92) 100%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.22);
+}
+
+/* Soft tinted morph/crossfade band at the end of the cycle bar */
+.secret-slider-fade-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 16%;
+  border-radius: 0 999px 999px 0;
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.04) 0%, rgba(56, 189, 248, 0.24) 100%);
+  pointer-events: none;
+}
+
+/* Animated Process Dot gliding along the slide bar */
+.secret-process-dot {
+  position: absolute;
+  top: 50%;
+  left: 0%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: #38bdf8;
+  box-shadow:
+    0 0 0 2px rgba(9, 13, 28, 0.85),
+    0 0 10px rgba(56, 189, 248, 0.95);
+  pointer-events: none;
+  z-index: 2;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.secret-layer-row[data-layer-key="canvas"] .secret-process-dot {
+  background: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(9, 13, 28, 0.85), 0 0 10px rgba(56, 189, 248, 0.95);
+}
+
+.secret-layer-row[data-layer-key="atmos"] .secret-process-dot {
+  background: #34d399;
+  box-shadow: 0 0 0 2px rgba(9, 13, 28, 0.85), 0 0 10px rgba(52, 211, 153, 0.95);
+}
+
+.secret-layer-row[data-layer-key="subject"] .secret-process-dot {
+  background: #c084fc;
+  box-shadow: 0 0 0 2px rgba(9, 13, 28, 0.85), 0 0 10px rgba(192, 132, 252, 0.95);
+}
+
+.secret-layer-row[data-layer-key="palette"] .secret-process-dot {
+  background: #fbbf24;
+  box-shadow: 0 0 0 2px rgba(9, 13, 28, 0.85), 0 0 10px rgba(251, 191, 36, 0.95);
+}
+
+.secret-process-dot.in-fade {
+  transform: translate(-50%, -50%) scale(1.25);
+  filter: brightness(1.2);
+}
+
+/* Native Range Input layered cleanly above the pill track */
+.secret-range-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+  z-index: 3;
+}
+
+.secret-range-input:focus {
+  outline: none;
+}
+
+.secret-range-input::-webkit-slider-runnable-track {
+  height: 10px;
+  background: transparent;
+}
+
+.secret-range-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #e2e8f0 72%, #cbd5e1 100%);
+  border: 2px solid rgba(15, 23, 42, 0.82);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.45);
+  transition: transform 0.14s ease, box-shadow 0.16s ease;
+}
+
+.secret-range-input:hover::-webkit-slider-thumb,
+.secret-range-input:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.12);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.65), 0 0 0 3px rgba(255, 255, 255, 0.22);
+}
+
+.secret-range-input::-moz-range-track {
+  height: 10px;
+  background: transparent;
+  border: none;
+}
+
+.secret-range-input::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #e2e8f0 72%, #cbd5e1 100%);
+  border: 2px solid rgba(15, 23, 42, 0.82);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.45);
+  transition: transform 0.14s ease, box-shadow 0.16s ease;
+}
+
+/* Footer */
+.secret-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.secret-footer-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.secret-ghost-btn {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(226, 232, 240, 0.86);
+  font-size: 0.74rem;
+  font-weight: 500;
+  padding: 7px 13px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.secret-ghost-btn:hover {
+  background: rgba(255, 255, 255, 0.13);
+  color: #ffffff;
+}
+
+.secret-ghost-btn.copied {
+  border-color: rgba(52, 211, 153, 0.6);
+  color: #34d399;
+  background: rgba(52, 211, 153, 0.12);
+}
+
+.secret-primary-btn {
+  border: none;
+  background: #f8fafc;
+  color: #090d1f;
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 8px 18px;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  transition: transform 0.14s ease, background-color 0.16s ease;
+}
+
+.secret-primary-btn:hover {
+  background: #ffffff;
+  transform: translateY(-1px);
+}
+
+.secret-primary-btn:active {
+  transform: scale(0.97);
+}
+
+@media (max-width: 600px) {
+  .secret-toggles-row {
+    grid-template-columns: 1fr;
+  }
+
+  .secret-panel {
+    padding: 16px 16px 14px;
+  }
+}
+
 

@@ -60,7 +60,16 @@
 
   <!-- Floating Right-Hand Narrow Stacked Ambient HUD -->
   <aside class="floating-hud" aria-label="Ambient Information HUD">
-    <span id="wake-status-dot" class="wake-corner-dot" title="Display Wake Lock Active" aria-label="Display Wake Lock Active"></span>
+    <button
+      id="secret-mode-btn"
+      class="wake-corner-dot-btn"
+      type="button"
+      title="Display Wake Lock Active — Tap for Secret Broadcast & Layer Controls (S)"
+      aria-label="Open Secret Broadcast and Layer Controls"
+      aria-expanded="false"
+    >
+      <span id="wake-status-dot" class="wake-corner-dot" aria-hidden="true"></span>
+    </button>
 
     <!-- 1. Time Block (Hours:Minutes with Stacked AM/PM and Seconds — Tap to toggle 24H & Metric) -->
     <section
@@ -163,7 +172,7 @@
 
     <!-- 6. Build Versioning Stamp & PWA Controls -->
     <footer class="hud-footer">
-      <button id="hud-build-stamp" class="build-stamp-btn" title="Tap to check for updates" aria-label="Version. Tap to check for updates">v1.12182026.0905</button>
+      <button id="hud-build-stamp" class="build-stamp-btn" title="Tap to check for updates" aria-label="Version. Tap to check for updates">v1.12182026.1035</button>
       <button id="pwa-install-btn" class="pwa-install-btn" title="Install Gimme TV as PWA" style="display: none;">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -186,6 +195,228 @@
       <span class="mode-corner-dot" aria-hidden="true"></span>
     </button>
   </aside>
+
+  <!-- Invisible Top-Right Corner Hot-Spot (Active only when Weather/Time HUD is hidden for OBS/Broadcast) -->
+  <button
+    id="secret-mode-hotspot"
+    class="secret-corner-hotspot"
+    type="button"
+    title="Tap to reopen Secret Controls (S)"
+    aria-label="Reopen Secret Controls"
+  ></button>
+
+  <!-- Secret Mode: Broadcast & 3-Layer Dreamscape Director Overlay -->
+  <div id="secret-mode-overlay" class="secret-overlay" role="dialog" aria-modal="true" aria-labelledby="secret-overlay-title" aria-hidden="true">
+    <div class="secret-panel">
+      <header class="secret-header">
+        <div class="secret-title-group">
+          <span class="secret-live-dot" aria-hidden="true"></span>
+          <div>
+            <h2 id="secret-overlay-title" class="secret-title">DIRECTOR CONTROLS</h2>
+            <p class="secret-subtitle">Theater paused &amp; dimmed · Live broadcast &amp; polyrhythm timings</p>
+          </div>
+        </div>
+        <div class="secret-header-actions">
+          <div class="secret-mode-segmented" role="group" aria-label="Theater Stage Mode">
+            <button id="secret-stage-gallery" class="secret-seg-btn" type="button" aria-pressed="true">Art Gallery</button>
+            <button id="secret-stage-dreamscape" class="secret-seg-btn" type="button" aria-pressed="false">Dreamscape</button>
+          </div>
+          <button id="secret-close-btn" class="secret-icon-close" type="button" title="Close & Resume Theater (Esc)" aria-label="Close Secret Controls">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Display & OBS Broadcast Toggles -->
+      <section class="secret-toggles-row" aria-label="Display Overlays">
+        <label class="secret-toggle-card" for="secret-hide-hud">
+          <div class="secret-toggle-copy">
+            <span class="secret-toggle-name">Hide Weather &amp; Time Card</span>
+            <span class="secret-toggle-hint">Centers 16:9 framing &amp; auto-hides cursor for OBS</span>
+          </div>
+          <span class="secret-switch">
+            <input id="secret-hide-hud" type="checkbox" />
+            <span class="secret-switch-track"></span>
+          </span>
+        </label>
+
+        <label class="secret-toggle-card" for="secret-hide-caption">
+          <div class="secret-toggle-copy">
+            <span class="secret-toggle-name">Hide Bottom Title Caption</span>
+            <span class="secret-toggle-hint">Removes lower-left mood &amp; artwork text</span>
+          </div>
+          <span class="secret-switch">
+            <input id="secret-hide-caption" type="checkbox" />
+            <span class="secret-switch-track"></span>
+          </span>
+        </label>
+      </section>
+
+      <!-- 4 Polyrhythmic Layer Timing Slide Bars + Live Animated Process Dots -->
+      <section class="secret-layers-section" aria-label="Dreamscape Layer Timings">
+        <div class="secret-section-head">
+          <span class="secret-section-label">LAYER CYCLE TIMINGS</span>
+          <span class="secret-legend">
+            <span class="secret-legend-dot"></span>
+            Animated overlay process preview
+          </span>
+        </div>
+
+        <div id="secret-layer-list" class="secret-layer-list">
+          <!-- Layer 1: Backdrop Canvas -->
+          <div class="secret-layer-row" data-layer-key="canvas">
+            <div class="secret-layer-top">
+              <div class="secret-layer-heading">
+                <span class="secret-layer-order">LAYER 1</span>
+                <span class="secret-layer-name">Backdrop Canvas</span>
+              </div>
+              <div class="secret-layer-right">
+                <span class="secret-layer-duration" data-duration-label="canvas">2m 17s</span>
+                <button class="secret-layer-next-btn" type="button" data-skip-layer="canvas" title="Advance Layer 1 to next element">Next →</button>
+              </div>
+            </div>
+            <div class="secret-layer-queue" data-queue-label="canvas">
+              <span class="queue-active">—</span>
+            </div>
+            <div class="secret-slider-shell">
+              <div class="secret-slider-track">
+                <div class="secret-slider-fill" data-slider-fill="canvas"></div>
+                <div class="secret-slider-fade-zone" data-fade-zone="canvas"></div>
+                <span class="secret-process-dot" data-process-dot="canvas" aria-hidden="true"></span>
+              </div>
+              <input
+                id="secret-slider-canvas"
+                class="secret-range-input"
+                type="range"
+                min="20"
+                max="300"
+                step="1"
+                value="137"
+                data-layer-slider="canvas"
+                aria-label="Layer 1 Backdrop Canvas duration in seconds"
+              />
+            </div>
+          </div>
+
+          <!-- Layer 2: Atmosphere -->
+          <div class="secret-layer-row" data-layer-key="atmos">
+            <div class="secret-layer-top">
+              <div class="secret-layer-heading">
+                <span class="secret-layer-order">LAYER 2</span>
+                <span class="secret-layer-name">Atmosphere</span>
+              </div>
+              <div class="secret-layer-right">
+                <span class="secret-layer-duration" data-duration-label="atmos">1m 37s</span>
+                <button class="secret-layer-next-btn" type="button" data-skip-layer="atmos" title="Advance Layer 2 to next element">Next →</button>
+              </div>
+            </div>
+            <div class="secret-layer-queue" data-queue-label="atmos">
+              <span class="queue-active">—</span>
+            </div>
+            <div class="secret-slider-shell">
+              <div class="secret-slider-track">
+                <div class="secret-slider-fill" data-slider-fill="atmos"></div>
+                <div class="secret-slider-fade-zone" data-fade-zone="atmos"></div>
+                <span class="secret-process-dot" data-process-dot="atmos" aria-hidden="true"></span>
+              </div>
+              <input
+                id="secret-slider-atmos"
+                class="secret-range-input"
+                type="range"
+                min="20"
+                max="300"
+                step="1"
+                value="97"
+                data-layer-slider="atmos"
+                aria-label="Layer 2 Atmosphere duration in seconds"
+              />
+            </div>
+          </div>
+
+          <!-- Layer 3: 3D Subjects -->
+          <div class="secret-layer-row" data-layer-key="subject">
+            <div class="secret-layer-top">
+              <div class="secret-layer-heading">
+                <span class="secret-layer-order">LAYER 3</span>
+                <span class="secret-layer-name">3D Subjects</span>
+              </div>
+              <div class="secret-layer-right">
+                <span class="secret-layer-duration" data-duration-label="subject">1m 53s</span>
+                <button class="secret-layer-next-btn" type="button" data-skip-layer="subject" title="Advance Layer 3 to next element">Next →</button>
+              </div>
+            </div>
+            <div class="secret-layer-queue" data-queue-label="subject">
+              <span class="queue-active">—</span>
+            </div>
+            <div class="secret-slider-shell">
+              <div class="secret-slider-track">
+                <div class="secret-slider-fill" data-slider-fill="subject"></div>
+                <div class="secret-slider-fade-zone" data-fade-zone="subject"></div>
+                <span class="secret-process-dot" data-process-dot="subject" aria-hidden="true"></span>
+              </div>
+              <input
+                id="secret-slider-subject"
+                class="secret-range-input"
+                type="range"
+                min="20"
+                max="300"
+                step="1"
+                value="113"
+                data-layer-slider="subject"
+                aria-label="Layer 3 3D Subjects duration in seconds"
+              />
+            </div>
+          </div>
+
+          <!-- Clock 4: Color Palette -->
+          <div class="secret-layer-row" data-layer-key="palette">
+            <div class="secret-layer-top">
+              <div class="secret-layer-heading">
+                <span class="secret-layer-order">CLOCK 4</span>
+                <span class="secret-layer-name">Color Palette</span>
+              </div>
+              <div class="secret-layer-right">
+                <span class="secret-layer-duration" data-duration-label="palette">2m 37s</span>
+                <button class="secret-layer-next-btn" type="button" data-skip-layer="palette" title="Advance Color Palette to next mood">Next →</button>
+              </div>
+            </div>
+            <div class="secret-layer-queue" data-queue-label="palette">
+              <span class="queue-active">—</span>
+            </div>
+            <div class="secret-slider-shell">
+              <div class="secret-slider-track">
+                <div class="secret-slider-fill" data-slider-fill="palette"></div>
+                <div class="secret-slider-fade-zone" data-fade-zone="palette"></div>
+                <span class="secret-process-dot" data-process-dot="palette" aria-hidden="true"></span>
+              </div>
+              <input
+                id="secret-slider-palette"
+                class="secret-range-input"
+                type="range"
+                min="20"
+                max="300"
+                step="1"
+                value="157"
+                data-layer-slider="palette"
+                aria-label="Color Palette cycle duration in seconds"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <footer class="secret-footer">
+        <div class="secret-footer-left">
+          <button id="secret-reset-btn" class="secret-ghost-btn" type="button">Reset Defaults</button>
+          <button id="secret-copy-obs-btn" class="secret-ghost-btn" type="button" title="Copy OBS Browser Source URL with these live settings">Copy OBS Live URL</button>
+        </div>
+        <button id="secret-resume-btn" class="secret-primary-btn" type="button">Resume Theater</button>
+      </footer>
+    </div>
+  </div>
 
   <!-- Fallback Three.js import map for static raw-branch hosting (replaced locally in dev & stripped by Vite build) -->
   <script type="importmap" id="three-importmap">

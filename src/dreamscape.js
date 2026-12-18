@@ -223,7 +223,23 @@ const ATMOS_TYPES = [
   'comets', 'mist', 'pollen', 'glyphDust', 'goldLeaf', 'pondRipples', 'globeGrid',
 ];
 
-// Layer 3: Subjects — Top Interchangeable Translucent 3D Elements (0..22)
+const ATMOS_LABELS = {
+  stars: 'Starfield',
+  underwater: 'Abyssal Drift',
+  forest: 'Forest Spores',
+  snow: 'Snowfall',
+  rain: 'Rain Veil',
+  embers: 'Embers',
+  comets: 'Comets',
+  mist: 'Night Mist',
+  pollen: 'Golden Pollen',
+  glyphDust: 'Glyph Dust',
+  goldLeaf: 'Gold Leaf',
+  pondRipples: 'Pond Ripples',
+  globeGrid: 'Globe Grid',
+};
+
+// Layer 3: Subjects — Top Interchangeable Translucent 3D Elements (0..23)
 const THREE_WORLDS = [
   { id: 0, key: 'tunnel', noun: 'Sanctuary', realm: 'science', aquatic: false },
   { id: 1, key: 'planet', noun: 'Horizon', realm: 'space', aquatic: false },
@@ -260,6 +276,21 @@ const LAYER_CLOCK_SPEC = {
   palette: { baseSec: 157.0, jitterSec: 9.0, fadeSec: 32.0 },
 };
 
+export const DEFAULT_LAYER_TIMINGS = {
+  canvas: 137,
+  atmos: 97,
+  subject: 113,
+  palette: 157,
+};
+
+function makeClockSpecFromBase(baseSec, key) {
+  const clamped = Math.round(Math.min(300, Math.max(20, Number(baseSec) || LAYER_CLOCK_SPEC[key].baseSec)));
+  const fadeRatio = key === 'palette' ? 0.20 : 0.16;
+  const fadeSec = Math.round(Math.min(Math.max(clamped * fadeRatio, 4.0), Math.min(28.0, clamped * 0.42)));
+  const jitterSec = Math.min(8.0, Math.max(1.5, clamped * 0.06));
+  return { baseSec: clamped, jitterSec, fadeSec };
+}
+
 // Wide-stage off-center gallery zones for Layer 3 3D subjects (intentionally avoids dead center
 // and respects the right-side Ambient HUD clock/weather column in landscape).
 const SUBJECT_GALLERY_ZONES = [
@@ -269,6 +300,16 @@ const SUBJECT_GALLERY_ZONES = [
   { id: 'upperMidRight', xMin:  0.8, xMax:  3.0, yMin:  1.8, yMax:  3.2 },
   { id: 'lowerMidRight', xMin:  0.8, xMax:  3.2, yMin: -3.1, yMax: -1.6 },
   { id: 'lowerCenter',   xMin: -2.6, xMax:  0.5, yMin: -3.2, yMax: -1.9 },
+];
+
+// Full-frame symmetric 16:9 broadcast zones used automatically when Weather/Time HUD is hidden
+const SUBJECT_GALLERY_ZONES_CENTERED = [
+  { id: 'upperLeft',     xMin: -6.0, xMax: -2.4, yMin:  1.6, yMax:  3.1 },
+  { id: 'lowerLeft',     xMin: -5.8, xMax: -2.2, yMin: -3.0, yMax: -1.5 },
+  { id: 'midFarLeft',    xMin: -6.6, xMax: -3.4, yMin: -1.1, yMax:  1.1 },
+  { id: 'upperRight',    xMin:  2.4, xMax:  6.0, yMin:  1.6, yMax:  3.1 },
+  { id: 'lowerRight',    xMin:  2.2, xMax:  5.8, yMin: -3.0, yMax: -1.5 },
+  { id: 'midFarRight',   xMin:  3.4, xMax:  6.6, yMin: -1.1, yMax:  1.1 },
 ];
 
 // Wide off-center breathing focal territories for Layer 1 backdrops (span full widescreen including soft glow behind HUD)
@@ -320,6 +361,15 @@ class ShuffleDeck {
     const picked = this.bag.pop();
     this.lastItem = picked;
     return picked;
+  }
+
+  peek(count = 3) {
+    if (this.bag.length === 0) this._refill();
+    const out = [];
+    for (let i = this.bag.length - 1; i >= 0 && out.length < count; i--) {
+      out.push(this.bag[i]);
+    }
+    return out;
   }
 }
 
@@ -418,6 +468,7 @@ const BACKDROP_FRAGMENT_SHADER = `
   uniform vec4 uFocal0;
   uniform vec4 uFocal1;
   uniform vec4 uFocal2;
+  uniform float uHudMask;
 
   #define PI 3.14159265359
   #define TAU 6.28318530718
@@ -1835,9 +1886,8 @@ const BACKDROP_FRAGMENT_SHADER = `
     float sprayDither = (stippleFine * 0.65 + stippleMed * 0.35) - 0.5;
 
     // 3. Oblique 3D Perspective-Tilted Galactic Plane Projection (inspired by Hubble NGC 4414)
-    // Gently offset slightly left to balance the right-side TV HUD, rotated diagonally (~24 deg)
-    // and tilted at a dramatic ~56 deg 3D inclination with subtle breathing precession & foreshortening.
-    vec2 center = vec2(-0.12 + sin(rt * 0.036) * 0.05, 0.02 + cos(rt * 0.029) * 0.035);
+    // Gently offset slightly left to balance the right-side TV HUD (auto-centers to 0.0 when HUD is hidden)
+    vec2 center = vec2(-0.12 * uHudMask + sin(rt * 0.036) * 0.05, 0.02 + cos(rt * 0.029) * 0.035);
     vec2 q = p - center;
 
     float rollAngle = 0.42 + sin(rt * 0.022) * 0.07; // Diagonal major axis (top-left to bottom-right)
@@ -2044,9 +2094,9 @@ const BACKDROP_FRAGMENT_SHADER = `
     float vig = smoothstep(2.45, 0.45, dist);
     color *= (0.72 + 0.32 * vig);
 
-    // Gentle HUD legibility guardrail under top-right clock/weather column
+    // Gentle HUD legibility guardrail under top-right clock/weather column (fades cleanly to 0 in full-frame mode)
     float hudMask = smoothstep(0.70, 0.96, vUv.x) * smoothstep(0.22, 0.82, vUv.y);
-    color *= mix(1.0, 0.62, hudMask);
+    color *= mix(1.0, 0.62, hudMask * uHudMask);
 
     gl_FragColor = vec4(max(color, 0.0), 1.0);
   }
@@ -3124,9 +3174,19 @@ const POND_RIPPLE_FRAGMENT_SHADER = `
 // DREAMSCAPE ENGINE CLASS
 // ============================================================
 export class DreamscapeEngine {
-  constructor(container, { onTitleChange } = {}) {
+  constructor(container, { onTitleChange, layerTimings, fullFrame = false, maxDpr = 1.5 } = {}) {
     this.container = container;
     this.onTitleChange = typeof onTitleChange === 'function' ? onTitleChange : null;
+    this.fullFrameMode = Boolean(fullFrame);
+    this.hudMaskFactor = this.fullFrameMode ? 0.0 : 1.0;
+    this.cameraLookX = this.fullFrameMode ? 0.0 : -1.1;
+
+    this.clockSpecs = {
+      canvas:  makeClockSpecFromBase(layerTimings?.canvas  ?? LAYER_CLOCK_SPEC.canvas.baseSec,  'canvas'),
+      atmos:   makeClockSpecFromBase(layerTimings?.atmos   ?? LAYER_CLOCK_SPEC.atmos.baseSec,   'atmos'),
+      subject: makeClockSpecFromBase(layerTimings?.subject ?? LAYER_CLOCK_SPEC.subject.baseSec, 'subject'),
+      palette: makeClockSpecFromBase(layerTimings?.palette ?? LAYER_CLOCK_SPEC.palette.baseSec, 'palette'),
+    };
 
     this.isSoftwareGl = detectSoftwareWebGL();
     this.isRunning = false;
@@ -3157,7 +3217,8 @@ export class DreamscapeEngine {
     this._curFog = new THREE.Color();
 
     // Silent automatic dynamic resolution & shader quality scaling state
-    this.maxNativeDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const capDpr = Number.isFinite(Number(maxDpr)) ? Math.min(Math.max(Number(maxDpr), 0.5), 1.5) : 1.5;
+    this.maxNativeDpr = Math.min(window.devicePixelRatio || 1, capDpr);
     this.availableTiers = RENDER_TIERS.filter((r) => r <= this.maxNativeDpr + 0.02);
     if (this.availableTiers.length === 0) this.availableTiers = [0.66, 1.0];
     this.tierIdx = this._pickInitialTierIndex();
@@ -3217,49 +3278,49 @@ export class DreamscapeEngine {
     const initCanvasA = this._makeCanvasState(this.canvasDeck.next());
     const initCanvasB = this._makeCanvasState(this.canvasDeck.next((id) => id === initCanvasA.shader));
     this._lastVortexThemeIdx = -1;
-    const canvasDur = rollClockDuration(LAYER_CLOCK_SPEC.canvas);
+    const canvasDur = rollClockDuration(this.clockSpecs.canvas);
     this.canvasClock = {
       current: initCanvasA,
       next: initCanvasB,
       elapsed: canvasDur * (0.08 + Math.random() * 0.28),
       duration: canvasDur,
-      fadeSec: LAYER_CLOCK_SPEC.canvas.fadeSec,
+      fadeSec: this.clockSpecs.canvas.fadeSec,
       blend: 0.0,
     };
 
     const initAtmosA = this.atmosDeck.next();
     const initAtmosB = this.atmosDeck.next((a) => a === initAtmosA);
-    const atmosDur = rollClockDuration(LAYER_CLOCK_SPEC.atmos);
+    const atmosDur = rollClockDuration(this.clockSpecs.atmos);
     this.atmosClock = {
       current: initAtmosA,
       next: initAtmosB,
       elapsed: atmosDur * (0.25 + Math.random() * 0.35),
       duration: atmosDur,
-      fadeSec: LAYER_CLOCK_SPEC.atmos.fadeSec,
+      fadeSec: this.clockSpecs.atmos.fadeSec,
       blend: 0.0,
     };
 
     const initSubjectA = this._makeSubjectState(this.subjectDeck.next());
     const initSubjectB = this._makeSubjectState(this.subjectDeck.next((id) => id === initSubjectA.world3d), initSubjectA.endZoneIdx);
-    const subjectDur = rollClockDuration(LAYER_CLOCK_SPEC.subject);
+    const subjectDur = rollClockDuration(this.clockSpecs.subject);
     this.subjectClock = {
       current: initSubjectA,
       next: initSubjectB,
       elapsed: subjectDur * (0.45 + Math.random() * 0.30),
       duration: subjectDur,
-      fadeSec: LAYER_CLOCK_SPEC.subject.fadeSec,
+      fadeSec: this.clockSpecs.subject.fadeSec,
       blend: 0.0,
     };
 
     const initPalA = this.paletteDeck.next();
     const initPalB = this.paletteDeck.next((idx) => PALETTES[idx].family === PALETTES[initPalA].family);
-    const palDur = rollClockDuration(LAYER_CLOCK_SPEC.palette);
+    const palDur = rollClockDuration(this.clockSpecs.palette);
     this.paletteClock = {
       current: initPalA,
       next: initPalB,
       elapsed: palDur * (0.12 + Math.random() * 0.40),
       duration: palDur,
-      fadeSec: LAYER_CLOCK_SPEC.palette.fadeSec,
+      fadeSec: this.clockSpecs.palette.fadeSec,
       blend: 0.0,
     };
 
@@ -3447,10 +3508,11 @@ export class DreamscapeEngine {
     const domWorldY = domFocal ? domFocal.y * 3.0 : 0.0;
 
     // Rank zones by separation from dominant Layer 1 bloom (and avoid repeating the previous zone)
+    const zones = this.fullFrameMode ? SUBJECT_GALLERY_ZONES_CENTERED : SUBJECT_GALLERY_ZONES;
     const candidates = [];
-    for (let i = 0; i < SUBJECT_GALLERY_ZONES.length; i++) {
+    for (let i = 0; i < zones.length; i++) {
       if (i === avoidZoneIdx) continue;
-      const z = SUBJECT_GALLERY_ZONES[i];
+      const z = zones[i];
       const cx = (z.xMin + z.xMax) * 0.5;
       const cy = (z.yMin + z.yMax) * 0.5;
       const sep = Math.hypot(cx - domWorldX, cy - domWorldY) + Math.random() * 2.4;
@@ -3459,16 +3521,16 @@ export class DreamscapeEngine {
     candidates.sort((a, b) => b.sep - a.sep);
     // Choose among the top 3 well-separated off-center zones for organic variety
     const startZoneIdx = candidates[Math.floor(Math.random() * Math.min(3, candidates.length))].idx;
-    const sz = SUBJECT_GALLERY_ZONES[startZoneIdx];
+    const sz = zones[startZoneIdx];
     const startX = sz.xMin + Math.random() * (sz.xMax - sz.xMin);
     const startY = sz.yMin + Math.random() * (sz.yMax - sz.yMin);
 
     // Choose a distinct off-center end zone so the subject slowly glides across the wide frame
-    let endZoneIdx = (startZoneIdx + 2) % SUBJECT_GALLERY_ZONES.length;
+    let endZoneIdx = (startZoneIdx + 2) % zones.length;
     const endCandidates = [];
-    for (let i = 0; i < SUBJECT_GALLERY_ZONES.length; i++) {
+    for (let i = 0; i < zones.length; i++) {
       if (i === startZoneIdx) continue;
-      const z = SUBJECT_GALLERY_ZONES[i];
+      const z = zones[i];
       const cx = (z.xMin + z.xMax) * 0.5;
       const cy = (z.yMin + z.yMax) * 0.5;
       if (Math.hypot(cx - startX, cy - startY) >= 3.4) {
@@ -3478,7 +3540,7 @@ export class DreamscapeEngine {
     if (endCandidates.length > 0) {
       endZoneIdx = endCandidates[Math.floor(Math.random() * endCandidates.length)];
     }
-    const ez = SUBJECT_GALLERY_ZONES[endZoneIdx];
+    const ez = zones[endZoneIdx];
     const endX = ez.xMin + Math.random() * (ez.xMax - ez.xMin);
     const endY = ez.yMin + Math.random() * (ez.yMax - ez.yMin);
 
@@ -3525,6 +3587,7 @@ export class DreamscapeEngine {
       clockObj.current = clockObj.next;
       clockObj.next = drawNextFn(clockObj.current);
       clockObj.duration = rollClockDuration(spec);
+      clockObj.fadeSec = spec.fadeSec;
       clockObj.blend = 0.0;
       if (onCommit) onCommit();
       return true;
@@ -3628,6 +3691,7 @@ export class DreamscapeEngine {
         uFocal0: { value: new THREE.Vector4(-0.85, 0.42, 0.85, 0.52) },
         uFocal1: { value: new THREE.Vector4(0.32, -0.45, 0.45, 0.46) },
         uFocal2: { value: new THREE.Vector4(0.95, 0.25, 0.62, 0.58) },
+        uHudMask: { value: this.hudMaskFactor },
       },
     });
     this.backdropMesh = new THREE.Mesh(geo, this.backdropMat);
@@ -10161,6 +10225,171 @@ export class DreamscapeEngine {
     this.nudgeBoost = 1.0;
   }
 
+  setFullFrameMode(enabled) {
+    this.fullFrameMode = Boolean(enabled);
+  }
+
+  getLayerTimings() {
+    return {
+      canvas: this.clockSpecs.canvas.baseSec,
+      atmos: this.clockSpecs.atmos.baseSec,
+      subject: this.clockSpecs.subject.baseSec,
+      palette: this.clockSpecs.palette.baseSec,
+    };
+  }
+
+  setLayerTimings(partial = {}) {
+    const entries = [
+      ['canvas', this.canvasClock],
+      ['atmos', this.atmosClock],
+      ['subject', this.subjectClock],
+      ['palette', this.paletteClock],
+    ];
+    for (const [key, clockObj] of entries) {
+      if (partial[key] === undefined || partial[key] === null) continue;
+      const nextSpec = makeClockSpecFromBase(partial[key], key);
+      this.clockSpecs[key] = nextSpec;
+      const prevRatio = THREE.MathUtils.clamp(clockObj.elapsed / Math.max(clockObj.duration, 1.0), 0, 0.99);
+      const nextDur = rollClockDuration(nextSpec);
+      clockObj.duration = nextDur;
+      clockObj.fadeSec = nextSpec.fadeSec;
+      clockObj.elapsed = prevRatio * nextDur;
+      const holdSec = Math.max(clockObj.duration - clockObj.fadeSec, 1.0);
+      if (clockObj.elapsed <= holdSec) {
+        clockObj.blend = 0.0;
+      } else {
+        const t = (clockObj.elapsed - holdSec) / Math.max(clockObj.fadeSec, 0.001);
+        clockObj.blend = THREE.MathUtils.smootherstep(THREE.MathUtils.clamp(t, 0, 1), 0, 1);
+      }
+    }
+  }
+
+  advanceLayer(layerKey) {
+    if (layerKey === 'canvas') {
+      this.canvasClock.current = this.canvasClock.next;
+      this.canvasClock.next = this._makeCanvasState(this.canvasDeck.next((id) => id === this.canvasClock.current.shader));
+      this.canvasClock.duration = rollClockDuration(this.clockSpecs.canvas);
+      this.canvasClock.fadeSec = this.clockSpecs.canvas.fadeSec;
+      this.canvasClock.elapsed = 0;
+      this.canvasClock.blend = 0;
+      this._emitTitle(false);
+    } else if (layerKey === 'atmos') {
+      this.atmosClock.current = this.atmosClock.next;
+      this.atmosClock.next = this.atmosDeck.next((a) => a === this.atmosClock.current);
+      this.atmosClock.duration = rollClockDuration(this.clockSpecs.atmos);
+      this.atmosClock.fadeSec = this.clockSpecs.atmos.fadeSec;
+      this.atmosClock.elapsed = 0;
+      this.atmosClock.blend = 0;
+    } else if (layerKey === 'subject') {
+      this.subjectClock.current = this.subjectClock.next;
+      this.subjectClock.next = this._makeSubjectState(
+        this.subjectDeck.next((id) => id === this.subjectClock.current.world3d),
+        this.subjectClock.current.endZoneIdx
+      );
+      this.subjectClock.duration = rollClockDuration(this.clockSpecs.subject);
+      this.subjectClock.fadeSec = this.clockSpecs.subject.fadeSec;
+      this.subjectClock.elapsed = 0;
+      this.subjectClock.blend = 0;
+      this.stepCounter += 1;
+      this.modeNameIdx = (this.modeNameIdx + 1) % MODE_NAMES.length;
+      this._emitTitle(false);
+    } else if (layerKey === 'palette') {
+      this.paletteClock.current = this.paletteClock.next;
+      this.paletteClock.next = this.paletteDeck.next((idx) => PALETTES[idx].family === PALETTES[this.paletteClock.current].family);
+      this.paletteClock.duration = rollClockDuration(this.clockSpecs.palette);
+      this.paletteClock.fadeSec = this.clockSpecs.palette.fadeSec;
+      this.paletteClock.elapsed = 0;
+      this.paletteClock.blend = 0;
+      this._emitTitle(false);
+    }
+  }
+
+  getLayerStates() {
+    const shaderName = (id) => SHADER_WORLDS[id]?.noun || `Canvas ${id}`;
+    const atmosName = (k) => ATMOS_LABELS[k] || k;
+    const subjectName = (id) => THREE_WORLDS[id]?.noun || `World ${id}`;
+    const palName = (id) => PALETTES[id]?.name || `Palette ${id}`;
+
+    const buildInfo = (key, orderLabel, name, clockObj, spec, curName, nextName, peekRaw, mapFn, totalCount) => {
+      const duration = Math.max(clockObj.duration, 1.0);
+      const progress = THREE.MathUtils.clamp(clockObj.elapsed / duration, 0, 1);
+      const holdFrac = THREE.MathUtils.clamp((duration - clockObj.fadeSec) / duration, 0.5, 0.96);
+      return {
+        key,
+        orderLabel,
+        name,
+        currentName: curName,
+        nextName,
+        queueNames: peekRaw.map(mapFn),
+        totalCount,
+        baseSec: spec.baseSec,
+        duration,
+        elapsed: clockObj.elapsed,
+        fadeSec: clockObj.fadeSec,
+        progress,
+        holdFrac,
+        inFade: clockObj.blend > 0.01,
+        blend: clockObj.blend,
+      };
+    };
+
+    const curShaderMeta = SHADER_WORLDS[this.canvasClock.current.shader];
+    const curCanvasLabel = curShaderMeta?.isSpectralVortex
+      ? `${curShaderMeta.noun} (${VORTEX_THEMES[this._getVortexThemeIndex()]})`
+      : shaderName(this.canvasClock.current.shader);
+
+    return [
+      buildInfo(
+        'canvas',
+        'LAYER 1',
+        'Backdrop Canvas',
+        this.canvasClock,
+        this.clockSpecs.canvas,
+        curCanvasLabel,
+        shaderName(this.canvasClock.next.shader),
+        this.canvasDeck.peek(2),
+        shaderName,
+        SHADER_WORLDS.length
+      ),
+      buildInfo(
+        'atmos',
+        'LAYER 2',
+        'Atmosphere',
+        this.atmosClock,
+        this.clockSpecs.atmos,
+        atmosName(this.atmosClock.current),
+        atmosName(this.atmosClock.next),
+        this.atmosDeck.peek(2),
+        atmosName,
+        ATMOS_TYPES.length
+      ),
+      buildInfo(
+        'subject',
+        'LAYER 3',
+        '3D Subjects',
+        this.subjectClock,
+        this.clockSpecs.subject,
+        subjectName(this.subjectClock.current.world3d),
+        subjectName(this.subjectClock.next.world3d),
+        this.subjectDeck.peek(2),
+        subjectName,
+        THREE_WORLDS.length
+      ),
+      buildInfo(
+        'palette',
+        'CLOCK 4',
+        'Color Palette',
+        this.paletteClock,
+        this.clockSpecs.palette,
+        palName(this.paletteClock.current),
+        palName(this.paletteClock.next),
+        this.paletteDeck.peek(2),
+        palName,
+        PALETTES.length
+      ),
+    ];
+  }
+
   start() {
     if (this.isRunning || this.isDisposed) return;
     this.isRunning = true;
@@ -10253,7 +10482,7 @@ export class DreamscapeEngine {
     if (this._advanceAsyncClock(
       this.canvasClock,
       layerDt,
-      LAYER_CLOCK_SPEC.canvas,
+      this.clockSpecs.canvas,
       (cur) => this._makeCanvasState(this.canvasDeck.next((id) => id === cur.shader))
     )) {
       titleDirty = true;
@@ -10262,14 +10491,14 @@ export class DreamscapeEngine {
     this._advanceAsyncClock(
       this.atmosClock,
       layerDt,
-      LAYER_CLOCK_SPEC.atmos,
+      this.clockSpecs.atmos,
       (cur) => this.atmosDeck.next((a) => a === cur)
     );
 
     if (this._advanceAsyncClock(
       this.subjectClock,
       layerDt,
-      LAYER_CLOCK_SPEC.subject,
+      this.clockSpecs.subject,
       (cur) => this._makeSubjectState(this.subjectDeck.next((id) => id === cur.world3d), cur.endZoneIdx),
       () => {
         this.stepCounter += 1;
@@ -10283,7 +10512,7 @@ export class DreamscapeEngine {
     if (this._advanceAsyncClock(
       this.paletteClock,
       layerDt,
-      LAYER_CLOCK_SPEC.palette,
+      this.clockSpecs.palette,
       (cur) => this.paletteDeck.next((idx) => PALETTES[idx].family === PALETTES[cur].family)
     )) {
       titleDirty = true;
@@ -10412,12 +10641,19 @@ export class DreamscapeEngine {
     u.uFocal1.value.set(this.bgFocals[1].x, this.bgFocals[1].y, this.bgFocals[1].breath, this.bgFocals[1].falloff);
     u.uFocal2.value.set(this.bgFocals[2].x, this.bgFocals[2].y, this.bgFocals[2].breath, this.bgFocals[2].falloff);
 
+    // Smoothly transition between TV HUD-offset framing and full-frame centered 16:9 broadcast framing
+    const targetHudMask = this.fullFrameMode ? 0.0 : 1.0;
+    const targetLookX = this.fullFrameMode ? 0.0 : -1.1;
+    this.hudMaskFactor = THREE.MathUtils.damp(this.hudMaskFactor, targetHudMask, 2.4, safeDt);
+    this.cameraLookX = THREE.MathUtils.damp(this.cameraLookX, targetLookX, 2.2, safeDt);
+    u.uHudMask.value = this.hudMaskFactor;
+
     // 3. Gentle meditative camera float
     const t = this.elapsed;
     this.camera.position.x = Math.sin(t * 0.052) * 0.95;
     this.camera.position.y = Math.cos(t * 0.041) * 0.65;
     this.camera.position.z = 11.8 + Math.sin(t * 0.029) * 0.9;
-    this.camera.lookAt(-1.1, 0, -4.0);
+    this.camera.lookAt(this.cameraLookX, 0, -4.0);
 
     // 4A. ATMOS: Slow Time-Warp Starfield
     this.starGroup.visible = wStars > 0.015;
