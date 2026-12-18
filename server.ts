@@ -13,11 +13,13 @@ const IS_PROD =
   (process.env.NODE_ENV !== 'development' && fs.existsSync(path.join(DIST_DIR, 'index.html')));
 
 const SMITHSONIAN_UNITS = [
-  { code: 'HMSG', name: 'Hirshhorn Museum (Smithsonian)', maxStart: 320 },
-  { code: 'SAAM', name: 'Smithsonian American Art Museum', maxStart: 10000 },
-  { code: 'NASM', name: 'National Air & Space Museum', maxStart: 900 },
-  { code: 'CHNDM', name: 'Cooper Hewitt Design Museum', maxStart: 10000 },
+  { code: 'HMSG', name: 'Hirshhorn Museum (Smithsonian)', maxStart: 250 },
+  { code: 'SAAM', name: 'Smithsonian American Art Museum', maxStart: 1500 },
+  { code: 'NASM', name: 'National Air & Space Museum', maxStart: 500 },
+  { code: 'CHNDM', name: 'Cooper Hewitt Design Museum', maxStart: 1500 },
 ];
+
+const smithsonianCache = new Map<string, Array<Record<string, unknown>>>();
 
 function cleanSmithsonianCreator(raw) {
   if (!raw) return 'Unknown Artist';
@@ -87,12 +89,12 @@ async function createApp() {
       return res.json({ configured: false, items: [] });
     }
 
-    try {
-      const requestedUnit = typeof req.query.unit === 'string' ? req.query.unit.toUpperCase() : '';
-      const unitInfo =
-        SMITHSONIAN_UNITS.find((u) => u.code === requestedUnit) ||
-        SMITHSONIAN_UNITS[Math.floor(Math.random() * SMITHSONIAN_UNITS.length)];
+    const requestedUnit = typeof req.query.unit === 'string' ? req.query.unit.toUpperCase() : '';
+    const unitInfo =
+      SMITHSONIAN_UNITS.find((u) => u.code === requestedUnit) ||
+      SMITHSONIAN_UNITS[Math.floor(Math.random() * SMITHSONIAN_UNITS.length)];
 
+    try {
       const rows = Math.min(Math.max(Number(req.query.rows) || 18, 1), 25);
       const rawStart = Number(req.query.start);
       const start =
@@ -103,9 +105,10 @@ async function createApp() {
       const query = encodeURIComponent(`online_media_type:Images AND unit_code:${unitInfo.code}`);
       const url = `https://api.si.edu/openaccess/api/v1.0/search?q=${query}&rows=${rows}&start=${start}&api_key=${encodeURIComponent(apiKey)}`;
 
-      const upstream = await fetch(url, { signal: AbortSignal.timeout(6500) });
+      const upstream = await fetch(url, { signal: AbortSignal.timeout(12000) });
       if (!upstream.ok) {
-        return res.status(502).json({ configured: true, items: [], error: `Upstream ${upstream.status}` });
+        const fallback = smithsonianCache.get(unitInfo.code) || [];
+        return res.status(200).json({ configured: true, unit: unitInfo.code, items: fallback, cached: fallback.length > 0 });
       }
 
       const json = await upstream.json();
@@ -146,10 +149,20 @@ async function createApp() {
         })
         .filter(Boolean);
 
+      if (items.length > 0) {
+        smithsonianCache.set(unitInfo.code, items);
+      }
+
       return res.json({ configured: true, unit: unitInfo.code, items });
-    } catch (err) {
-      console.warn('[Smithsonian Proxy] Fetch error:', err instanceof Error ? err.message : err);
-      return res.status(200).json({ configured: true, items: [] });
+    } catch (_err) {
+      // Upstream Smithsonian API occasionally stalls or times out; fall back cleanly to cached items without crashing or spamming logs
+      const fallback = smithsonianCache.get(unitInfo.code) || [];
+      return res.status(200).json({
+        configured: true,
+        unit: unitInfo.code,
+        items: fallback,
+        cached: fallback.length > 0,
+      });
     }
   });
 

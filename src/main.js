@@ -181,7 +181,7 @@ syncUnitToggleAria();
  * Current Application Build Version (Updated with every release & feature update)
  * Format: v1.MMDDYYYY.HHmm (Eastern Time — America/New_York)
  */
-export const APP_BUILD_VERSION = 'v1.12182026.0845';
+export const APP_BUILD_VERSION = 'v1.12182026.0905';
 
 function formatBuildStamp() {
   return APP_BUILD_VERSION;
@@ -802,15 +802,15 @@ async function fetchSmithsonianArtworks() {
   if (IS_STATIC_HOST) return [];
   try {
     const units = [
-      { code: 'SAAM', maxStart: 9000 },
-      { code: 'CHNDM', maxStart: 9000 },
-      { code: 'NASM', maxStart: 900 },
-      { code: 'HMSG', maxStart: 320 },
+      { code: 'SAAM', maxStart: 1500 },
+      { code: 'CHNDM', maxStart: 1500 },
+      { code: 'NASM', maxStart: 500 },
+      { code: 'HMSG', maxStart: 250 },
     ];
     const picked = units[Math.floor(Math.random() * units.length)];
     const start = pickUniqueRandomPage('smithsonian', 0, picked.maxStart);
     const url = `./api/smithsonian?unit=${picked.code}&start=${start}&rows=18`;
-    const res = await fetchWithTimeout(url, { cache: 'no-store' }, 7000);
+    const res = await fetchWithTimeout(url, { cache: 'no-store' }, 13000);
     const contentType = res.headers.get('content-type') || '';
     if (!res.ok || !contentType.includes('application/json')) return [];
     const json = await res.json();

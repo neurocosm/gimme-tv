@@ -6120,8 +6120,8 @@ export class DreamscapeEngine {
         spanProfile = Math.max(0.06, (1.0 - headT * 0.72) * 0.38 + horn);
       } else if (v > -0.32) {
         // Swept diamond pectoral wings peaking near v = 0.08
-        const wingT = (v + 0.32) / 0.77; // 0..1 back-to-front of wings
-        spanProfile = 0.14 + Math.pow(Math.sin(wingT * Math.PI), 0.72) * 0.88;
+        const wingT = THREE.MathUtils.clamp((v + 0.32) / 0.77, 0, 1); // 0..1 back-to-front of wings
+        spanProfile = 0.14 + Math.pow(Math.max(0, Math.sin(wingT * Math.PI)), 0.72) * 0.88;
       } else {
         // Slender tapering body transitioning into delicate whip tail
         const tailT = Math.max(0, (v + 1.0) / 0.68); // 0 at tip .. 1 at wing root
@@ -9006,11 +9006,13 @@ export class DreamscapeEngine {
       const x = fPos.getX(i);
       const y = fPos.getY(i);
       const z = fPos.getZ(i);
-      const ny = (y + 0.075) / 0.15; // 0 bottom .. 1 tip
+      const ny = THREE.MathUtils.clamp((y + 0.075) / 0.15, 0, 1); // 0 bottom .. 1 tip
       const taper = 1.0 - Math.pow(ny, 1.4) * 0.72;
       fPos.setXYZ(i, x * taper, y * 1.75, z * taper);
     }
+    fPos.needsUpdate = true;
     flameGeo.computeVertexNormals();
+    flameGeo.computeBoundingSphere();
 
     // Shared bamboo & wire materials (opacity animated uniformly with wSkyLanterns)
     this.skyLanternBambooMat = new THREE.MeshStandardMaterial({
