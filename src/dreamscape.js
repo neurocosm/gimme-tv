@@ -8295,6 +8295,204 @@ export class DreamscapeEngine {
       });
     }
 
+    // 2 Pairs (4 total) of Proportionally Sized Frosted-Crystal Translucent Dice
+    // Matched to the playing cards' frosted-glass aesthetic: 1 pair crimson-pip (Hearts/Diamonds)
+    // and 1 pair obsidian-gold-pip (Spades/Clubs), wandering independently with moderate 3D spin & twirl.
+    const dieSize = 0.44; // ~35% of cardW (1.24), true-to-scale beside standard playing cards
+    const dieGeo = new THREE.BoxGeometry(dieSize, dieSize, dieSize);
+    const dieEdgesGeo = new THREE.EdgesGeometry(dieGeo);
+
+    const PIP_LAYOUTS = {
+      1: [[0.50, 0.50]],
+      2: [[0.285, 0.285], [0.715, 0.715]],
+      3: [[0.285, 0.285], [0.50, 0.50], [0.715, 0.715]],
+      4: [[0.285, 0.285], [0.715, 0.285], [0.285, 0.715], [0.715, 0.715]],
+      5: [[0.285, 0.285], [0.715, 0.285], [0.50, 0.50], [0.285, 0.715], [0.715, 0.715]],
+      6: [[0.285, 0.285], [0.715, 0.285], [0.285, 0.50], [0.715, 0.50], [0.285, 0.715], [0.715, 0.715]],
+    };
+
+    const createDieFaceTexture = (pips, isRed) => {
+      const S = 256;
+      const c = document.createElement('canvas');
+      c.width = S;
+      c.height = S;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, S, S);
+
+      // Soft frosted crystal-glass face wash matching the playing cards
+      ctx.save();
+      roundedRectPath2D(ctx, 8, 8, S - 16, S - 16, 28);
+      const glassGrad = ctx.createLinearGradient(0, 0, S, S);
+      glassGrad.addColorStop(0.0, 'rgba(255, 252, 246, 0.29)');
+      glassGrad.addColorStop(0.46, 'rgba(235, 242, 255, 0.13)');
+      glassGrad.addColorStop(1.0, 'rgba(248, 232, 200, 0.22)');
+      ctx.fillStyle = glassGrad;
+      ctx.fill();
+
+      // Subtle diagonal crystal glass bevel sheen
+      ctx.save();
+      ctx.clip();
+      const sheen = ctx.createLinearGradient(0, 0, S * 0.78, S * 0.78);
+      sheen.addColorStop(0.0, 'rgba(255, 255, 255, 0.18)');
+      sheen.addColorStop(0.48, 'rgba(255, 255, 255, 0.02)');
+      sheen.addColorStop(1.0, 'rgba(255, 248, 232, 0.08)');
+      ctx.fillStyle = sheen;
+      ctx.fillRect(0, 0, S, S);
+      ctx.restore();
+
+      // Delicate inner champagne-gold pinstripe chamfer
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = 'rgba(248, 230, 188, 0.36)';
+      ctx.stroke();
+      ctx.restore();
+
+      // Jewel-styled pips (crimson w/ rose-pearl rim or obsidian w/ warm gold rim)
+      const coords = PIP_LAYOUTS[pips] || PIP_LAYOUTS[1];
+      const baseR = pips === 1 ? S * 0.112 : S * 0.086;
+      for (let k = 0; k < coords.length; k++) {
+        const px = coords[k][0] * S;
+        const py = coords[k][1] * S;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(px, py, baseR, 0, Math.PI * 2);
+        const pGrad = ctx.createLinearGradient(px - baseR, py - baseR, px + baseR, py + baseR);
+        if (isRed) {
+          pGrad.addColorStop(0.0, 'rgba(255, 76, 108, 0.94)');
+          pGrad.addColorStop(0.5, 'rgba(220, 24, 62, 0.90)');
+          pGrad.addColorStop(1.0, 'rgba(154, 14, 42, 0.94)');
+        } else {
+          pGrad.addColorStop(0.0, 'rgba(46, 54, 72, 0.92)');
+          pGrad.addColorStop(0.5, 'rgba(14, 17, 26, 0.94)');
+          pGrad.addColorStop(1.0, 'rgba(4, 6, 10, 0.96)');
+        }
+        ctx.fillStyle = pGrad;
+        ctx.fill();
+
+        ctx.lineWidth = pips === 1 ? 3.2 : 2.4;
+        ctx.strokeStyle = isRed
+          ? 'rgba(255, 218, 224, 0.80)'
+          : 'rgba(248, 230, 188, 0.90)';
+        ctx.stroke();
+
+        // Tiny glossy specular crescent on each pip
+        ctx.beginPath();
+        ctx.arc(px - baseR * 0.28, py - baseR * 0.28, baseR * 0.26, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+        ctx.fill();
+        ctx.restore();
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = maxAniso;
+      tex.needsUpdate = true;
+      this._ownedTextures.push(tex);
+      return tex;
+    };
+
+    // Authentic die face order for BoxGeometry [+X, -X, +Y, -Y, +Z, -Z]: opposite faces sum to 7
+    const DIE_FACE_ORDER = [1, 6, 2, 5, 3, 4];
+    const redDieTextures = DIE_FACE_ORDER.map((n) => createDieFaceTexture(n, true));
+    const blackDieTextures = DIE_FACE_ORDER.map((n) => createDieFaceTexture(n, false));
+
+    const diceSpec = [
+      { isRed: true,  scale: 1.06 },
+      { isRed: true,  scale: 0.92 },
+      { isRed: false, scale: 1.00 },
+      { isRed: false, scale: 0.88 },
+    ];
+
+    this.arcanaDice = [];
+    const existingPositions = this.arcanaCards.map((c) => ({ x: c.x, y: c.y }));
+
+    for (let i = 0; i < diceSpec.length; i++) {
+      const spec = diceSpec[i];
+      const texSet = spec.isRed ? redDieTextures : blackDieTextures;
+
+      // Per-die face material array (shares textures, independent edgeFade opacity)
+      const faceMats = texSet.map((tex) => new THREE.MeshBasicMaterial({
+        map: tex,
+        color: 0xffffff,
+        side: THREE.FrontSide,
+        transparent: true,
+        opacity: 0.0,
+        depthWrite: false,
+      }));
+
+      const edgeMat = new THREE.LineBasicMaterial({
+        color: 0xf7e3b5,
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+
+      const root = new THREE.Group();
+      root.rotation.order = 'YXZ';
+
+      const cubeMesh = new THREE.Mesh(dieGeo, faceMats);
+      root.add(cubeMesh);
+
+      const cubeEdges = new THREE.LineSegments(dieEdgesGeo, edgeMat);
+      root.add(cubeEdges);
+
+      root.scale.setScalar(spec.scale);
+      this.arcanaGroup.add(root);
+
+      // Rejection-spaced organic starting scatter avoiding both cards and other dice
+      let sx = (Math.random() - 0.5) * 14.0;
+      let sy = (Math.random() - 0.5) * 6.8;
+      for (let attempt = 0; attempt < 32; attempt++) {
+        let ok = true;
+        for (let j = 0; j < existingPositions.length; j++) {
+          if (Math.hypot(sx - existingPositions[j].x, sy - existingPositions[j].y) < 2.45) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) break;
+        sx = (Math.random() - 0.5) * 14.4;
+        sy = (Math.random() - 0.5) * 7.0;
+      }
+      existingPositions.push({ x: sx, y: sy });
+
+      const dirAng = Math.random() * Math.PI * 2;
+      const speed = 0.24 + Math.random() * 0.18;
+      const sSignX = i % 2 === 0 ? 1 : -1;
+      const sSignY = i < 2 ? 1 : -1;
+      const sSignZ = (i === 1 || i === 2) ? 1 : -1;
+
+      this.arcanaDice.push({
+        root,
+        faceMats,
+        edgeMat,
+        x: sx,
+        y: sy,
+        z: (Math.random() - 0.5) * 1.4,
+        vx: Math.cos(dirAng) * speed,
+        vy: Math.sin(dirAng) * speed,
+        speed,
+        baseScale: spec.scale,
+        radius: 0.72 * spec.scale,
+        wanderFreq: 0.14 + Math.random() * 0.12,
+        phase: Math.random() * Math.PI * 2,
+        // Moderate continuous 3-axis weightless spin + occasional graceful twirl flourish
+        baseRotX: Math.random() * Math.PI * 2,
+        baseRotY: Math.random() * Math.PI * 2,
+        baseRotZ: Math.random() * Math.PI * 2,
+        spinX: sSignX * (0.20 + Math.random() * 0.16),
+        spinY: sSignY * (0.24 + Math.random() * 0.18),
+        spinZ: sSignZ * (0.14 + Math.random() * 0.14),
+        twirlPeriod: 15.0 + i * 2.4 + Math.random() * 4.0,
+        twirlOffset: i * 4.1 + Math.random() * 5.0,
+        twirlDir: i % 2 === 0 ? 1 : -1,
+      });
+    }
+
+    // Unified wanderer pool so all 8 playing cards & 4 dice gracefully curve around each other
+    this.arcanaWanderers = [...this.arcanaCards, ...this.arcanaDice];
+
     this.arcanaGroup.visible = false;
     this.scene.add(this.arcanaGroup);
   }
@@ -10876,19 +11074,20 @@ export class DreamscapeEngine {
       }
     }
 
-    // World 19: Paper-Thin Translucent Playing Cards (freely wandering at varied sizes/angles with occasional flat flips)
+    // World 19: Paper-Thin Translucent Playing Cards + 2 Pairs of Frosted Crystal Dice
+    // (freely wandering together with zero overlap, flat card flips & moderate 3D dice spin/twirl)
     const wArcana = this.worldWeights[19];
     this.arcanaGroup.visible = wArcana > 0.008;
     if (this.arcanaGroup.visible) {
       const wanderHalfW = 7.2 * stageScaleX;
       const wanderHalfH = 3.6;
       this._stepFreeWandering(
-        this.arcanaCards,
+        this.arcanaWanderers,
         safeDt,
         t,
         wanderHalfW,
         wanderHalfH,
-        0.65,
+        0.60,
         hasBgMoon,
         bgMoonWorldX,
         bgMoonWorldY
@@ -10925,6 +11124,39 @@ export class DreamscapeEngine {
         const tiltZ = card.baseAngleZ + Math.sin(t * card.tiltFreq + card.phase) * card.tiltAmp;
         // Zero pitch (rotation.x = 0) keeps every card razor-flat with zero 3D perspective skew
         card.root.rotation.set(0.0, flipAngle, tiltZ);
+      }
+
+      // 4 Independently Wandering Frosted Crystal Dice (moderate continuous 3-axis spin + gentle periodic twirl)
+      for (let i = 0; i < this.arcanaDice.length; i++) {
+        const die = this.arcanaDice[i];
+        die.root.position.set(
+          die.x,
+          die.y,
+          baseZ + die.z + Math.cos(t * 0.11 + die.phase) * 0.28
+        );
+
+        const vis = wArcana * die.edgeFade;
+        for (let f = 0; f < die.faceMats.length; f++) {
+          die.faceMats[f].opacity = vis * 0.82;
+        }
+        die.edgeMat.opacity = vis * 0.56;
+        die.edgeMat.color.copy(this._tmpColor);
+
+        // Smooth occasional zero-G twirl flourish layered gently onto moderate continuous tumbling
+        const twirlPos = (t + die.twirlOffset) % die.twirlPeriod;
+        const twirlIdx = Math.floor((t + die.twirlOffset) / die.twirlPeriod);
+        const twirlDur = 3.0;
+        let twirlExtra = twirlIdx * Math.PI;
+        if (twirlPos < twirlDur) {
+          twirlExtra += THREE.MathUtils.smootherstep(twirlPos / twirlDur, 0.0, 1.0) * Math.PI;
+        }
+        twirlExtra *= die.twirlDir;
+
+        die.root.rotation.set(
+          die.baseRotX + t * die.spinX + twirlExtra * 0.45,
+          die.baseRotY + t * die.spinY + twirlExtra * 0.85,
+          die.baseRotZ + t * die.spinZ + Math.sin(t * 0.16 + die.phase) * 0.22
+        );
       }
     }
 
