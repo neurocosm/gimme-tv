@@ -62,8 +62,16 @@
   <aside class="floating-hud" aria-label="Ambient Information HUD">
     <span id="wake-status-dot" class="wake-corner-dot" title="Display Wake Lock Active" aria-label="Display Wake Lock Active"></span>
 
-    <!-- 1. Time Block (Hours:Minutes with Stacked AM/PM and Seconds) -->
-    <section class="hud-time-section">
+    <!-- 1. Time Block (Hours:Minutes with Stacked AM/PM and Seconds — Tap to toggle 24H & Metric) -->
+    <section
+      id="hud-time-toggle"
+      class="hud-time-section hud-tap-toggle"
+      role="button"
+      tabindex="0"
+      title="Tap to toggle 24-hour time & Metric units"
+      aria-label="Toggle 24-hour time and Metric units"
+      aria-pressed="false"
+    >
       <div class="time-row">
         <span id="hud-time-digits" class="time-digits">--:--</span>
         <div class="time-sub-stack">
@@ -96,11 +104,19 @@
       </div>
     </section>
 
-    <!-- 4. Hero Temperature -->
-    <section class="hud-temp-section">
+    <!-- 4. Hero Temperature (Tap to toggle Metric & 24H time) -->
+    <section
+      id="hud-temp-toggle"
+      class="hud-temp-section hud-tap-toggle"
+      role="button"
+      tabindex="0"
+      title="Tap to toggle Metric units & 24-hour time"
+      aria-label="Toggle Metric units and 24-hour time"
+      aria-pressed="false"
+    >
       <div class="temp-hero">
         <span id="hud-weather-temp" class="temp-number">--</span>
-        <span class="temp-degree-unit">°F</span>
+        <span id="hud-temp-unit" class="temp-degree-unit">°F</span>
       </div>
     </section>
 
@@ -147,7 +163,7 @@
 
     <!-- 6. Build Versioning Stamp & PWA Controls -->
     <footer class="hud-footer">
-      <button id="hud-build-stamp" class="build-stamp-btn" title="Tap to check for updates" aria-label="Version. Tap to check for updates">v1.12182026.0838</button>
+      <button id="hud-build-stamp" class="build-stamp-btn" title="Tap to check for updates" aria-label="Version. Tap to check for updates">v1.12182026.0845</button>
       <button id="pwa-install-btn" class="pwa-install-btn" title="Install Gimme TV as PWA" style="display: none;">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>

@@ -45,27 +45,120 @@ const dateTextEl = document.getElementById('hud-date');
 const conditionIconEl = document.getElementById('hud-condition-icon');
 const weatherCondEl = document.getElementById('hud-weather-condition');
 const weatherTempEl = document.getElementById('hud-weather-temp');
+const weatherTempUnitEl = document.getElementById('hud-temp-unit');
 const weatherHumidityEl = document.getElementById('hud-weather-humidity');
 const weatherPressureEl = document.getElementById('hud-weather-pressure');
 const weatherUvEl = document.getElementById('hud-weather-uv');
 const buildStampEl = document.getElementById('hud-build-stamp');
+const timeToggleEl = document.getElementById('hud-time-toggle');
+const tempToggleEl = document.getElementById('hud-temp-toggle');
+
+// Unified 24-Hour Time + Metric Weather Units State (persisted across reloads)
+const METRIC_PREF_KEY = 'gimme_tv_metric_mode';
+let isMetricMode = false;
+try {
+  isMetricMode = localStorage.getItem(METRIC_PREF_KEY) === '1';
+} catch (_err) {
+  isMetricMode = false;
+}
+
+// Cached raw weather metrics so toggling Imperial <-> Metric updates instantaneously without waiting for network
+const latestWeatherMetrics = {
+  tempF: null,
+  pressureHpa: null,
+};
+
+function renderWeatherUnits() {
+  if (weatherTempUnitEl) {
+    weatherTempUnitEl.textContent = isMetricMode ? '°C' : '°F';
+  }
+  if (weatherTempEl && typeof latestWeatherMetrics.tempF === 'number') {
+    const displayTemp = isMetricMode
+      ? Math.round(((latestWeatherMetrics.tempF - 32) * 5) / 9)
+      : Math.round(latestWeatherMetrics.tempF);
+    weatherTempEl.textContent = `${displayTemp}`;
+  }
+  if (weatherPressureEl) {
+    if (typeof latestWeatherMetrics.pressureHpa === 'number') {
+      if (isMetricMode) {
+        weatherPressureEl.innerHTML = `${Math.round(latestWeatherMetrics.pressureHpa)}<span class="atmo-unit"> hPa</span>`;
+      } else {
+        const inHg = (latestWeatherMetrics.pressureHpa * 0.02953).toFixed(2);
+        weatherPressureEl.innerHTML = `${inHg}<span class="atmo-unit"> in</span>`;
+      }
+    } else {
+      weatherPressureEl.innerHTML = `--<span class="atmo-unit">${isMetricMode ? ' hPa' : ' in'}</span>`;
+    }
+  }
+}
+
+function syncUnitToggleAria() {
+  const pressed = isMetricMode ? 'true' : 'false';
+  const tip = isMetricMode
+    ? 'Tap to switch back to 12-hour time & °F'
+    : 'Tap to switch to 24-hour time & Metric (°C)';
+  if (timeToggleEl) {
+    timeToggleEl.setAttribute('aria-pressed', pressed);
+    timeToggleEl.title = tip;
+  }
+  if (tempToggleEl) {
+    tempToggleEl.setAttribute('aria-pressed', pressed);
+    tempToggleEl.title = tip;
+  }
+}
+
+function toggleMetricAnd24H(ev) {
+  if (ev) {
+    ev.stopPropagation();
+  }
+  isMetricMode = !isMetricMode;
+  try {
+    localStorage.setItem(METRIC_PREF_KEY, isMetricMode ? '1' : '0');
+  } catch (_err) {}
+  updateClock();
+  renderWeatherUnits();
+  syncUnitToggleAria();
+}
+
+for (const el of [timeToggleEl, tempToggleEl]) {
+  if (!el) continue;
+  el.addEventListener('click', toggleMetricAnd24H);
+  el.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' || ev.key === ' ') {
+      ev.preventDefault();
+      toggleMetricAnd24H(ev);
+    }
+  });
+}
 
 /**
  * Update Time & Date
  */
 function updateClock() {
   const now = new Date();
-
-  // 12-hour format calculation
-  let hours = now.getHours();
-  const period = hours >= 12 ? 'PM' : 'AM';
-  hours = hours % 12;
-  hours = hours ? hours : 12; // 0 becomes 12
+  const rawHours = now.getHours();
   const minutes = String(now.getMinutes()).padStart(2, '0');
   const seconds = String(now.getSeconds()).padStart(2, '0');
 
-  if (timeDigitsEl) timeDigitsEl.textContent = `${hours}:${minutes}`;
-  if (timePeriodEl) timePeriodEl.textContent = period;
+  if (isMetricMode) {
+    // 24-hour time format (00:00..23:59)
+    const hours24 = String(rawHours).padStart(2, '0');
+    if (timeDigitsEl) timeDigitsEl.textContent = `${hours24}:${minutes}`;
+    if (timePeriodEl) {
+      timePeriodEl.textContent = '';
+      timePeriodEl.style.display = 'none';
+    }
+  } else {
+    // 12-hour format calculation
+    const period = rawHours >= 12 ? 'PM' : 'AM';
+    let hours12 = rawHours % 12;
+    hours12 = hours12 ? hours12 : 12; // 0 becomes 12
+    if (timeDigitsEl) timeDigitsEl.textContent = `${hours12}:${minutes}`;
+    if (timePeriodEl) {
+      timePeriodEl.textContent = period;
+      timePeriodEl.style.display = '';
+    }
+  }
   if (timeSecondsEl) timeSecondsEl.textContent = seconds;
 
   // Full day name and formatted date
@@ -80,11 +173,15 @@ function updateClock() {
   if (dateTextEl) dateTextEl.textContent = fullDate;
 }
 
+// Apply initial unit labels & aria state right away on boot
+renderWeatherUnits();
+syncUnitToggleAria();
+
 /**
  * Current Application Build Version (Updated with every release & feature update)
  * Format: v1.MMDDYYYY.HHmm (Eastern Time — America/New_York)
  */
-export const APP_BUILD_VERSION = 'v1.12182026.0838';
+export const APP_BUILD_VERSION = 'v1.12182026.0845';
 
 function formatBuildStamp() {
   return APP_BUILD_VERSION;
@@ -117,25 +214,24 @@ async function fetchWeather() {
     const current = data.current;
 
     if (current) {
-      const tempF = Math.round(current.temperature_2m);
+      if (typeof current.temperature_2m === 'number') {
+        latestWeatherMetrics.tempF = current.temperature_2m;
+      }
+      if (typeof current.surface_pressure === 'number') {
+        latestWeatherMetrics.pressureHpa = current.surface_pressure;
+      }
       const humidity = Math.round(current.relative_humidity_2m);
       const code = current.weather_code;
-
-      // Pressure conversion: 1 hPa = 0.02953 inHg
-      const pressureVal = current.surface_pressure
-        ? (current.surface_pressure * 0.02953).toFixed(2)
-        : '--';
 
       // UV index
       const uvVal = typeof current.uv_index === 'number' ? Math.round(current.uv_index) : 0;
 
       const mapping = WMO_CODE_MAP[code] || { label: 'OVERCAST', emoji: '☁️', icon: 'cloud' };
 
-      if (weatherTempEl) weatherTempEl.textContent = `${tempF}`;
+      renderWeatherUnits();
       if (conditionIconEl) conditionIconEl.textContent = mapping.emoji;
       if (weatherCondEl) weatherCondEl.textContent = mapping.label;
       if (weatherHumidityEl) weatherHumidityEl.textContent = `${humidity}%`;
-      if (weatherPressureEl) weatherPressureEl.innerHTML = `${pressureVal}<span class="atmo-unit"> in</span>`;
       if (weatherUvEl) weatherUvEl.innerHTML = `${uvVal}<span class="atmo-unit">uv</span>`;
     }
   } catch (err) {

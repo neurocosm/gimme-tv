@@ -140,6 +140,32 @@ html, body {
   pointer-events: none;
 }
 
+/* Interactive One-Touch HUD Toggles (Time & Temperature -> 24H / Metric) */
+.hud-tap-toggle {
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: 10px;
+  padding: 2px 4px;
+  margin-left: -4px;
+  margin-right: -4px;
+  transition: transform 0.14s ease, background-color 0.18s ease, opacity 0.18s ease;
+}
+
+.hud-tap-toggle:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.hud-tap-toggle:active {
+  transform: scale(0.96);
+  background-color: rgba(255, 255, 255, 0.14);
+}
+
+.hud-tap-toggle:focus-visible {
+  outline: 1.5px solid rgba(56, 189, 248, 0.78);
+  outline-offset: 2px;
+}
+
 /* 1. Time Section: Digits with Stacked AM/PM + Seconds */
 .hud-time-section {
   display: flex;
