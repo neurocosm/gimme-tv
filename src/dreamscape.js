@@ -538,41 +538,64 @@ const BACKDROP_FRAGMENT_SHADER = `
     return v;
   }
 
-  // World 0: Silk Julia Fractal
+  // World 0: Velvet Silk Julia Fractal (zoomed-in, off-center drifting gossamer filaments over smoky obsidian core)
   vec3 renderJulia(vec2 p, float t) {
-    vec2 z = p * (1.22 + 0.18 * sin(t * 0.09));
-    z *= rot(t * 0.035);
-    vec2 c = vec2(-0.745, 0.186) + 0.048 * vec2(cos(t * 0.068), sin(t * 0.059));
+    // Zoom in (~1.9x) and glide slowly along a sweeping off-center spiral arm instead of a dead-center knot
+    vec2 drift = vec2(-0.30 + sin(t * 0.026) * 0.24, 0.14 + cos(t * 0.021) * 0.18);
+    vec2 z = p * (0.62 + 0.08 * sin(t * 0.062)) * rot(t * 0.022) + drift;
+    vec2 c = vec2(-0.742, 0.184) + 0.030 * vec2(cos(t * 0.045), sin(t * 0.039));
+
     float trapMin = 10.0;
     float trapLine = 10.0;
     float iterSmooth = 0.0;
-    int maxIter = uQuality > 0.65 ? 40 : (uQuality > 0.30 ? 30 : 22);
+    float didEscape = 0.0;
+    int maxIter = uQuality > 0.65 ? 42 : (uQuality > 0.30 ? 32 : 24);
 
-    for (int i = 0; i < 40; i++) {
+    for (int i = 0; i < 42; i++) {
       if (i >= maxIter) break;
       z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
       float r2 = dot(z, z);
       trapMin = min(trapMin, r2);
       trapLine = min(trapLine, abs(z.x * z.y));
-      if (r2 > 16.0) {
+      if (r2 > 24.0) {
         iterSmooth = float(i) - log2(log2(r2)) + 4.0;
+        didEscape = 1.0;
         break;
       }
       iterSmooth = float(i);
     }
 
-    float n = iterSmooth / float(maxIter);
-    float glow = exp(-2.8 * sqrt(trapMin));
-    float silk = exp(-6.5 * trapLine);
-    vec3 col = palette(n * 1.45 + uColorTime * 0.015 + glow * 0.45);
-    col *= (0.28 + 0.95 * pow(n, 0.72));
-    col += palette(glow + 0.28 + uColorTime * 0.016) * (glow * 0.58 + silk * 0.45);
-    return col * 0.85;
+    float n = clamp(iterSmooth / float(maxIter), 0.0, 1.0);
+    float trapGlow = exp(-3.4 * sqrt(trapMin));
+    float trapSilk = exp(-8.5 * trapLine);
+
+    // Exterior: soft misty twilight wash that blooms into delicate gossamer filaments along the fractal shoreline
+    vec3 extBase = palette(n * 1.15 + uColorTime * 0.012 + 0.12);
+    vec3 extRim  = palette(n * 0.85 + trapGlow * 0.35 + uColorTime * 0.014 + 0.38);
+    float outerWash = pow(n, 0.92) * 0.42;
+    float shoreMist = smoothstep(0.18, 0.86, n) * (1.0 - smoothstep(0.86, 1.0, n) * 0.45);
+    vec3 extCol = vec3(0.012, 0.015, 0.026)
+      + extBase * (0.06 + outerWash)
+      + extRim * (shoreMist * 0.34 + trapGlow * 0.18 + trapSilk * 0.16);
+
+    // Interior: deep velvety midnight obsidian with faint whisper-thin internal silk veins (never blown-out solid cyan)
+    vec3 intTint = palette(trapGlow * 0.55 + uColorTime * 0.012 + 0.25);
+    vec3 intCol = vec3(0.014, 0.017, 0.030)
+      + intTint * (0.07 + trapGlow * 0.19 + trapSilk * 0.17);
+
+    // Seamless blend between velvet interior and smoky exterior shoreline
+    vec3 col = mix(intCol, extCol, didEscape);
+
+    // Gentle TV-safe desaturation & photographic highlight shoulder so Layer 2 & 3 stay crisp and restful
+    float luma = dot(col, vec3(0.299, 0.587, 0.114));
+    col = mix(col, vec3(luma), 0.24);
+    col = col / (1.0 + col * 0.82);
+    return col * 0.72;
   }
 
-  // World 1: Sacred Kaleidoscope Mandala
+  // World 1: Sacred Kaleidoscope Mandala (softly backlit silk tones, easy on the eyes)
   vec3 renderKaleidoscope(vec2 p, float t) {
-    vec2 q = p * rot(t * 0.028);
+    vec2 q = p * rot(t * 0.024);
     float r = length(q);
     float a = atan(q.y, q.x);
     float petals = 6.0 + 2.0 * floor(0.5 + 0.5 * sin(t * 0.04) * 2.0 + 1.0);
@@ -581,16 +604,19 @@ const BACKDROP_FRAGMENT_SHADER = `
     a = abs(a - seg * 0.5);
     vec2 kp = vec2(cos(a), sin(a)) * r;
 
-    vec2 w1 = vec2(fbm(kp * 2.2 + t * 0.04), fbm(kp * 2.2 - t * 0.035 + 4.2));
-    float field = fbm(kp * 3.1 + w1 * 1.85 - vec2(t * 0.03, 0.0));
-    float rings = 0.5 + 0.5 * sin(r * 11.0 - t * 0.18 + field * 6.0);
-    float filigree = pow(1.0 - abs(sin(kp.y * 14.0 + field * 4.0)), 6.0);
+    vec2 w1 = vec2(fbm(kp * 2.1 + t * 0.035), fbm(kp * 2.1 - t * 0.030 + 4.2));
+    float field = fbm(kp * 2.8 + w1 * 1.65 - vec2(t * 0.025, 0.0));
+    float rings = 0.5 + 0.5 * sin(r * 9.5 - t * 0.14 + field * 5.2);
+    float filigree = pow(1.0 - abs(sin(kp.y * 12.0 + field * 3.5)), 5.0);
 
-    vec3 col = palette(field * 1.3 + r * 0.35 + uColorTime * 0.014);
-    col *= (0.42 + 0.65 * rings);
-    col += palette(field + 0.42) * filigree * 0.48;
-    col *= smoothstep(1.9, 0.15, r * 0.85);
-    return col * 0.9;
+    vec3 col = palette(field * 1.15 + r * 0.30 + uColorTime * 0.013);
+    col *= (0.32 + 0.46 * rings);
+    col += palette(field + 0.38) * filigree * 0.24;
+    col *= smoothstep(1.95, 0.15, r * 0.85);
+    float luma = dot(col, vec3(0.299, 0.587, 0.114));
+    col = mix(col, vec3(luma), 0.20);
+    col = col / (1.0 + col * 0.65);
+    return col * 0.72;
   }
 
   // World 2: Luminous Stained Glass Cathedral
@@ -796,13 +822,17 @@ const BACKDROP_FRAGMENT_SHADER = `
     float spec = pow(max(0.0, dot(facetN, beamDir)), 3.2);
     float edgeHighlight = exp(-facetEdge * 18.0);
 
-    vec3 facetCol = palette(cellId * 1.4 + dot(facetN, vec2(0.5, 0.8)) * 0.25 + uColorTime * 0.014);
-    vec3 prismSpark = palette(cellId + spec * 0.65 + 0.33);
-    vec3 col = facetCol * (0.42 + 0.58 * (1.0 - d1 * 0.65))
-      + prismSpark * (spec * 0.68 + edgeHighlight * 0.52);
+    vec3 facetCol = palette(cellId * 1.3 + dot(facetN, vec2(0.5, 0.8)) * 0.22 + uColorTime * 0.013);
+    vec3 prismSpark = palette(cellId + spec * 0.55 + 0.33);
+    vec3 col = facetCol * (0.34 + 0.44 * (1.0 - d1 * 0.62))
+      + prismSpark * (spec * 0.36 + edgeHighlight * 0.28);
 
-    float depthVignette = smoothstep(2.1, 0.2, length(p));
-    return col * (0.62 + 0.45 * depthVignette) * 0.86;
+    float depthVignette = smoothstep(2.15, 0.2, length(p));
+    col *= (0.58 + 0.42 * depthVignette);
+    float luma = dot(col, vec3(0.299, 0.587, 0.114));
+    col = mix(col, vec3(luma), 0.18);
+    col = col / (1.0 + col * 0.60);
+    return col * 0.74;
   }
 
   // World 8: Luminous Mycelial Web (pulsing organic bioluminescent fungal network)
