@@ -210,12 +210,8 @@ const SHADER_WORLDS = [
   { id: 21, key: 'ukiyoeWaves', noun: 'Ukiyo', realm: 'sea', aquatic: true },
   { id: 22, key: 'peeledPaint', noun: 'Patina', realm: 'abstract', aquatic: false },
   { id: 23, key: 'mainframeBokeh', noun: 'Relay', realm: 'science', aquatic: false },
-  { id: 24, key: 'splatterVortex', noun: 'Spectral Vortex', isSpectralVortex: true, realm: 'space', aquatic: false },
+  { id: 24, key: 'splatterVortex', noun: 'Seasons', isSpectralVortex: true, realm: 'space', aquatic: false },
 ];
-
-// Dedicated seasonal & regional palette cycle exclusive to Layer 1 World 24 (Spectral Vortex)
-const VORTEX_THEMES = ['New England Autumn', 'Independence Day', 'Cinco de Mayo', 'Arizona Dusk'];
-const VORTEX_THEME_CYCLE_SEC = 32.0;
 
 // Layer 2: Atmosphere — Middle Environmental Layer Keys (0..12)
 const ATMOS_TYPES = [
@@ -10279,12 +10275,6 @@ export class DreamscapeEngine {
     }
   }
 
-  _getVortexThemeIndex() {
-    const cyc = ((this.elapsed / VORTEX_THEME_CYCLE_SEC) % VORTEX_THEMES.length + VORTEX_THEMES.length) % VORTEX_THEMES.length;
-    // Shift caption smoothly near the midpoint of each 13s palette crossfade
-    return Math.floor(cyc + 0.22) % VORTEX_THEMES.length;
-  }
-
   _emitTitle(force = false) {
     if (!this.onTitleChange) return;
     const activePalIdx = this.paletteClock.blend > 0.55 ? this.paletteClock.next : this.paletteClock.current;
@@ -10297,17 +10287,16 @@ export class DreamscapeEngine {
     const modeName = MODE_NAMES[this.modeNameIdx % MODE_NAMES.length];
 
     // Prefer the active Layer 3 Subject noun unless Open Vista is shining solo;
-    // when World 24 (Spectral Vortex) is active, live-sync its cycling seasonal/regional palette name!
+    // when World 24 (Seasons) is active, show 'Seasons' + active Layer 3 descriptor
     const noun = world3dMeta.id === 5 ? shaderMeta.noun : world3dMeta.noun;
-    const vortexThemeName = shaderMeta.isSpectralVortex ? VORTEX_THEMES[this._getVortexThemeIndex()] : null;
-    const subtitle = vortexThemeName
-      ? (world3dMeta.id === 5 ? `${vortexThemeName} · ${shaderMeta.noun}` : `${vortexThemeName} · ${noun}`)
+    const subtitle = shaderMeta.isSpectralVortex
+      ? (world3dMeta.id === 5 ? 'Seasons' : `Seasons · ${noun}`)
       : `${pal.mood} ${noun}`;
     const key = `${modeName}|${subtitle}`;
 
     if (force || key !== this.lastTitleKey) {
       this.lastTitleKey = key;
-      this.onTitleChange({ modeName, subtitle, paletteName: vortexThemeName || pal.name });
+      this.onTitleChange({ modeName, subtitle, paletteName: shaderMeta.isSpectralVortex ? 'Seasons' : pal.name });
     }
   }
 
@@ -10317,9 +10306,8 @@ export class DreamscapeEngine {
     const world3dMeta = THREE_WORLDS[this.subjectClock.current.world3d];
     const shaderMeta = SHADER_WORLDS[this.canvasClock.current.shader];
     const noun = world3dMeta.id === 5 ? shaderMeta.noun : world3dMeta.noun;
-    const vortexThemeName = shaderMeta.isSpectralVortex ? VORTEX_THEMES[this._getVortexThemeIndex()] : null;
-    const subtitle = vortexThemeName
-      ? (world3dMeta.id === 5 ? `${vortexThemeName} · ${shaderMeta.noun}` : `${vortexThemeName} · ${noun}`)
+    const subtitle = shaderMeta.isSpectralVortex
+      ? (world3dMeta.id === 5 ? 'Seasons' : `Seasons · ${noun}`)
       : `${pal.mood} ${noun}`;
     return { modeName, subtitle };
   }
@@ -10454,10 +10442,7 @@ export class DreamscapeEngine {
       };
     };
 
-    const curShaderMeta = SHADER_WORLDS[this.canvasClock.current.shader];
-    const curCanvasLabel = curShaderMeta?.isSpectralVortex
-      ? `${curShaderMeta.noun} (${VORTEX_THEMES[this._getVortexThemeIndex()]})`
-      : shaderName(this.canvasClock.current.shader);
+    const curCanvasLabel = shaderName(this.canvasClock.current.shader);
 
     return [
       buildInfo(
@@ -10637,16 +10622,6 @@ export class DreamscapeEngine {
       (cur) => this.paletteDeck.next((idx) => PALETTES[idx].family === PALETTES[cur].family)
     )) {
       titleDirty = true;
-    }
-
-    // Live-update HUD subtitle whenever World 24 (Spectral Vortex) smoothly cycles to its next seasonal palette
-    const activeShaderIdNow = this.canvasClock.blend > 0.55 ? this.canvasClock.next.shader : this.canvasClock.current.shader;
-    if (activeShaderIdNow === 24) {
-      const vtIdx = this._getVortexThemeIndex();
-      if (vtIdx !== this._lastVortexThemeIdx) {
-        this._lastVortexThemeIdx = vtIdx;
-        titleDirty = true;
-      }
     }
 
     if (titleDirty) this._emitTitle(false);
