@@ -181,7 +181,7 @@ syncUnitToggleAria();
  * Current Application Build Version (Updated with every release & feature update)
  * Format: v1.MMDDYYYY.HHmm (Eastern Time — America/New_York)
  */
-export const APP_BUILD_VERSION = 'v1.12202026.1824';
+export const APP_BUILD_VERSION = 'v1.12212026.1506';
 
 function formatBuildStamp() {
   return APP_BUILD_VERSION;
@@ -2148,7 +2148,7 @@ const LAYER_KEYS = ['canvas', 'atmos', 'subject', 'palette'];
 const FALLBACK_LAYER_QUEUES = {
   canvas:  ['Seasons', 'Kintsugi', 'Aurora', 'Cathedral'],
   atmos:   ['Glyph Cascade', 'Gold Leaf', 'Pond Ripples', 'Starfield'],
-  subject: ['Loose Change', 'Parlor', 'Arcana', 'Lanterns'],
+  subject: ['Meadow Wings', 'Starfish', 'Loose Change', 'Parlor'],
   palette: ['Opaline Glass', 'Obsidian Gold', 'Pelagic Indigo', 'Aurora Veil'],
 };
 
