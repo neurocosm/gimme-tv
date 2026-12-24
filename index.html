@@ -186,7 +186,7 @@
 
       <!-- 6. Build Versioning Stamp & PWA Controls -->
       <footer class="hud-footer">
-        <button id="hud-build-stamp" class="build-stamp-btn" title="Tap to check for updates" aria-label="Version. Tap to check for updates">v1.12242026.0807</button>
+        <button id="hud-build-stamp" class="build-stamp-btn" title="Tap to check for updates" aria-label="Version. Tap to check for updates">v1.12242026.0820</button>
         <button id="pwa-install-btn" class="pwa-install-btn" title="Install Gimme TV as PWA" style="display: none;">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -292,7 +292,10 @@
               </div>
               <div class="secret-layer-right">
                 <span id="secret-gallery-duration" class="secret-layer-duration">3m 00s</span>
-                <button id="secret-gallery-next-btn" class="secret-layer-next-btn" type="button" title="Advance to next artwork">Next →</button>
+                <div class="secret-layer-nav">
+                  <button id="secret-gallery-prev-btn" class="secret-layer-next-btn" type="button" title="Go back to previous artwork" disabled>← Back</button>
+                  <button id="secret-gallery-next-btn" class="secret-layer-next-btn" type="button" title="Advance to next artwork">Next →</button>
+                </div>
               </div>
             </div>
             <div id="secret-gallery-queue" class="secret-layer-queue">
@@ -357,7 +360,10 @@
               </div>
               <div class="secret-layer-right">
                 <span class="secret-layer-duration" data-duration-label="canvas">2m 17s</span>
-                <button class="secret-layer-next-btn" type="button" data-skip-layer="canvas" title="Advance Layer 1 to next element">Next →</button>
+                <div class="secret-layer-nav">
+                  <button class="secret-layer-next-btn" type="button" data-prev-layer="canvas" title="Go back to previous Layer 1 backdrop" disabled>← Back</button>
+                  <button class="secret-layer-next-btn" type="button" data-skip-layer="canvas" title="Advance Layer 1 to next element">Next →</button>
+                </div>
               </div>
             </div>
             <div class="secret-layer-queue" data-queue-label="canvas">
@@ -392,7 +398,10 @@
               </div>
               <div class="secret-layer-right">
                 <span class="secret-layer-duration" data-duration-label="atmos">1m 37s</span>
-                <button class="secret-layer-next-btn" type="button" data-skip-layer="atmos" title="Advance Layer 2 to next element">Next →</button>
+                <div class="secret-layer-nav">
+                  <button class="secret-layer-next-btn" type="button" data-prev-layer="atmos" title="Go back to previous Layer 2 atmosphere" disabled>← Back</button>
+                  <button class="secret-layer-next-btn" type="button" data-skip-layer="atmos" title="Advance Layer 2 to next element">Next →</button>
+                </div>
               </div>
             </div>
             <div class="secret-layer-queue" data-queue-label="atmos">
@@ -427,7 +436,10 @@
               </div>
               <div class="secret-layer-right">
                 <span class="secret-layer-duration" data-duration-label="subject">1m 53s</span>
-                <button class="secret-layer-next-btn" type="button" data-skip-layer="subject" title="Advance Layer 3 to next element">Next →</button>
+                <div class="secret-layer-nav">
+                  <button class="secret-layer-next-btn" type="button" data-prev-layer="subject" title="Go back to previous Layer 3 subject" disabled>← Back</button>
+                  <button class="secret-layer-next-btn" type="button" data-skip-layer="subject" title="Advance Layer 3 to next element">Next →</button>
+                </div>
               </div>
             </div>
             <div class="secret-layer-queue" data-queue-label="subject">
@@ -462,7 +474,10 @@
               </div>
               <div class="secret-layer-right">
                 <span class="secret-layer-duration" data-duration-label="palette">2m 37s</span>
-                <button class="secret-layer-next-btn" type="button" data-skip-layer="palette" title="Advance Color Palette to next mood">Next →</button>
+                <div class="secret-layer-nav">
+                  <button class="secret-layer-next-btn" type="button" data-prev-layer="palette" title="Go back to previous Color Palette" disabled>← Back</button>
+                  <button class="secret-layer-next-btn" type="button" data-skip-layer="palette" title="Advance Color Palette to next mood">Next →</button>
+                </div>
               </div>
             </div>
             <div class="secret-layer-queue" data-queue-label="palette">

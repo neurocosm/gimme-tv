@@ -368,6 +368,11 @@ class ShuffleDeck {
     return picked;
   }
 
+  pushFront(item) {
+    if (item === undefined || item === null) return;
+    this.bag.push(item);
+  }
+
   peek(count = 3) {
     if (this.bag.length === 0) this._refill();
     const out = [];
@@ -3678,6 +3683,7 @@ export class DreamscapeEngine {
     this.canvasClock = {
       current: initCanvasA,
       next: initCanvasB,
+      history: [],
       elapsed: canvasDur * (0.08 + Math.random() * 0.28),
       duration: canvasDur,
       fadeSec: this.clockSpecs.canvas.fadeSec,
@@ -3690,6 +3696,7 @@ export class DreamscapeEngine {
     this.atmosClock = {
       current: initAtmosA,
       next: initAtmosB,
+      history: [],
       elapsed: atmosDur * (0.25 + Math.random() * 0.35),
       duration: atmosDur,
       fadeSec: this.clockSpecs.atmos.fadeSec,
@@ -3702,6 +3709,7 @@ export class DreamscapeEngine {
     this.subjectClock = {
       current: initSubjectA,
       next: initSubjectB,
+      history: [],
       elapsed: subjectDur * (0.45 + Math.random() * 0.30),
       duration: subjectDur,
       fadeSec: this.clockSpecs.subject.fadeSec,
@@ -3714,6 +3722,7 @@ export class DreamscapeEngine {
     this.paletteClock = {
       current: initPalA,
       next: initPalB,
+      history: [],
       elapsed: palDur * (0.12 + Math.random() * 0.40),
       duration: palDur,
       fadeSec: this.clockSpecs.palette.fadeSec,
@@ -3989,6 +3998,10 @@ export class DreamscapeEngine {
     clockObj.elapsed += dt;
     if (clockObj.elapsed >= clockObj.duration) {
       clockObj.elapsed = Math.min(clockObj.elapsed - clockObj.duration, 1.0);
+      if (Array.isArray(clockObj.history)) {
+        clockObj.history.push(clockObj.current);
+        if (clockObj.history.length > 24) clockObj.history.shift();
+      }
       clockObj.current = clockObj.next;
       clockObj.next = drawNextFn(clockObj.current);
       clockObj.duration = rollClockDuration(spec);
@@ -16029,8 +16042,15 @@ export class DreamscapeEngine {
     }
   }
 
+  _pushClockHistory(clockObj) {
+    if (!Array.isArray(clockObj.history)) clockObj.history = [];
+    clockObj.history.push(clockObj.current);
+    if (clockObj.history.length > 24) clockObj.history.shift();
+  }
+
   advanceLayer(layerKey) {
     if (layerKey === 'canvas') {
+      this._pushClockHistory(this.canvasClock);
       this.canvasClock.current = this.canvasClock.next;
       this.canvasClock.next = this._makeCanvasState(this.canvasDeck.next((id) => id === this.canvasClock.current.shader));
       this.canvasClock.duration = rollClockDuration(this.clockSpecs.canvas);
@@ -16039,6 +16059,7 @@ export class DreamscapeEngine {
       this.canvasClock.blend = 0;
       this._emitTitle(false);
     } else if (layerKey === 'atmos') {
+      this._pushClockHistory(this.atmosClock);
       this.atmosClock.current = this.atmosClock.next;
       this.atmosClock.next = this.atmosDeck.next((a) => a === this.atmosClock.current);
       this.atmosClock.duration = rollClockDuration(this.clockSpecs.atmos);
@@ -16046,6 +16067,7 @@ export class DreamscapeEngine {
       this.atmosClock.elapsed = 0;
       this.atmosClock.blend = 0;
     } else if (layerKey === 'subject') {
+      this._pushClockHistory(this.subjectClock);
       this.subjectClock.current = this.subjectClock.next;
       this.subjectClock.next = this._makeSubjectState(
         this.subjectDeck.next((id) => id === this.subjectClock.current.world3d),
@@ -16059,6 +16081,7 @@ export class DreamscapeEngine {
       this.modeNameIdx = (this.modeNameIdx + 1) % MODE_NAMES.length;
       this._emitTitle(false);
     } else if (layerKey === 'palette') {
+      this._pushClockHistory(this.paletteClock);
       this.paletteClock.current = this.paletteClock.next;
       this.paletteClock.next = this.paletteDeck.next((idx) => PALETTES[idx].family === PALETTES[this.paletteClock.current].family);
       this.paletteClock.duration = rollClockDuration(this.clockSpecs.palette);
@@ -16067,6 +16090,61 @@ export class DreamscapeEngine {
       this.paletteClock.blend = 0;
       this._emitTitle(false);
     }
+  }
+
+  retreatLayer(layerKey) {
+    if (layerKey === 'canvas') {
+      if (!this.canvasClock.history || this.canvasClock.history.length === 0) return false;
+      const prev = this.canvasClock.history.pop();
+      this.canvasDeck.pushFront(this.canvasClock.next.shader);
+      this.canvasClock.next = this.canvasClock.current;
+      this.canvasClock.current = prev;
+      this.canvasClock.duration = rollClockDuration(this.clockSpecs.canvas);
+      this.canvasClock.fadeSec = this.clockSpecs.canvas.fadeSec;
+      this.canvasClock.elapsed = 0;
+      this.canvasClock.blend = 0;
+      this._emitTitle(false);
+      return true;
+    }
+    if (layerKey === 'atmos') {
+      if (!this.atmosClock.history || this.atmosClock.history.length === 0) return false;
+      const prev = this.atmosClock.history.pop();
+      this.atmosDeck.pushFront(this.atmosClock.next);
+      this.atmosClock.next = this.atmosClock.current;
+      this.atmosClock.current = prev;
+      this.atmosClock.duration = rollClockDuration(this.clockSpecs.atmos);
+      this.atmosClock.fadeSec = this.clockSpecs.atmos.fadeSec;
+      this.atmosClock.elapsed = 0;
+      this.atmosClock.blend = 0;
+      return true;
+    }
+    if (layerKey === 'subject') {
+      if (!this.subjectClock.history || this.subjectClock.history.length === 0) return false;
+      const prev = this.subjectClock.history.pop();
+      this.subjectDeck.pushFront(this.subjectClock.next.world3d);
+      this.subjectClock.next = this.subjectClock.current;
+      this.subjectClock.current = prev;
+      this.subjectClock.duration = rollClockDuration(this.clockSpecs.subject);
+      this.subjectClock.fadeSec = this.clockSpecs.subject.fadeSec;
+      this.subjectClock.elapsed = 0;
+      this.subjectClock.blend = 0;
+      this._emitTitle(false);
+      return true;
+    }
+    if (layerKey === 'palette') {
+      if (!this.paletteClock.history || this.paletteClock.history.length === 0) return false;
+      const prev = this.paletteClock.history.pop();
+      this.paletteDeck.pushFront(this.paletteClock.next);
+      this.paletteClock.next = this.paletteClock.current;
+      this.paletteClock.current = prev;
+      this.paletteClock.duration = rollClockDuration(this.clockSpecs.palette);
+      this.paletteClock.fadeSec = this.clockSpecs.palette.fadeSec;
+      this.paletteClock.elapsed = 0;
+      this.paletteClock.blend = 0;
+      this._emitTitle(false);
+      return true;
+    }
+    return false;
   }
 
   getLayerStates() {
@@ -16086,6 +16164,7 @@ export class DreamscapeEngine {
         currentName: curName,
         nextName,
         queueNames: peekRaw.map(mapFn),
+        canGoBack: Array.isArray(clockObj.history) && clockObj.history.length > 0,
         totalCount,
         baseSec: spec.baseSec,
         duration,

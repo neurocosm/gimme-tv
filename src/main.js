@@ -181,7 +181,7 @@ syncUnitToggleAria();
  * Current Application Build Version (Updated with every release & feature update)
  * Format: v1.MMDDYYYY.HHmm (Eastern Time — America/New_York)
  */
-export const APP_BUILD_VERSION = 'v1.12242026.0807';
+export const APP_BUILD_VERSION = 'v1.12242026.0820';
 
 function formatBuildStamp() {
   return APP_BUILD_VERSION;
@@ -1811,6 +1811,38 @@ async function transitionToNextArtwork(skipCount = 0) {
 }
 
 /**
+ * Step backward to the previously displayed artwork in the queue
+ */
+async function transitionToPreviousArtwork() {
+  if (isTransitioning || currentQueueIndex <= 0 || artworkQueue.length < 2) return;
+
+  isTransitioning = true;
+  const targetLayerKey = activeLayer === 'a' ? 'b' : 'a';
+  currentQueueIndex = Math.max(0, currentQueueIndex - 1);
+  const prevArtwork = artworkQueue[currentQueueIndex];
+
+  if (!prevArtwork || !prevArtwork.imageUrl) {
+    isTransitioning = false;
+    return;
+  }
+
+  let loadedRatio = prevArtwork.aspectRatio || null;
+  try {
+    const result = await preloadImage(prevArtwork.imageUrl, 5500);
+    loadedRatio = result.ratio;
+  } catch (_err) {
+    // Proceed with cached/known ratio so returning to an already-seen artwork never stalls
+  }
+
+  try {
+    commitLayerTransition(targetLayerKey, prevArtwork, loadedRatio);
+  } catch (err) {
+    console.warn('[Art] Layer commit error (back):', err);
+    isTransitioning = false;
+  }
+}
+
+/**
  * Start Auto-Rotation Timer (respects Director Controls gallery slide duration)
  */
 function startRotationCycle() {
@@ -2374,6 +2406,7 @@ const secretGalleryFadeEl = document.getElementById('secret-gallery-fade-zone');
 const secretGalleryDotEl = document.getElementById('secret-gallery-process-dot');
 const secretGalleryDurEl = document.getElementById('secret-gallery-duration');
 const secretGalleryQueueEl = document.getElementById('secret-gallery-queue');
+const secretGalleryPrevBtn = document.getElementById('secret-gallery-prev-btn');
 const secretGalleryNextBtn = document.getElementById('secret-gallery-next-btn');
 const secretGalleryTxHintEl = document.getElementById('secret-gallery-tx-hint');
 const secretGalleryTxButtons = Array.from(document.querySelectorAll('[data-gallery-tx]'));
@@ -2484,6 +2517,9 @@ function refreshSecretGalleryUI() {
       secretGalleryQueueEl.appendChild(nextSpan);
     }
   }
+  if (secretGalleryPrevBtn) {
+    secretGalleryPrevBtn.disabled = currentQueueIndex <= 0;
+  }
 }
 
 function syncSecretStageButtons() {
@@ -2573,14 +2609,17 @@ function refreshSecretLayerUI(syncDotPhases = false) {
   for (const key of LAYER_KEYS) {
     updateSliderVisual(key, secretSettings.timings[key]);
     const st = liveStates ? liveStates.find((item) => item.key === key) : null;
+    const prevBtn = document.querySelector(`[data-prev-layer="${key}"]`);
     if (st) {
       renderQueueReadout(key, st.currentName, st.nextName, st.queueNames);
       if (syncDotPhases) {
         previewDotPhase[key] = st.progress;
       }
+      if (prevBtn) prevBtn.disabled = !st.canGoBack;
     } else {
       const fb = FALLBACK_LAYER_QUEUES[key];
       renderQueueReadout(key, fb[0], fb[1], fb.slice(2));
+      if (prevBtn) prevBtn.disabled = true;
     }
   }
 }
@@ -2762,6 +2801,13 @@ function setupSecretModeControls() {
     });
   }
 
+  if (secretGalleryPrevBtn) {
+    secretGalleryPrevBtn.addEventListener('click', () => {
+      previewDotPhase.gallery = 0;
+      transitionToPreviousArtwork();
+    });
+  }
+
   if (secretGalleryNextBtn) {
     secretGalleryNextBtn.addEventListener('click', () => {
       previewDotPhase.gallery = 0;
@@ -2790,6 +2836,19 @@ function setupSecretModeControls() {
           dreamscapeEngine.setLayerTimings({ [key]: val });
         }
         saveSecretSettings();
+      });
+    }
+
+    const prevBtn = document.querySelector(`[data-prev-layer="${key}"]`);
+    if (prevBtn) {
+      prevBtn.addEventListener('click', async () => {
+        if (!isDreamscapeMode) {
+          await setDreamscapeMode(true, true);
+        }
+        if (dreamscapeEngine && dreamscapeEngine.retreatLayer(key)) {
+          previewDotPhase[key] = 0;
+          refreshSecretLayerUI(false);
+        }
       });
     }
 

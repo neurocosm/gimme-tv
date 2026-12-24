@@ -1684,25 +1684,39 @@ body.secret-mode-open .secret-panel {
   text-align: right;
 }
 
+.secret-layer-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
 .secret-layer-next-btn {
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.06);
   color: rgba(226, 232, 240, 0.85);
-  font-size: 0.66rem;
+  font-size: 0.64rem;
   font-weight: 500;
-  padding: 3px 9px;
+  padding: 3px 7px;
   border-radius: 999px;
   cursor: pointer;
-  transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, color 0.16s ease, opacity 0.16s ease, transform 0.12s ease;
 }
 
-.secret-layer-next-btn:hover {
+.secret-layer-next-btn:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.16);
   color: #ffffff;
 }
 
-.secret-layer-next-btn:active {
+.secret-layer-next-btn:active:not(:disabled) {
   transform: scale(0.95);
+}
+
+.secret-layer-next-btn:disabled {
+  opacity: 0.34;
+  cursor: default;
+  pointer-events: none;
 }
 
 /* Queue Order Readout (Current -> Next -> Upcoming) */
