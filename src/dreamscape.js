@@ -9577,17 +9577,18 @@ export class DreamscapeEngine {
     this.scene.add(this.arcanaGroup);
   }
 
-  // 3D WORLD 20: Twilight Ink-Wash Soaring Raptors (Golden Eagle, Red-Tailed Hawk & Peregrine Falcon
-  // wheeling lazily on wide thermals with splayed primary wingtip feathers, sunlit translucent rims & rare slow wingbeats)
+  // 3D WORLD 20: Horizon-Gliding 3D Raptors & Nocturnal Owls
+  // Golden Eagle, Red-Tailed Hawk, Peregrine Falcon + Barn Owl, Great Horned Owl & Snowy Owl
+  // gliding in true 3D banked horizon thermal orbits with sculpted 3D bodies & translucent feathered wings
   _initSoaringRaptors() {
     this.raptorGroup = new THREE.Group();
     this.raptors = [];
 
     // Helper: Paint crisp 1024x512 procedural feather atlas encoding:
     //   R = ink-wash plumage density (high in torso/coverts, soft at outer wingtips/tail)
-    //   G = feather barb/shaft striations & natural underwing twilight barring
-    //   B = sunlit translucent backlight mask (strong along splayed primary fingers, trailing edge & fanned tail)
-    //   A = razor-sharp feathered raptor silhouette alpha mask
+    //   G = feather barb/shaft striations & natural underwing barring
+    //   B = sunlit translucent backlight mask (strong along primary tips, trailing edge & fanned tail)
+    //   A = razor-sharp feathered wing & tail silhouette alpha mask
     const createRaptorFeatherTex = (variant) => {
       const W = 1024;
       const H = 512;
@@ -9599,6 +9600,7 @@ export class DreamscapeEngine {
 
       const cx = W * 0.5;
       const isFalcon = variant === 'falcon';
+      const isOwl = variant === 'owl';
 
       // Helper to paint one tapered individual feather (quill + translucent sunlit edges)
       const drawFeather = (x0, y0, angle, len, halfW, inkR, grainG, rimB, alpha = 1.0) => {
@@ -9633,18 +9635,18 @@ export class DreamscapeEngine {
         ctx.restore();
       };
 
-      // 1. Fanned Raptor Tail (9 overlapping fanned rectrices for eagle/hawk; sleek 7-feather tapered wedge for falcon)
-      const tailRootY = isFalcon ? 318 : 326;
-      const tailCount = isFalcon ? 7 : 9;
-      const tailSpread = isFalcon ? 0.34 : 0.78;
-      const tailLenBase = isFalcon ? 168 : 158;
+      // 1. Fanned Tail (broad fanned eagle/hawk, sleek wedge falcon, soft rounded compact owl tail)
+      const tailRootY = isFalcon ? 318 : (isOwl ? 314 : 326);
+      const tailCount = isFalcon ? 7 : (isOwl ? 9 : 9);
+      const tailSpread = isFalcon ? 0.34 : (isOwl ? 0.54 : 0.78);
+      const tailLenBase = isFalcon ? 168 : (isOwl ? 124 : 158);
       for (let i = 0; i < tailCount; i++) {
-        const u = tailCount > 1 ? (i / (tailCount - 1)) * 2 - 1 : 0; // -1..1
+        const u = tailCount > 1 ? (i / (tailCount - 1)) * 2 - 1 : 0;
         const ang = Math.PI * 0.5 + u * tailSpread;
-        const fLen = tailLenBase * (1.0 - Math.abs(u) * (isFalcon ? 0.10 : 0.13));
-        const fW = isFalcon ? 13.5 : 19.5;
+        const fLen = tailLenBase * (1.0 - Math.abs(u) * (isFalcon ? 0.10 : (isOwl ? 0.18 : 0.13)));
+        const fW = isFalcon ? 13.5 : (isOwl ? 22.0 : 19.5);
         const rimGlow = 0.74 + Math.abs(u) * 0.22;
-        drawFeather(cx + u * (isFalcon ? 8 : 14), tailRootY, ang, fLen, fW, 0.58, 0.56 + (i % 2) * 0.12, rimGlow, 0.96);
+        drawFeather(cx + u * (isFalcon ? 8 : 14), tailRootY, ang, fLen, fW, 0.56, 0.58 + (i % 2) * 0.14, rimGlow, 0.96);
       }
 
       // 2. Sculpted Wings (symmetric left & right)
@@ -9653,14 +9655,64 @@ export class DreamscapeEngine {
         ctx.translate(cx, 0);
         ctx.scale(side, 1);
 
-        if (!isFalcon) {
+        if (isOwl) {
+          // --- Broad, Rounded Moth-Silent Owl Wings ---
+          const oGrad = ctx.createLinearGradient(0, 120, 0, 305);
+          oGrad.addColorStop(0.0, 'rgba(224, 150, 74, 0.98)');   // Soft plush leading edge
+          oGrad.addColorStop(0.55, 'rgba(154, 185, 145, 0.96)'); // Broad silent flight feathers
+          oGrad.addColorStop(0.85, 'rgba(105, 210, 212, 0.94)'); // Luminous soft-fringed trailing edge
+          oGrad.addColorStop(1.0, 'rgba(72, 232, 248, 0.92)');
+          ctx.fillStyle = oGrad;
+
+          ctx.beginPath();
+          ctx.moveTo(14, 142);
+          ctx.bezierCurveTo(112, 114, 248, 108, 368, 134);
+          ctx.bezierCurveTo(432, 148, 464, 184, 456, 224);
+          ctx.bezierCurveTo(444, 266, 376, 294, 276, 298);
+          ctx.bezierCurveTo(168, 302, 74, 294, 14, 268);
+          ctx.closePath();
+          ctx.fill();
+
+          // Soft rounded scalloped secondary & outer owl feathers
+          for (let s = 0; s < 12; s++) {
+            const st = s / 11;
+            const sx = 42 + st * 340;
+            const sy = 268 - Math.pow(st, 1.7) * 44 + Math.sin(st * Math.PI) * 14;
+            const sLen = 40 + Math.sin(st * Math.PI) * 16;
+            const sAng = Math.PI * 0.5 + 0.10 - st * 0.36;
+            drawFeather(sx, sy, sAng, sLen, 19.0, 0.46, 0.68 + (s % 2) * 0.14, 0.90, 0.95);
+          }
+
+          // Broad rounded owl wingtip primaries (softly notched, not razor-pointed)
+          const owlTips = [
+            { x: 412, y: 152, ang: -0.10, len: 74, w: 15.5 },
+            { x: 422, y: 174, ang:  0.04, len: 80, w: 16.5 },
+            { x: 418, y: 198, ang:  0.18, len: 78, w: 16.5 },
+            { x: 404, y: 222, ang:  0.34, len: 72, w: 16.0 },
+            { x: 382, y: 244, ang:  0.50, len: 64, w: 15.5 },
+          ];
+          for (let p = 0; p < owlTips.length; p++) {
+            const pr = owlTips[p];
+            drawFeather(pr.x, pr.y, pr.ang, pr.len, pr.w, 0.42, 0.72, 0.98, 0.96);
+          }
+
+          // Iconic concentric owl underwing barring bands
+          ctx.strokeStyle = 'rgba(230, 88, 36, 0.28)';
+          ctx.lineWidth = 7.0;
+          for (let band = 0; band < 4; band++) {
+            const by = 166 + band * 30;
+            ctx.beginPath();
+            ctx.moveTo(42, by);
+            ctx.quadraticCurveTo(230, by - 14, 412 - band * 16, by + 18);
+            ctx.stroke();
+          }
+        } else if (!isFalcon) {
           // --- Broad Thermal Soarer (Golden Eagle / Red-Tailed Hawk) ---
-          // Main broad plank-wing silhouette
           const wGrad = ctx.createLinearGradient(0, 125, 0, 295);
-          wGrad.addColorStop(0.0, 'rgba(235, 130, 55, 0.98)');   // Dense dark leading covert edge
-          wGrad.addColorStop(0.54, 'rgba(162, 165, 125, 0.96)'); // Translucent underwing flight feathers
-          wGrad.addColorStop(0.84, 'rgba(110, 195, 198, 0.94)'); // Sunlit backlit secondary feather band
-          wGrad.addColorStop(1.0, 'rgba(72, 220, 248, 0.92)');   // Glowing translucent trailing tips
+          wGrad.addColorStop(0.0, 'rgba(235, 130, 55, 0.98)');
+          wGrad.addColorStop(0.54, 'rgba(162, 165, 125, 0.96)');
+          wGrad.addColorStop(0.84, 'rgba(110, 195, 198, 0.94)');
+          wGrad.addColorStop(1.0, 'rgba(72, 220, 248, 0.92)');
           ctx.fillStyle = wGrad;
 
           ctx.beginPath();
@@ -9673,10 +9725,9 @@ export class DreamscapeEngine {
           ctx.closePath();
           ctx.fill();
 
-          // Scalloped secondary trailing-edge feathers (individual rounded tips along the back of the wing)
           const secCount = 11;
           for (let s = 0; s < secCount; s++) {
-            const st = s / (secCount - 1); // 0 inner .. 1 outer
+            const st = s / (secCount - 1);
             const sx = 46 + st * 298;
             const sy = 258 - Math.pow(st, 1.45) * 28 + Math.sin(st * Math.PI) * 10;
             const sLen = 42 + Math.sin(st * Math.PI) * 14;
@@ -9684,7 +9735,6 @@ export class DreamscapeEngine {
             drawFeather(sx, sy, sAng, sLen, 16.5, 0.48, 0.62 + (s % 2) * 0.10, 0.88, 0.95);
           }
 
-          // 6 Iconic Splayed Primary Wingtip "Finger" Feathers (clean open sky gaps between each feather!)
           const primaries = [
             { x: 374, y: 134, ang: -0.22, len: 108, w: 11.0 },
             { x: 386, y: 150, ang: -0.09, len: 120, w: 11.8 },
@@ -9698,7 +9748,6 @@ export class DreamscapeEngine {
             drawFeather(pr.x, pr.y, pr.ang, pr.len, pr.w, 0.44, 0.66, 0.98, 0.97);
           }
 
-          // Subtle ink-wash underwing covert depth & dark carpal leading-edge shoulder bar
           const covGrad = ctx.createLinearGradient(0, 118, 0, 218);
           covGrad.addColorStop(0.0, 'rgba(245, 115, 36, 0.65)');
           covGrad.addColorStop(1.0, 'rgba(180, 140, 80, 0.0)');
@@ -9719,16 +9768,13 @@ export class DreamscapeEngine {
 
           ctx.beginPath();
           ctx.moveTo(12, 148);
-          // Sharp forward carpal wrist sweeping straight back into a razor-tapered scythe wingtip
           ctx.bezierCurveTo(92, 124, 168, 108, 224, 122);
           ctx.bezierCurveTo(316, 146, 412, 184, 492, 236);
-          // Clean swept concave falcon trailing edge
           ctx.bezierCurveTo(398, 232, 304, 224, 216, 242);
           ctx.bezierCurveTo(136, 258, 62, 266, 12, 250);
           ctx.closePath();
           ctx.fill();
 
-          // Subtle tapered outer primary feather striations along the swept blade
           for (let p = 0; p < 5; p++) {
             const pt = p / 4;
             const px = 278 + pt * 124;
@@ -9737,7 +9783,7 @@ export class DreamscapeEngine {
           }
         }
 
-        // Delicate underwing twilight feather-barb striations across both wing styles
+        // Delicate underwing feather-barb striations
         ctx.strokeStyle = 'rgba(42, 215, 195, 0.22)';
         ctx.lineWidth = 2.0;
         for (let b = 0; b < 14; b++) {
@@ -9751,30 +9797,32 @@ export class DreamscapeEngine {
         ctx.restore();
       }
 
-      // 3. Sculpted Muscular Raptor Torso, Neck & Proud Hooked-Beak Head
-      const bodyGrad = ctx.createLinearGradient(0, 62, 0, 355);
+      // 3. Wing-Root Torso Bridge (blends seamlessly with the sculpted 3D avian torso!)
+      const bodyGrad = ctx.createLinearGradient(0, 82, 0, 350);
       bodyGrad.addColorStop(0.0, 'rgba(235, 138, 92, 0.99)');
-      bodyGrad.addColorStop(0.28, 'rgba(250, 122, 42, 1.0)');
-      bodyGrad.addColorStop(0.76, 'rgba(225, 140, 66, 0.98)');
+      bodyGrad.addColorStop(0.32, 'rgba(248, 124, 46, 1.0)');
+      bodyGrad.addColorStop(0.76, 'rgba(222, 140, 68, 0.98)');
       bodyGrad.addColorStop(1.0, 'rgba(165, 165, 122, 0.95)');
       ctx.fillStyle = bodyGrad;
 
-      const bodyHalfW = isFalcon ? 26 : 33;
+      const bodyHalfW = isFalcon ? 24 : (isOwl ? 38 : 32);
       ctx.beginPath();
-      // Hooked raptor beak tip (subtle proud turn so the raptor head silhouette reads unmistakably!)
-      ctx.moveTo(cx + 3, 56);
-      ctx.bezierCurveTo(cx + 12, 66, cx + 16, 86, cx + 15, 108);
-      ctx.bezierCurveTo(cx + bodyHalfW * 0.95, 134, cx + bodyHalfW, 198, cx + bodyHalfW * 0.72, 276);
-      ctx.bezierCurveTo(cx + 18, 316, cx + 14, 338, cx, 348);
-      ctx.bezierCurveTo(cx - 14, 338, cx - 18, 316, cx - bodyHalfW * 0.72, 276);
-      ctx.bezierCurveTo(cx - bodyHalfW, 198, cx - bodyHalfW * 0.95, 134, cx - 15, 108);
-      ctx.bezierCurveTo(cx - 16, 84, cx - 10, 68, cx - 3, 62);
-      ctx.quadraticCurveTo(cx + 0, 56, cx + 3, 56);
-      ctx.closePath();
+      if (isOwl) {
+        ctx.ellipse(cx, 206, bodyHalfW, 126, 0, 0, Math.PI * 2);
+      } else {
+        ctx.moveTo(cx + 3, 62);
+        ctx.bezierCurveTo(cx + 12, 72, cx + 16, 92, cx + 15, 112);
+        ctx.bezierCurveTo(cx + bodyHalfW * 0.95, 138, cx + bodyHalfW, 200, cx + bodyHalfW * 0.72, 276);
+        ctx.bezierCurveTo(cx + 18, 316, cx + 14, 338, cx, 348);
+        ctx.bezierCurveTo(cx - 14, 338, cx - 18, 316, cx - bodyHalfW * 0.72, 276);
+        ctx.bezierCurveTo(cx - bodyHalfW, 200, cx - bodyHalfW * 0.95, 138, cx - 15, 112);
+        ctx.bezierCurveTo(cx - 16, 88, cx - 10, 72, cx - 3, 66);
+        ctx.closePath();
+      }
       ctx.fill();
 
       const tex = new THREE.CanvasTexture(canvas);
-      tex.colorSpace = THREE.NoColorSpace; // Raw linear data channels (R=density, G=grain, B=sunlit rim, A=mask)
+      tex.colorSpace = THREE.NoColorSpace;
       tex.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
       tex.needsUpdate = true;
       this._ownedTextures.push(tex);
@@ -9783,99 +9831,360 @@ export class DreamscapeEngine {
 
     const broadTex = createRaptorFeatherTex('broad');
     const falconTex = createRaptorFeatherTex('falcon');
+    const owlTex = createRaptorFeatherTex('owl');
 
-    // Sculpted 3D aerodynamic wing-and-body mesh (2:1 wingspan-to-length matching the 1024x512 feather atlas)
-    // Local axes: +Y = beak/forward, -Y = fanned tail, +-X = wingspan, +Z = ventral underside facing viewer
+    // Sculpted 3D aerodynamic wing-and-tail mesh (+Y = forward, +-X = wingspan, -Z = dorsal UP, +Z = ventral)
     const buildRaptorGeo = (dihedralCurl, camberDepth) => {
       const geo = new THREE.PlaneGeometry(5.2, 2.6, 44, 24);
       const pos = geo.attributes.position;
       for (let i = 0; i < pos.count; i++) {
         const x = pos.getX(i);
         const y = pos.getY(i);
-        const ax = Math.abs(x) / 2.6; // 0 centerline .. 1 wingtip
-        const ny = y / 1.3;           // -1 tail .. +1 head
-        // Subtle aerodynamic breast/spine fullness on ventral side (+Z) + proud upward thermal wingtip curl (-Z)
+        const ax = Math.abs(x) / 2.6;
+        const ny = y / 1.3;
         const breast = Math.exp(-ax * ax * 9.0) * Math.exp(-Math.pow((ny - 0.10) * 2.1, 2)) * camberDepth;
-        const wingCamber = Math.exp(-Math.pow((ny - 0.16) * 2.4, 2)) * (1.0 - ax * 0.65) * 0.08;
+        const wingCamber = Math.exp(-Math.pow((ny - 0.16) * 2.4, 2)) * (1.0 - ax * 0.65) * 0.10;
         const wingDihedral = -Math.pow(ax, 1.85) * dihedralCurl;
-        const tipUpcurl = -Math.pow(Math.max(0, ax - 0.68) / 0.32, 2.0) * 0.16;
+        const tipUpcurl = -Math.pow(Math.max(0, ax - 0.68) / 0.32, 2.0) * 0.18;
         pos.setZ(i, breast + wingCamber + wingDihedral + tipUpcurl);
       }
       geo.computeVertexNormals();
       return geo;
     };
 
-    const broadGeo = buildRaptorGeo(0.24, 0.18);
-    const falconGeo = buildRaptorGeo(0.14, 0.14);
+    const broadGeo = buildRaptorGeo(0.26, 0.18);
+    const falconGeo = buildRaptorGeo(0.16, 0.14);
+    const owlGeo = buildRaptorGeo(0.20, 0.20);
 
-    // 3 Distinct Soaring Raptors at staggered altitudes, depths & thermal rhythms (zero collisions!)
+    // Helper: Build sculpted 3D avian torso + head + beak + owl facial disc/ear tufts/eyes
+    // Built in holder space (+X = forward, +Y = dorsal UP, +-Z = width) so horizon silhouettes have real 3D volume!
+    const buildSculptedBirdBody = (spec) => {
+      const bodyGrp = new THREE.Group();
+      const bodyMats = [];
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(spec.bodyHex),
+        roughness: 0.68,
+        metalness: 0.06,
+        emissive: new THREE.Color(spec.midHex),
+        emissiveIntensity: 0.26,
+        transparent: true,
+        opacity: 0.0,
+        depthWrite: true,
+      });
+      bodyMats.push({ mat: bodyMat, maxOp: 0.94 });
+
+      // Aerodynamic 3D torso fuselage along +X
+      const torsoLen = spec.isOwl ? 1.18 : 1.34;
+      const torsoGeo = this._buildLoftedMarineBody(torsoLen, 22, 16, (u) => {
+        const hull = Math.sin(Math.pow(u, 0.78) * Math.PI);
+        const chest = Math.exp(-Math.pow((u - 0.62) / 0.24, 2)) * (spec.isOwl ? 0.075 : 0.055);
+        const r = Math.max(0.018, hull * (spec.isOwl ? 0.22 : 0.17) + chest);
+        return {
+          rz: r * (spec.isOwl ? 0.95 : 0.84),
+          ryTop: r * 0.82,
+          ryBot: r * (spec.isOwl ? 1.05 : 0.95),
+          yCenter: -0.02,
+        };
+      });
+      torsoGeo.translate(0.06, -0.02, 0);
+      bodyGrp.add(new THREE.Mesh(torsoGeo, bodyMat));
+
+      // Sculpted Head
+      const headMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(spec.headHex || spec.bodyHex),
+        roughness: 0.62,
+        metalness: 0.06,
+        emissive: new THREE.Color(spec.rimHex),
+        emissiveIntensity: spec.isOwl ? 0.22 : 0.14,
+        transparent: true,
+        opacity: 0.0,
+        depthWrite: true,
+      });
+      bodyMats.push({ mat: headMat, maxOp: 0.96 });
+
+      const headR = spec.isOwl ? 0.205 : 0.135;
+      const headGeo = new THREE.SphereGeometry(headR, 14, 12);
+      headGeo.scale(spec.isOwl ? 0.88 : 1.18, spec.isOwl ? 0.96 : 0.88, spec.isOwl ? 1.12 : 0.86);
+      const headX = spec.isOwl ? 0.68 : 0.78;
+      const headY = spec.isOwl ? 0.04 : 0.06;
+      headGeo.translate(headX, headY, 0);
+      bodyGrp.add(new THREE.Mesh(headGeo, headMat));
+
+      // Hooked Raptor Beak or Tucked Owl Beak
+      const beakMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(spec.beakHex || '#e5b84b'),
+        roughness: 0.34,
+        metalness: 0.18,
+        emissive: new THREE.Color('#6b4d14'),
+        emissiveIntensity: 0.20,
+        transparent: true,
+        opacity: 0.0,
+      });
+      bodyMats.push({ mat: beakMat, maxOp: 0.96 });
+
+      const beakCurve = new THREE.CatmullRomCurve3(
+        spec.isOwl
+          ? [
+              new THREE.Vector3(headX + 0.15, headY - 0.01, 0),
+              new THREE.Vector3(headX + 0.22, headY - 0.04, 0),
+              new THREE.Vector3(headX + 0.21, headY - 0.09, 0),
+            ]
+          : [
+              new THREE.Vector3(headX + 0.12, headY + 0.02, 0),
+              new THREE.Vector3(headX + 0.25, headY + 0.01, 0),
+              new THREE.Vector3(headX + 0.31, headY - 0.07, 0),
+            ]
+      );
+      const beakGeo = new THREE.TubeGeometry(beakCurve, 8, spec.isOwl ? 0.030 : 0.036, 7, false);
+      const bPos = beakGeo.attributes.position;
+      for (let k = 0; k < bPos.count; k++) {
+        const bx = bPos.getX(k);
+        const bt = THREE.MathUtils.clamp((bx - (headX + 0.12)) / 0.20, 0, 1);
+        const shrink = 1.0 - bt * 0.72;
+        bPos.setZ(k, bPos.getZ(k) * shrink);
+      }
+      beakGeo.computeVertexNormals();
+      bodyGrp.add(new THREE.Mesh(beakGeo, beakMat));
+
+      // Owl-Specific Signature Anatomy: Luminous Facial Disc, Twin Ear Tufts & Glowing Amber Eyes!
+      if (spec.isOwl) {
+        if (spec.faceDiscHex) {
+          const discMat = new THREE.MeshStandardMaterial({
+            color: new THREE.Color(spec.faceDiscHex),
+            roughness: 0.55,
+            metalness: 0.04,
+            emissive: new THREE.Color(spec.faceDiscHex),
+            emissiveIntensity: 0.26,
+            transparent: true,
+            opacity: 0.0,
+          });
+          bodyMats.push({ mat: discMat, maxOp: 0.95 });
+          const discGeo = new THREE.SphereGeometry(0.175, 12, 10);
+          discGeo.scale(0.35, 0.92, 1.06);
+          discGeo.translate(headX + 0.13, headY, 0);
+          bodyGrp.add(new THREE.Mesh(discGeo, discMat));
+        }
+
+        if (spec.hasEarTufts) {
+          for (const side of [-1, 1]) {
+            const tuftGeo = new THREE.ConeGeometry(0.046, 0.19, 7);
+            tuftGeo.rotateZ(0.32);
+            tuftGeo.rotateX(side * 0.42);
+            tuftGeo.translate(headX - 0.02, headY + 0.19, side * 0.14);
+            bodyGrp.add(new THREE.Mesh(tuftGeo, headMat));
+          }
+        }
+
+        const eyeMat = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(spec.eyeHex || '#fbbf24'),
+          roughness: 0.12,
+          metalness: 0.15,
+          emissive: new THREE.Color(spec.eyeHex || '#f59e0b'),
+          emissiveIntensity: 0.65,
+          transparent: true,
+          opacity: 0.0,
+        });
+        bodyMats.push({ mat: eyeMat, maxOp: 0.98 });
+        for (const side of [-1, 1]) {
+          const eyeGeo = new THREE.SphereGeometry(0.042, 8, 8);
+          eyeGeo.translate(headX + 0.14, headY + 0.03, side * 0.095);
+          bodyGrp.add(new THREE.Mesh(eyeGeo, eyeMat));
+        }
+      } else {
+        // Sharp dark golden-rimmed raptor eyes
+        const eyeMat = new THREE.MeshStandardMaterial({
+          color: 0x111318,
+          roughness: 0.10,
+          metalness: 0.25,
+          emissive: 0x3b2c10,
+          emissiveIntensity: 0.30,
+          transparent: true,
+          opacity: 0.0,
+        });
+        bodyMats.push({ mat: eyeMat, maxOp: 0.96 });
+        for (const side of [-1, 1]) {
+          const eyeGeo = new THREE.SphereGeometry(0.026, 8, 8);
+          eyeGeo.translate(headX + 0.06, headY + 0.03, side * 0.095);
+          bodyGrp.add(new THREE.Mesh(eyeGeo, eyeMat));
+        }
+      }
+
+      return { bodyGrp, bodyMats };
+    };
+
+    // Exact basis rotation mapping feather-plane local (+X wing, +Y beak, -Z dorsal) -> holder (+X beak, +Y dorsal, -Z left wing)
+    const wingBasisMat = new THREE.Matrix4().makeBasis(
+      new THREE.Vector3(0, 0, -1),
+      new THREE.Vector3(1, 0, 0),
+      new THREE.Vector3(0, -1, 0)
+    );
+    const wingOrientQuat = new THREE.Quaternion().setFromRotationMatrix(wingBasisMat);
+
+    // 6 Horizon-Gliding Birds of Prey (3 Diurnal Raptors + 3 Nocturnal Owls) across staggered 3D canyon orbits!
     const raptorSpecs = [
       {
         name: 'Golden Eagle',
+        isOwl: false,
         geo: broadGeo,
         tex: broadTex,
-        scale: 1.18,
-        centerX: -2.2,
-        centerY: 0.45,
-        baseZ: -7.4,
-        radiusX: 5.8,
-        radiusY: 3.0,
-        radiusZ: 1.4,
-        speed: 0.135,       // ~46s majestic full thermal circle
-        dir: 1,             // Counter-clockwise thermal soar
-        phase: 0.4,
-        beatPeriod: 14.5,   // Soars calmly ~11s, then 1 slow deep 3.4s wingbeat
-        beatDur: 3.4,
-        beatOffset: 2.2,
-        baseOpacity: 0.86,
-        coreHex: '#1b1411', // Deep smoky twilight umber-charcoal
-        midHex:  '#3a2920',
-        rimHex:  '#f4be74', // Warm gilded sunset wingtip light
+        scale: 1.06,
+        centerX: -1.6,
+        centerY: 1.15,
+        baseZ: -7.8,
+        radiusX: 7.4,
+        radiusY: 0.95,
+        radiusZ: 3.4,
+        speed: 0.155,
+        dir: 1,
+        phase: 0.35,
+        beatPeriod: 13.5,
+        beatDur: 3.1,
+        beatOffset: 1.8,
+        baseOpacity: 0.92,
+        bodyHex: '#332318',
+        headHex: '#5c3f24', // Golden-naped crown
+        beakHex: '#e6b84c',
+        coreHex: '#1f1612',
+        midHex:  '#463124',
+        rimHex:  '#f4be74',
+      },
+      {
+        name: 'Barn Owl',
+        isOwl: true,
+        geo: owlGeo,
+        tex: owlTex,
+        scale: 0.88,
+        centerX: -0.6,
+        centerY: -0.35,
+        baseZ: -6.8,
+        radiusX: 6.8,
+        radiusY: 0.85,
+        radiusZ: 2.9,
+        speed: 0.145,
+        dir: -1,
+        phase: 2.15,
+        beatPeriod: 8.6,    // Owls glide silently with soft slow buoyant wingbeats
+        beatDur: 2.9,
+        beatOffset: 3.4,
+        baseOpacity: 0.94,
+        bodyHex: '#e6d8c3', // Creamy pearl-ivory breast
+        headHex: '#c89b66', // Warm golden-ochre cloak
+        faceDiscHex: '#faf6ef', // Iconic luminous heart-shaped white Barn Owl face!
+        beakHex: '#e2c99e',
+        eyeHex: '#1c1410',  // Deep dark liquid Barn Owl eyes
+        coreHex: '#b48752',
+        midHex:  '#efe4d4',
+        rimHex:  '#fff6e6',
+      },
+      {
+        name: 'Great Horned Owl',
+        isOwl: true,
+        geo: owlGeo,
+        tex: owlTex,
+        scale: 0.96,
+        centerX: -1.8,
+        centerY: 0.25,
+        baseZ: -9.8,
+        radiusX: 8.0,
+        radiusY: 1.05,
+        radiusZ: 3.6,
+        speed: 0.132,
+        dir: 1,
+        phase: 4.10,
+        beatPeriod: 9.8,
+        beatDur: 3.2,
+        beatOffset: 6.2,
+        baseOpacity: 0.90,
+        hasEarTufts: true,
+        bodyHex: '#4f3d2e',
+        headHex: '#5c4635',
+        faceDiscHex: '#9c7d5c',
+        beakHex: '#2c2622',
+        eyeHex: '#fbbf24',  // Glowing golden-amber hunter eyes
+        coreHex: '#2e231b',
+        midHex:  '#6b533e',
+        rimHex:  '#e8c48e',
       },
       {
         name: 'Red-Tailed Hawk',
+        isOwl: false,
         geo: broadGeo,
         tex: broadTex,
-        scale: 0.84,
-        centerX: -0.6,
-        centerY: -0.55,
-        baseZ: -10.8,
-        radiusX: 7.0,
-        radiusY: 3.4,
-        radiusZ: 1.6,
-        speed: 0.112,       // ~56s unhurried wide thermal circle
-        dir: -1,            // Clockwise opposing thermal
-        phase: 2.65,
-        beatPeriod: 16.5,
-        beatDur: 3.2,
-        beatOffset: 8.4,
-        baseOpacity: 0.72,
-        coreHex: '#211514', // Warm twilight sepia-slate
-        midHex:  '#4b2a22', // Whisper of warm rufous hawk underwing
-        rimHex:  '#e88b5a', // Backlit russet-amber tail & feather glow
+        scale: 0.86,
+        centerX: -0.4,
+        centerY: -1.05,
+        baseZ: -11.2,
+        radiusX: 8.6,
+        radiusY: 1.10,
+        radiusZ: 3.8,
+        speed: 0.142,
+        dir: -1,
+        phase: 5.35,
+        beatPeriod: 15.0,
+        beatDur: 3.0,
+        beatOffset: 8.0,
+        baseOpacity: 0.86,
+        bodyHex: '#4a2b20',
+        headHex: '#3c241b',
+        beakHex: '#d8a642',
+        coreHex: '#281815',
+        midHex:  '#5c3426',
+        rimHex:  '#ec9361',
+      },
+      {
+        name: 'Snowy Owl',
+        isOwl: true,
+        geo: owlGeo,
+        tex: owlTex,
+        scale: 0.90,
+        centerX: -1.0,
+        centerY: 1.75,
+        baseZ: -12.6,
+        radiusX: 9.0,
+        radiusY: 0.90,
+        radiusZ: 3.9,
+        speed: 0.138,
+        dir: 1,
+        phase: 1.45,
+        beatPeriod: 9.2,
+        beatDur: 3.0,
+        beatOffset: 0.9,
+        baseOpacity: 0.90,
+        bodyHex: '#eef4fa', // Gleaming Arctic snowy plumage
+        headHex: '#f6faff',
+        faceDiscHex: '#ffffff',
+        beakHex: '#262a32',
+        eyeHex: '#facc15',  // Crisp bright lemon-gold Snowy Owl eyes
+        coreHex: '#cbd8e6',
+        midHex:  '#e9f1f8',
+        rimHex:  '#ffffff',
       },
       {
         name: 'Peregrine Falcon',
+        isOwl: false,
         geo: falconGeo,
         tex: falconTex,
-        scale: 0.62,
-        centerX: -1.4,
-        centerY: 1.05,
+        scale: 0.72,
+        centerX: -1.2,
+        centerY: 0.75,
         baseZ: -14.2,
-        radiusX: 8.2,
-        radiusY: 2.8,
-        radiusZ: 1.8,
-        speed: 0.162,       // Sleeker high-altitude figure-8 thermal glide
+        radiusX: 9.4,
+        radiusY: 1.15,
+        radiusZ: 4.2,
+        speed: 0.195,
         dir: 1,
         figureEight: true,
-        phase: 4.5,
-        beatPeriod: 12.8,
-        beatDur: 2.6,
-        beatOffset: 5.5,
-        baseOpacity: 0.60,
-        coreHex: '#171b24', // Cool high-altitude twilight ink-slate
-        midHex:  '#2e3848',
-        rimHex:  '#d9c6a3', // Pale sunlit silver-gold feather rim
+        phase: 3.25,
+        beatPeriod: 11.2,
+        beatDur: 2.3,
+        beatOffset: 4.8,
+        baseOpacity: 0.82,
+        bodyHex: '#2d3748',
+        headHex: '#1b2230',
+        beakHex: '#d4a848',
+        coreHex: '#1a202c',
+        midHex:  '#3a485c',
+        rimHex:  '#e2d4b8',
       },
     ];
 
@@ -9903,19 +10212,32 @@ export class DreamscapeEngine {
       });
 
       const holder = new THREE.Group();
-      holder.rotation.order = 'ZXY'; // Z = clean sky heading, X = subtle climb pitch, Y = inward thermal wing bank
-      const mesh = new THREE.Mesh(spec.geo, mat);
-      holder.add(mesh);
+      holder.rotation.order = 'YZX'; // True 3D horizon orientation: Y = compass heading, Z = climb pitch, X = wing bank!
+
+      // Feathered translucent wing & tail airfoil rotated cleanly into +X forward / +Y up horizon space
+      const wingPivot = new THREE.Group();
+      wingPivot.quaternion.copy(wingOrientQuat);
+      const wingMesh = new THREE.Mesh(spec.geo, mat);
+      wingPivot.add(wingMesh);
+      holder.add(wingPivot);
+
+      // Sculpted 3D torso, head, hooked beak / owl facial disc, ear tufts & eyes
+      const { bodyGrp, bodyMats } = buildSculptedBirdBody(spec);
+      holder.add(bodyGrp);
+
       holder.scale.setScalar(spec.scale);
       this.raptorGroup.add(holder);
 
       this.raptors.push({
         holder,
         mat,
+        bodyMats,
         spec,
         baseCore: new THREE.Color(spec.coreHex),
         baseMid: new THREE.Color(spec.midHex),
         baseRim: new THREE.Color(spec.rimHex),
+        curYaw: 0,
+        curPitch: 0,
         curBank: 0,
       });
     }
@@ -17348,7 +17670,8 @@ export class DreamscapeEngine {
       }
     }
 
-    // World 20: Twilight Ink-Wash Soaring Raptors (wide serene thermal circles, natural banking & rare slow wingbeats)
+    // World 20: Horizon-Gliding 3D Raptors & Nocturnal Owls (Golden Eagle, Barn Owl, Great Horned Owl,
+    // Red-Tailed Hawk, Snowy Owl & Peregrine Falcon in true 3D tilted canyon thermal orbits)
     const wRaptors = this.worldWeights[20];
     this.raptorGroup.visible = wRaptors > 0.008;
     if (this.raptorGroup.visible) {
@@ -17359,71 +17682,94 @@ export class DreamscapeEngine {
         const a = t * sp.speed * sp.dir + sp.phase;
         const rx = sp.radiusX * stageScaleX;
         const ry = sp.radiusY;
-        const cx = sp.centerX * stageScaleX + anch.x * (i === 0 ? 0.30 : -0.18);
-        const cy = sp.centerY + anch.y * (i === 0 ? 0.25 : -0.15);
+        const rz = sp.radiusZ;
+        const cx = sp.centerX * stageScaleX + anch.x * (i % 2 === 0 ? 0.24 : -0.16);
+        const cy = sp.centerY + anch.y * (i % 2 === 0 ? 0.18 : -0.12);
 
-        // Smooth wide thermal ellipse (or high-altitude figure-8 glide for the falcon)
-        let px, py, vx, vy, ax, ay;
+        // True 3D horizontal thermal orbit viewed from a natural horizon camera (~25° gentle altitude tilt)
+        let px, py, pz, vx, vy, vz, ax, az;
         const wRate = sp.speed * sp.dir;
         if (sp.figureEight) {
           px = cx + Math.sin(a) * rx;
-          py = cy + Math.sin(a * 2.0) * ry * 0.72 + Math.cos(a * 0.5) * 0.45;
+          pz = sp.baseZ + Math.sin(a * 2.0) * rz * 0.80;
+          py = cy + Math.cos(a) * ry * 0.85 + Math.sin(a * 2.0) * 0.45;
           vx = Math.cos(a) * rx * wRate;
-          vy = (Math.cos(a * 2.0) * 2.0 * ry * 0.72 - Math.sin(a * 0.5) * 0.225) * wRate;
+          vz = Math.cos(a * 2.0) * 2.0 * rz * 0.80 * wRate;
+          vy = (-Math.sin(a) * ry * 0.85 + Math.cos(a * 2.0) * 2.0 * 0.45) * wRate;
           ax = -Math.sin(a) * rx * wRate * wRate;
-          ay = (-Math.sin(a * 2.0) * 4.0 * ry * 0.72 - Math.cos(a * 0.5) * 0.1125) * wRate * wRate;
+          az = -Math.sin(a * 2.0) * 4.0 * rz * 0.80 * wRate * wRate;
         } else {
-          // Gentle elliptical thermal with slow organic center wander so circles never feel mechanical
-          px = cx + Math.cos(a) * rx + Math.sin(a * 0.37) * 0.75 * stageScaleX;
-          py = cy + Math.sin(a) * ry + Math.cos(a * 0.43) * 0.45;
-          vx = (-Math.sin(a) * rx + Math.cos(a * 0.37) * 0.75 * 0.37 * stageScaleX) * wRate;
-          vy = (Math.cos(a) * ry - Math.sin(a * 0.43) * 0.45 * 0.43) * wRate;
-          ax = (-Math.cos(a) * rx - Math.sin(a * 0.37) * 0.75 * 0.137 * stageScaleX) * wRate * wRate;
-          ay = (-Math.sin(a) * ry - Math.cos(a * 0.43) * 0.45 * 0.185) * wRate * wRate;
+          px = cx + Math.cos(a) * rx + Math.sin(a * 0.37) * 0.65 * stageScaleX;
+          pz = sp.baseZ + Math.sin(a) * rz + Math.cos(a * 0.41) * 0.45;
+          // Gentle scenic altitude wave (slightly higher on far pass, swooping gracefully nearer on front pass)
+          py = cy + Math.sin(a * 0.92 + 0.4) * ry - Math.sin(a) * 0.42;
+          vx = (-Math.sin(a) * rx + Math.cos(a * 0.37) * 0.65 * 0.37 * stageScaleX) * wRate;
+          vz = (Math.cos(a) * rz - Math.sin(a * 0.41) * 0.45 * 0.41) * wRate;
+          vy = (Math.cos(a * 0.92 + 0.4) * 0.92 * ry - Math.cos(a) * 0.42) * wRate;
+          ax = (-Math.cos(a) * rx - Math.sin(a * 0.37) * 0.65 * 0.137 * stageScaleX) * wRate * wRate;
+          az = (-Math.sin(a) * rz - Math.cos(a * 0.41) * 0.45 * 0.168) * wRate * wRate;
         }
 
-        // Intermittent slow majestic wingbeat (soars motionless ~10-13s, then 1 graceful deep stroke to ride the thermal)
+        // Graceful intermittent wingbeats (raptors soar ~10-12s between deep strokes; owls beat more softly & steadily)
         const beatCycle = (t + sp.beatOffset) % sp.beatPeriod;
         let beatVal = 0.0;
         let beatVel = 0.0;
         if (beatCycle < sp.beatDur) {
-          const p = beatCycle / sp.beatDur; // 0..1
-          const env = Math.sin(p * Math.PI); // Smooth ease-in / ease-out envelope
-          const stroke = Math.sin(p * Math.PI * 2.0); // One full graceful up-down-return wingbeat
-          beatVal = env * stroke;
-          beatVel = env * Math.cos(p * Math.PI * 2.0);
+          const p = beatCycle / sp.beatDur;
+          const env = Math.sin(p * Math.PI);
+          const stroke = Math.sin(p * Math.PI * 2.0);
+          beatVal = env * stroke * (sp.isOwl ? 0.88 : 1.0);
+          beatVel = env * Math.cos(p * Math.PI * 2.0) * (sp.isOwl ? 0.88 : 1.0);
         }
 
-        // Gentle thermal altitude rise & subtle lift during each wingbeat
-        const pz = sp.baseZ + Math.sin(a * 0.85 + sp.phase) * sp.radiusZ - beatVal * 0.12;
-        r.holder.position.set(px, py, pz);
+        // Subtle buoyant vertical lift during each downstroke
+        const liftY = -beatVal * 0.14;
+        r.holder.position.set(px, py + liftY, pz);
 
-        // Always fly beak-first (+Y along 2D tangent) and bank organically inward into every thermal turn
-        const speedMag = Math.hypot(vx, vy) + 0.0001;
-        const headingZ = Math.atan2(vy, vx) - Math.PI * 0.5;
-        // Signed lateral curvature tells us left vs right turn direction so inside wing banks smoothly inward
-        const crossTurn = (vx * ay - vy * ax) / (speedMag * speedMag + 0.08);
-        const targetBank = THREE.MathUtils.clamp(crossTurn * 1.45 + Math.sin(a * 1.1) * 0.16, -0.68, 0.68);
-        r.curBank = THREE.MathUtils.damp(r.curBank, targetBank, 2.2, safeDt);
+        // True 3D horizon orientation (+X beak along velocity, +Y dorsal up, natural inward banking in turns!)
+        const horizSpd = Math.hypot(vx, vz) + 0.0001;
+        const targetYaw = Math.atan2(-vz, vx);
+        let yd = targetYaw - r.curYaw;
+        while (yd > Math.PI) yd -= Math.PI * 2;
+        while (yd < -Math.PI) yd += Math.PI * 2;
+        r.curYaw += yd * (1.0 - Math.exp(-4.5 * safeDt));
 
-        const climbPitch = THREE.MathUtils.clamp((vy / speedMag) * 0.18, -0.22, 0.22);
-        r.holder.rotation.set(climbPitch, r.curBank, headingZ);
+        const targetPitch = THREE.MathUtils.clamp(Math.atan2(vy, horizSpd) * 0.85, -0.34, 0.34);
+        r.curPitch = THREE.MathUtils.damp(r.curPitch, targetPitch, 4.0, safeDt);
 
-        // Soft courtesy fade near far right HUD column and outer sky margins
-        const edgeFadeX = THREE.MathUtils.smoothstep(13.5 * stageScaleX - Math.abs(px), 0.0, 2.8);
-        const edgeFadeY = THREE.MathUtils.smoothstep(7.4 - Math.abs(py), 0.0, 2.0);
-        const hudSoften = px > 4.2 * stageScaleX ? 0.72 : 1.0;
+        // Compute horizontal curvature to bank wings smoothly inward into every thermal turn
+        // plus a gentle scenic tilt toward the viewer so wingspans read dramatically from the horizon!
+        const crossXZ = (vx * az - vz * ax) / (horizSpd * horizSpd + 0.12);
+        const scenicTilt = (vx >= 0 ? -0.26 : 0.26) + Math.sin(a) * 0.18;
+        const targetBank = THREE.MathUtils.clamp(crossXZ * 1.15 + scenicTilt, -0.78, 0.78);
+        r.curBank = THREE.MathUtils.damp(r.curBank, targetBank, 2.6, safeDt);
+
+        r.holder.rotation.set(r.curBank, r.curYaw, r.curPitch);
+
+        // Soft edge fade + subtle atmospheric distance softening on far canyon passes
+        const edgeFadeX = THREE.MathUtils.smoothstep(14.5 * stageScaleX - Math.abs(px), 0.0, 2.8);
+        const edgeFadeY = THREE.MathUtils.smoothstep(7.2 - Math.abs(py), 0.0, 1.8);
+        const depthFade = THREE.MathUtils.clamp(THREE.MathUtils.mapLinear(pz, -18.5, -5.0, 0.56, 1.0), 0.56, 1.0);
+        const hudSoften = px > 4.6 * stageScaleX ? 0.76 : 1.0;
+        const vis = wRaptors * sp.baseOpacity * edgeFadeX * edgeFadeY * depthFade * hudSoften;
 
         const u = r.mat.uniforms;
         u.uTime.value = t;
         u.uBeat.value = beatVal;
         u.uBeatVel.value = beatVel;
         u.uBank.value = r.curBank;
-        u.uOpacity.value = wRaptors * sp.baseOpacity * edgeFadeX * edgeFadeY * hudSoften;
-        // Harmonize twilight ink core & sunlit translucent wingtips softly with the active palette
-        u.uColorCore.value.copy(r.baseCore).lerp(this._curAccent, 0.14);
-        u.uColorMid.value.copy(r.baseMid).lerp(this._curKey, 0.18);
-        u.uColorRim.value.copy(r.baseRim).lerp(this._curRim, 0.42);
+        u.uOpacity.value = vis;
+        // Harmonize plumage gently with the active scene palette while keeping Snowy/Barn Owls luminous
+        const tintAmt = sp.isOwl ? 0.10 : 0.18;
+        u.uColorCore.value.copy(r.baseCore).lerp(this._curAccent, tintAmt * 0.8);
+        u.uColorMid.value.copy(r.baseMid).lerp(this._curKey, tintAmt);
+        u.uColorRim.value.copy(r.baseRim).lerp(this._curRim, sp.isOwl ? 0.22 : 0.40);
+
+        for (let m = 0; m < r.bodyMats.length; m++) {
+          const bm = r.bodyMats[m];
+          bm.mat.opacity = vis * bm.maxOp;
+          bm.mat.depthWrite = vis > 0.35;
+        }
       }
     }
 

@@ -878,16 +878,31 @@ body.hud-mode-bar .hud-content-flow {
   flex-direction: row;
   flex-wrap: nowrap;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: clamp(6px, 0.7vw, 11px);
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
   white-space: nowrap;
   font-size: clamp(0.68rem, 0.88vw, 0.84rem);
   font-weight: 300;
   line-height: 1;
   color: rgba(255, 255, 255, 0.92);
+}
+
+body.hud-mode-bar .hud-content-flow::-webkit-scrollbar {
+  display: none;
+}
+
+/* Universal safe-centering: dead-centered whenever items fit, zero left clipping if a tiny screen ever scrolls */
+body.hud-mode-bar .hud-content-flow > :first-child {
+  margin-left: auto;
+}
+
+body.hud-mode-bar .hud-content-flow > :last-child {
+  margin-right: auto;
 }
 
 body.hud-mode-bar .hud-divider {
@@ -959,8 +974,7 @@ body.hud-mode-bar .hud-date-section {
   flex-direction: row;
   align-items: baseline;
   gap: 4px;
-  flex-shrink: 1;
-  min-width: 0;
+  flex-shrink: 0;
 }
 
 body.hud-mode-bar .day-text,
@@ -981,8 +995,7 @@ body.hud-mode-bar .hud-location-condition-section {
   flex-direction: row;
   align-items: center;
   gap: 7px;
-  flex-shrink: 1;
-  min-width: 0;
+  flex-shrink: 0;
 }
 
 body.hud-mode-bar .location-tag {
@@ -1100,15 +1113,8 @@ body.hud-mode-bar .pwa-install-btn {
   }
 
   body.hud-mode-bar .hud-content-flow {
-    justify-content: flex-start;
-    overflow-x: auto;
-    scrollbar-width: none;
     font-size: 0.70rem;
     gap: 6px;
-  }
-
-  body.hud-mode-bar .hud-content-flow::-webkit-scrollbar {
-    display: none;
   }
 }
 
