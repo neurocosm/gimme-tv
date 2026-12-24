@@ -266,6 +266,9 @@ const THREE_WORLDS = [
   { id: 25, key: 'starfish', noun: 'Starfish', realm: 'sea', aquatic: true },
   { id: 26, key: 'meadowWings', noun: 'Meadow Wings', realm: 'sky', aquatic: false },
   { id: 27, key: 'sunflowers', noun: 'Sunflowers', realm: 'earth', aquatic: false },
+  { id: 28, key: 'whales', noun: 'Whales', realm: 'sea', aquatic: true },
+  { id: 29, key: 'dolphins', noun: 'Dolphins', realm: 'sea', aquatic: true },
+  { id: 30, key: 'sharks', noun: 'Sharks', realm: 'sea', aquatic: true },
 ];
 
 // 4-Clock Asynchronous Polyrhythmic Timings (prime-offset durations + +/-7..9s jitter per transition)
@@ -3554,6 +3557,9 @@ export class DreamscapeEngine {
     this._initStarfish();
     this._initMeadowWings();
     this._initSunflowers();
+    this._initWhales();
+    this._initDolphins();
+    this._initSharks();
 
     this._onResize = this._handleResize.bind(this);
     window.addEventListener('resize', this._onResize);
@@ -13868,6 +13874,1414 @@ export class DreamscapeEngine {
     this.scene.add(this.sunflowersGroup);
   }
 
+  // ============================================================
+  // SHARED 3D MARINE SCULPTING, SKIN TEXTURE & GPU SWIM HELPERS
+  // Used across World 28 (Whales), World 29 (Dolphins), and World 30 (Sharks)
+  // ============================================================
+
+  _createMarineSwimMaterial({
+    map = null,
+    color = 0xffffff,
+    roughness = 0.42,
+    metalness = 0.08,
+    emissive = 0x0b1624,
+    emissiveIntensity = 0.24,
+    maxOp = 0.92,
+    bodyLen = 2.6,
+    swimAmp = 0.26,
+    swimAxis = 0.0, // 0.0 = vertical fluke beat (whales/dolphins), 1.0 = lateral S-curve (sharks)
+    waveFreq = 4.6,
+    sharedUniforms = null,
+    side = THREE.FrontSide,
+  }) {
+    const uniforms = sharedUniforms || {
+      uSwimPhase: { value: 0.0 },
+      uSwimAmp: { value: swimAmp },
+      uBodyLen: { value: bodyLen },
+      uSwimAxis: { value: swimAxis },
+      uWaveFreq: { value: waveFreq },
+    };
+
+    const mat = new THREE.MeshStandardMaterial({
+      map,
+      color,
+      roughness,
+      metalness,
+      emissive,
+      emissiveIntensity,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: true,
+      side,
+    });
+
+    mat.customProgramCacheKey = () => 'marine-swim-v1';
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uSwimPhase = uniforms.uSwimPhase;
+      shader.uniforms.uSwimAmp = uniforms.uSwimAmp;
+      shader.uniforms.uBodyLen = uniforms.uBodyLen;
+      shader.uniforms.uSwimAxis = uniforms.uSwimAxis;
+      shader.uniforms.uWaveFreq = uniforms.uWaveFreq;
+
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform float uSwimPhase;
+          uniform float uSwimAmp;
+          uniform float uBodyLen;
+          uniform float uSwimAxis;
+          uniform float uWaveFreq;`
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          float mNormX = transformed.x / max(uBodyLen, 0.1);
+          float mTailT = clamp((0.32 - mNormX) / 0.86, 0.0, 1.48);
+          float mTailPow = mTailT * mTailT;
+          float mWave = sin(uSwimPhase - mTailT * uWaveFreq) * mTailPow * uSwimAmp;
+          float mHeadRecoil = sin(uSwimPhase + 1.35) * max(0.0, mNormX) * uSwimAmp * 0.11;
+          float mDisp = mWave - mHeadRecoil;
+          transformed.y += mDisp * (1.0 - uSwimAxis);
+          transformed.z += mDisp * uSwimAxis;`
+        );
+    };
+
+    mat.userData.swimUniforms = uniforms;
+    mat.userData.maxOp = maxOp;
+    return mat;
+  }
+
+  _buildLoftedMarineBody(length, segX, segTheta, profileFn) {
+    const positions = [];
+    const uvs = [];
+    const indices = [];
+    const ringStride = segTheta + 1;
+
+    for (let i = 0; i <= segX; i++) {
+      const u = i / segX; // 0 = tail peduncle tip (-L/2), 1 = nose tip (+L/2)
+      const x = (u - 0.5) * length;
+      const p = profileFn(u);
+      const rz = Math.max(0.0035, p.rz);
+      const ryTop = Math.max(0.0035, p.ryTop);
+      const ryBot = Math.max(0.0035, p.ryBot);
+      const yCenter = p.yCenter || 0;
+      const keelBias = p.keelBias || 0;
+
+      for (let j = 0; j <= segTheta; j++) {
+        const v = j / segTheta;
+        const theta = v * Math.PI * 2;
+        const cosT = Math.cos(theta);
+        const sinT = Math.sin(theta);
+
+        let y = yCenter + (sinT >= 0 ? ryTop * sinT : ryBot * sinT);
+        let z = rz * cosT;
+
+        // Optional slight dorsal crest or belly flattening
+        if (keelBias !== 0 && sinT < 0) {
+          y += Math.abs(sinT) * keelBias * ryBot * 0.25;
+        }
+        positions.push(x, y, z);
+        uvs.push(u, v);
+      }
+    }
+
+    for (let i = 0; i < segX; i++) {
+      for (let j = 0; j < segTheta; j++) {
+        const a = i * ringStride + j;
+        const b = a + 1;
+        const c = (i + 1) * ringStride + j;
+        const d = c + 1;
+        indices.push(a, c, b);
+        indices.push(c, d, b);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  _buildMarineFinGeo(points2D, thickness, bevelSize, rotX = 0, rotY = 0, rotZ = 0, tx = 0, ty = 0, tz = 0) {
+    const shape = new THREE.Shape();
+    shape.moveTo(points2D[0][0], points2D[0][1]);
+    for (let i = 1; i < points2D.length; i++) {
+      shape.lineTo(points2D[i][0], points2D[i][1]);
+    }
+    shape.closePath();
+
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: thickness,
+      bevelEnabled: true,
+      bevelThickness: bevelSize,
+      bevelSize: bevelSize,
+      bevelSegments: 2,
+      curveSegments: 8,
+    });
+    geo.translate(0, 0, -thickness * 0.5);
+    if (rotX) geo.rotateX(rotX);
+    if (rotY) geo.rotateY(rotY);
+    if (rotZ) geo.rotateZ(rotZ);
+    if (tx || ty || tz) geo.translate(tx, ty, tz);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  _buildMarineSkinTexture(drawFn) {
+    const w = 512;
+    const h = 256;
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    const ctx = cv.getContext('2d');
+    drawFn(ctx, w, h);
+
+    // Subtle organic underwater caustic micro-shimmer across every species
+    ctx.save();
+    ctx.globalAlpha = 0.055;
+    for (let i = 0; i < 48; i++) {
+      const rx = ((i * 73) % w);
+      const ry = ((i * 41) % h);
+      const r = 10 + (i % 5) * 7;
+      const g = ctx.createRadialGradient(rx, ry, 0, rx, ry, r);
+      g.addColorStop(0, '#e0f7ff');
+      g.addColorStop(1, 'rgba(224,247,255,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(rx, ry, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    const maxAniso = this.renderer && this.renderer.capabilities ? this.renderer.capabilities.getMaxAnisotropy() : 1;
+    tex.anisotropy = Math.min(4, maxAniso);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  _paintMarineCountershade(ctx, w, h, dorsalCol, flankCol, bellyCol) {
+    // v = 0.25 is dorsal spine, v = 0.75 is belly, v = 0 / 0.5 / 1.0 are lateral flanks
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0.0, flankCol);
+    grad.addColorStop(0.25, dorsalCol);
+    grad.addColorStop(0.50, flankCol);
+    grad.addColorStop(0.75, bellyCol);
+    grad.addColorStop(1.0, flankCol);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  _addMarineEyePair(root, eyeX, eyeY, eyeZ, eyeR, uniforms, matsArray, tintHex = 0x0b1018) {
+    const eyeMat = this._createMarineSwimMaterial({
+      color: tintHex,
+      roughness: 0.08,
+      metalness: 0.22,
+      emissive: 0x0a1320,
+      emissiveIntensity: 0.18,
+      maxOp: 0.96,
+      sharedUniforms: uniforms,
+    });
+    matsArray.push(eyeMat);
+
+    const gR = new THREE.SphereGeometry(eyeR, 10, 8);
+    gR.translate(eyeX, eyeY, eyeZ);
+    const gL = new THREE.SphereGeometry(eyeR, 10, 8);
+    gL.translate(eyeX, eyeY, -eyeZ);
+    root.add(new THREE.Mesh(gR, eyeMat));
+    root.add(new THREE.Mesh(gL, eyeMat));
+  }
+
+  // ============================================================
+  // LAYER 3 WORLD 28: "Whales" — 6 Sculpted Cetacean Giants
+  // Humpback · Orca · Blue Whale · Narwhal · Beluga · Sperm Whale
+  // Slow majestic vertical-fluke sweeps across staggered pelagic lanes
+  // ============================================================
+  _initWhales() {
+    this.whalesGroup = new THREE.Group();
+    this.whaleItems = [];
+    this.whaleTargetActive = 3;
+    this._whaleSpawnSeq = 0;
+
+    const specs = [
+      {
+        id: 'humpback',
+        length: 3.35,
+        swimAmp: 0.30,
+        swimFreq: 0.84,
+        waveFreq: 4.1,
+        speed: 0.52,
+        scale: 1.04,
+        dorsal: '#24344c',
+        flank: '#374c66',
+        belly: '#cfdce8',
+        finColor: 0x2a3b52,
+        pecColor: 0xdbe7f2,
+        profile: (u) => {
+          const nose = Math.pow(Math.max(0, 1 - Math.max(0, u - 0.72) / 0.28), 0.52);
+          const tail = Math.pow(Math.min(1, u / 0.55), 0.95);
+          const bellyCurve = Math.sin(Math.pow(u, 0.85) * Math.PI);
+          const peduncle = u < 0.24 ? (0.045 + u * 0.28) : 1.0;
+          const rBase = Math.max(0.032, bellyCurve * nose * tail * 0.44);
+          return {
+            rz: Math.max(0.025, rBase * (u < 0.28 ? 0.52 : 0.94)),
+            ryTop: Math.max(0.026, rBase * (u > 0.62 ? 0.64 : 0.78)),
+            ryBot: Math.max(0.024, rBase * (u > 0.45 ? 1.18 : 0.82) * (u < 0.22 ? peduncle : 1.0)),
+            yCenter: u > 0.72 ? 0.04 * (u - 0.72) / 0.28 : 0,
+          };
+        },
+        paint: (ctx, w, h) => {
+          this._paintMarineCountershade(ctx, w, h, '#1d2d44', '#314660', '#d4e2ee');
+          // Ventral throat pleats along front belly (u = 0.45..0.95, v around 0.75)
+          ctx.strokeStyle = 'rgba(32, 48, 70, 0.42)';
+          ctx.lineWidth = 2.0;
+          for (let p = -6; p <= 6; p++) {
+            const py = h * 0.75 + p * 4.5;
+            ctx.beginPath();
+            ctx.moveTo(w * 0.48, py);
+            ctx.lineTo(w * 0.94, h * 0.75 + p * 2.1);
+            ctx.stroke();
+          }
+          // Knobby pale tubercles on top of rostrum
+          ctx.fillStyle = 'rgba(215, 232, 245, 0.55)';
+          for (let k = 0; k < 10; k++) {
+            const kx = w * (0.76 + (k % 5) * 0.042);
+            const ky = h * (0.18 + Math.floor(k / 5) * 0.14);
+            ctx.beginPath();
+            ctx.arc(kx, ky, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        },
+        dorsalFin: [[0.14, 0], [0.02, 0.13], [-0.08, 0.12], [-0.22, 0]],
+        dorsalX: -0.35,
+        dorsalY: 0.21,
+        pecPts: [[0.16, 0], [0.05, -0.32], [-0.14, -0.92], [-0.30, -1.16], [-0.36, -0.96], [-0.22, -0.44], [-0.12, 0]],
+        pecX: 0.55,
+        pecY: -0.14,
+        pecZ: 0.28,
+        flukeSpan: 0.95,
+        eye: [1.14, 0.02, 0.23, 0.032],
+      },
+      {
+        id: 'orca',
+        length: 3.05,
+        swimAmp: 0.28,
+        swimFreq: 1.05,
+        waveFreq: 4.3,
+        speed: 0.64,
+        scale: 1.0,
+        finColor: 0x11151d,
+        pecColor: 0x131822,
+        profile: (u) => {
+          const hull = Math.sin(Math.pow(u, 0.78) * Math.PI);
+          const taper = u < 0.25 ? 0.25 + (u / 0.25) * 0.75 : 1.0;
+          const r = Math.max(0.028, hull * taper * 0.42);
+          return {
+            rz: Math.max(0.022, r * (u < 0.24 ? 0.48 : 0.88)),
+            ryTop: Math.max(0.024, r * (u > 0.70 ? 0.96 : 0.90)),
+            ryBot: Math.max(0.022, r * 0.76),
+            yCenter: 0,
+          };
+        },
+        paint: (ctx, w, h) => {
+          ctx.fillStyle = '#11161f';
+          ctx.fillRect(0, 0, w, h);
+          // Crisp snowy white underside & sweeping posterior flank patches
+          ctx.fillStyle = '#f2f7fc';
+          ctx.beginPath();
+          ctx.moveTo(w * 0.93, h * 0.75);
+          ctx.bezierCurveTo(w * 0.82, h * 0.62, w * 0.52, h * 0.63, w * 0.42, h * 0.60);
+          ctx.bezierCurveTo(w * 0.34, h * 0.54, w * 0.26, h * 0.56, w * 0.22, h * 0.66);
+          ctx.lineTo(w * 0.22, h * 0.84);
+          ctx.bezierCurveTo(w * 0.26, h * 0.94, w * 0.34, h * 0.96, w * 0.42, h * 0.90);
+          ctx.bezierCurveTo(w * 0.52, h * 0.87, w * 0.82, h * 0.88, w * 0.93, h * 0.75);
+          ctx.closePath();
+          ctx.fill();
+          // Iconic oval white eye patches on both flanks (v ≈ 0.07 & v ≈ 0.43)
+          const drawPatch = (cy) => {
+            ctx.save();
+            ctx.translate(w * 0.80, cy);
+            ctx.rotate(cy < h * 0.25 ? -0.14 : 0.14);
+            ctx.beginPath();
+            ctx.ellipse(0, 0, w * 0.065, h * 0.042, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          };
+          drawPatch(h * 0.09);
+          drawPatch(h * 0.41);
+          // Soft mist-grey saddle patch behind dorsal fin (v ≈ 0.25)
+          ctx.fillStyle = 'rgba(175, 192, 210, 0.52)';
+          ctx.beginPath();
+          ctx.ellipse(w * 0.43, h * 0.25, w * 0.07, h * 0.11, 0, 0, Math.PI * 2);
+          ctx.fill();
+        },
+        dorsalFin: [[0.18, 0], [0.07, 0.68], [-0.04, 0.72], [-0.14, 0.22], [-0.20, 0]],
+        dorsalX: 0.05,
+        dorsalY: 0.31,
+        pecPts: [[0.15, 0], [0.10, -0.32], [-0.05, -0.44], [-0.20, -0.36], [-0.18, -0.10], [-0.12, 0]],
+        pecX: 0.60,
+        pecY: -0.14,
+        pecZ: 0.25,
+        flukeSpan: 0.84,
+        eye: [1.14, 0.03, 0.21, 0.028],
+      },
+      {
+        id: 'blue',
+        length: 3.85,
+        swimAmp: 0.30,
+        swimFreq: 0.70,
+        waveFreq: 3.9,
+        speed: 0.48,
+        scale: 1.05,
+        finColor: 0x355c80,
+        pecColor: 0x4b779e,
+        profile: (u) => {
+          const hull = Math.sin(Math.pow(u, 0.82) * Math.PI);
+          const slim = 0.33 * hull;
+          return {
+            rz: Math.max(0.022, slim * (u < 0.28 ? 0.45 : 0.84)),
+            ryTop: Math.max(0.022, slim * (u > 0.72 ? 0.55 : 0.76)),
+            ryBot: Math.max(0.022, slim * (u > 0.42 ? 0.96 : 0.76)),
+            yCenter: 0,
+          };
+        },
+        paint: (ctx, w, h) => {
+          this._paintMarineCountershade(ctx, w, h, '#2d587f', '#4879a4', '#9ec2dc');
+          // Delicate pale-blue pelagic mottling across back and flanks
+          ctx.fillStyle = 'rgba(182, 222, 245, 0.24)';
+          for (let i = 0; i < 95; i++) {
+            const mx = ((i * 53 + 17) % (w * 0.86)) + w * 0.08;
+            const my = ((i * 37 + 9) % (h * 0.56));
+            ctx.beginPath();
+            ctx.ellipse(mx, my, 8 + (i % 5) * 4, 3 + (i % 3) * 2, 0.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // Fine pleated ventral grooves
+          ctx.strokeStyle = 'rgba(32, 62, 92, 0.32)';
+          ctx.lineWidth = 1.4;
+          for (let p = -8; p <= 8; p++) {
+            ctx.beginPath();
+            ctx.moveTo(w * 0.44, h * 0.75 + p * 3.4);
+            ctx.lineTo(w * 0.95, h * 0.75 + p * 1.6);
+            ctx.stroke();
+          }
+        },
+        dorsalFin: [[0.10, 0], [-0.02, 0.11], [-0.14, 0.07], [-0.18, 0]],
+        dorsalX: -0.78,
+        dorsalY: 0.16,
+        pecPts: [[0.14, 0], [0.02, -0.26], [-0.20, -0.58], [-0.30, -0.54], [-0.14, -0.16], [-0.10, 0]],
+        pecX: 0.66,
+        pecY: -0.10,
+        pecZ: 0.22,
+        flukeSpan: 1.02,
+        eye: [1.38, -0.01, 0.20, 0.028],
+      },
+      {
+        id: 'narwhal',
+        length: 2.70,
+        swimAmp: 0.26,
+        swimFreq: 0.96,
+        waveFreq: 4.3,
+        speed: 0.56,
+        scale: 0.96,
+        finColor: 0x627386,
+        pecColor: 0x58697c,
+        hasTusk: true,
+        profile: (u) => {
+          const hull = Math.sin(Math.pow(u, 0.72) * Math.PI);
+          const melon = u > 0.84 ? Math.pow((1 - u) / 0.16, 0.42) : 1.0;
+          const r = Math.max(0.024, hull * melon * 0.37);
+          return {
+            rz: Math.max(0.020, r * (u < 0.24 ? 0.46 : 0.88)),
+            ryTop: Math.max(0.022, r * (u > 0.75 ? 1.04 : 0.86)),
+            ryBot: Math.max(0.022, r * 0.84),
+            yCenter: 0,
+          };
+        },
+        paint: (ctx, w, h) => {
+          this._paintMarineCountershade(ctx, w, h, '#485a70', '#8fa3b6', '#e4edf4');
+          // Arctic dappled charcoal-slate spots along the back and upper flanks
+          for (let i = 0; i < 120; i++) {
+            const sx = ((i * 61 + 13) % (w * 0.88)) + w * 0.06;
+            const sy = ((i * 29 + 11) % (h * 0.54));
+            ctx.fillStyle = i % 3 === 0 ? 'rgba(232, 242, 250, 0.48)' : 'rgba(34, 48, 66, 0.45)';
+            ctx.beginPath();
+            ctx.ellipse(sx, sy, 5 + (i % 4) * 3, 3 + (i % 3) * 1.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        },
+        dorsalFin: null, // Authentic: narwhals have no dorsal fin
+        pecPts: [[0.11, 0], [0.06, -0.22], [-0.08, -0.32], [-0.18, -0.22], [-0.10, 0]],
+        pecX: 0.46,
+        pecY: -0.10,
+        pecZ: 0.22,
+        flukeSpan: 0.74,
+        eye: [1.04, 0.01, 0.18, 0.025],
+      },
+      {
+        id: 'beluga',
+        length: 2.65,
+        swimAmp: 0.25,
+        swimFreq: 0.92,
+        waveFreq: 4.2,
+        speed: 0.54,
+        scale: 0.98,
+        finColor: 0xdce8f2,
+        pecColor: 0xe3eef7,
+        profile: (u) => {
+          const hull = Math.sin(Math.pow(u, 0.74) * Math.PI);
+          // Distinct domed melon forehead & subtle neck pinch
+          const melonBump = Math.exp(-Math.pow((u - 0.88) / 0.08, 2)) * 0.11;
+          const neckDip = 1.0 - Math.exp(-Math.pow((u - 0.77) / 0.045, 2)) * 0.08;
+          const r = Math.max(0.024, hull * neckDip * 0.39);
+          return {
+            rz: Math.max(0.020, r * (u < 0.24 ? 0.46 : 0.90)),
+            ryTop: Math.max(0.022, r * 0.88 + melonBump),
+            ryBot: Math.max(0.022, r * 0.84),
+            yCenter: 0,
+          };
+        },
+        paint: (ctx, w, h) => {
+          this._paintMarineCountershade(ctx, w, h, '#dfe9f2', '#ecf4fa', '#f7fbff');
+          // Soft translucent pearl sheen bands
+          const g = ctx.createLinearGradient(0, 0, w, 0);
+          g.addColorStop(0, 'rgba(182, 206, 228, 0.22)');
+          g.addColorStop(0.5, 'rgba(255, 255, 255, 0.12)');
+          g.addColorStop(1, 'rgba(210, 232, 248, 0.20)');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+        },
+        dorsalFin: null, // Authentic: belugas have a smooth dorsal ridge, no dorsal fin
+        pecPts: [[0.12, 0], [0.09, -0.24], [-0.04, -0.34], [-0.18, -0.26], [-0.12, 0]],
+        pecX: 0.46,
+        pecY: -0.11,
+        pecZ: 0.24,
+        flukeSpan: 0.76,
+        eye: [1.02, 0.02, 0.19, 0.024],
+      },
+      {
+        id: 'sperm',
+        length: 3.45,
+        swimAmp: 0.27,
+        swimFreq: 0.74,
+        waveFreq: 4.0,
+        speed: 0.49,
+        scale: 1.02,
+        finColor: 0x393d46,
+        pecColor: 0x3f444f,
+        profile: (u) => {
+          // Iconic blocky spermaceti forehead at front (u = 0.65..0.98) + slim underslung jaw
+          const tail = Math.pow(Math.min(1, u / 0.52), 0.92);
+          const noseCap = u > 0.94 ? Math.pow((1 - u) / 0.06, 0.42) : 1.0;
+          const blockyTop = u > 0.56 ? 0.37 : 0.37 * Math.sin(Math.pow(u / 0.56, 0.85) * Math.PI * 0.5);
+          const slimJaw = u > 0.72 ? THREE.MathUtils.lerp(0.28, 0.10, (u - 0.72) / 0.28) : 0.30 * tail;
+          const rz = u > 0.65 ? THREE.MathUtils.lerp(0.32, 0.21, (u - 0.65) / 0.35) : 0.32 * tail;
+          return {
+            rz: Math.max(0.024, rz * noseCap),
+            ryTop: Math.max(0.024, blockyTop * noseCap),
+            ryBot: Math.max(0.020, slimJaw * noseCap),
+            yCenter: u > 0.65 ? 0.07 * ((u - 0.65) / 0.35) : 0,
+          };
+        },
+        paint: (ctx, w, h) => {
+          this._paintMarineCountershade(ctx, w, h, '#2d313a', '#434852', '#646a75');
+          // Subtle deep-sea corrugated skin wrinkles & pale giant-squid scar marks near head
+          ctx.strokeStyle = 'rgba(20, 22, 28, 0.30)';
+          ctx.lineWidth = 2.0;
+          for (let i = 0; i < 24; i++) {
+            const x = w * (0.22 + i * 0.026);
+            ctx.beginPath();
+            ctx.moveTo(x, h * 0.08);
+            ctx.quadraticCurveTo(x + 6, h * 0.25, x, h * 0.45);
+            ctx.stroke();
+          }
+          ctx.strokeStyle = 'rgba(196, 208, 220, 0.26)';
+          ctx.lineWidth = 1.4;
+          for (let s = 0; s < 8; s++) {
+            const sx = w * (0.76 + (s % 4) * 0.045);
+            const sy = h * (0.14 + (s % 3) * 0.16);
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(sx + 18, sy + 7);
+            ctx.stroke();
+          }
+        },
+        dorsalFin: [[0.16, 0], [0.02, 0.12], [-0.14, 0.08], [-0.26, 0]],
+        dorsalX: -0.48,
+        dorsalY: 0.24,
+        pecPts: [[0.11, 0], [0.06, -0.22], [-0.08, -0.28], [-0.16, -0.18], [-0.10, 0]],
+        pecX: 0.42,
+        pecY: -0.16,
+        pecZ: 0.24,
+        flukeSpan: 0.90,
+        eye: [0.95, 0.03, 0.24, 0.024],
+      },
+    ];
+
+    for (let i = 0; i < specs.length; i++) {
+      const sp = specs[i];
+      const root = new THREE.Group();
+      root.rotation.order = 'YZX';
+      const mats = [];
+
+      const skinTex = this._buildMarineSkinTexture(sp.paint);
+      const bodyMat = this._createMarineSwimMaterial({
+        map: skinTex,
+        color: 0xffffff,
+        roughness: sp.id === 'orca' ? 0.24 : 0.40,
+        metalness: 0.10,
+        emissive: 0x0c1b2c,
+        emissiveIntensity: 0.24,
+        maxOp: 0.93,
+        bodyLen: sp.length,
+        swimAmp: sp.swimAmp,
+        swimAxis: 0.0, // Vertical dorso-ventral whale tail beat
+        waveFreq: sp.waveFreq,
+      });
+      const uniforms = bodyMat.userData.swimUniforms;
+      mats.push(bodyMat);
+
+      const bodyGeo = this._buildLoftedMarineBody(sp.length, 38, 22, sp.profile);
+      root.add(new THREE.Mesh(bodyGeo, bodyMat));
+
+      const finMat = this._createMarineSwimMaterial({
+        color: sp.finColor,
+        roughness: 0.36,
+        metalness: 0.10,
+        emissive: 0x0c1b2c,
+        emissiveIntensity: 0.22,
+        maxOp: 0.92,
+        sharedUniforms: uniforms,
+      });
+      mats.push(finMat);
+
+      // Dorsal fin (if species has one)
+      if (sp.dorsalFin) {
+        const dGeo = this._buildMarineFinGeo(sp.dorsalFin, 0.036, 0.016, 0, 0, 0, sp.dorsalX, sp.dorsalY, 0);
+        root.add(new THREE.Mesh(dGeo, finMat));
+      }
+
+      // Paired pectoral flippers (right & left, angled smoothly out from shoulders)
+      const pecMat = this._createMarineSwimMaterial({
+        color: sp.pecColor,
+        roughness: 0.38,
+        metalness: 0.08,
+        emissive: 0x0d1d2f,
+        emissiveIntensity: 0.24,
+        maxOp: 0.92,
+        sharedUniforms: uniforms,
+      });
+      mats.push(pecMat);
+
+      const pRight = this._buildMarineFinGeo(sp.pecPts, 0.032, 0.014, -Math.PI * 0.36, 0.12, 0.08, sp.pecX, sp.pecY, sp.pecZ);
+      const pLeft = this._buildMarineFinGeo(sp.pecPts, 0.032, 0.014, Math.PI * 0.36, -0.12, 0.08, sp.pecX, sp.pecY, -sp.pecZ);
+      root.add(new THREE.Mesh(pRight, pecMat));
+      root.add(new THREE.Mesh(pLeft, pecMat));
+
+      // Horizontal crescent tail flukes with signature center notch (aligned in X-Z plane at tail x = -L/2)
+      const fs = sp.flukeSpan;
+      const flukePts = [
+        [0.14, 0.0],
+        [-0.04, fs * 0.56],
+        [-0.22, fs],
+        [-0.30, fs * 0.90],
+        [-0.18, fs * 0.36],
+        [-0.08, 0.03],
+        [-0.14, 0.0],
+        [-0.08, -0.03],
+        [-0.18, -fs * 0.36],
+        [-0.30, -fs * 0.90],
+        [-0.22, -fs],
+        [-0.04, -fs * 0.56],
+      ];
+      const flukeGeo = this._buildMarineFinGeo(flukePts, 0.026, 0.012, Math.PI * 0.5, 0, 0, -sp.length * 0.49, 0, 0);
+      root.add(new THREE.Mesh(flukeGeo, finMat));
+
+      // Signature Narwhal spiral ivory tusk!
+      if (sp.hasTusk) {
+        const tuskLen = sp.length * 0.44;
+        const tuskPts = [];
+        const tuskSegs = 28;
+        for (let k = 0; k <= tuskSegs; k++) {
+          const f = k / tuskSegs;
+          const r = THREE.MathUtils.lerp(0.034, 0.004, f) * (1.0 + Math.sin(f * Math.PI * 16) * 0.10);
+          tuskPts.push(new THREE.Vector2(r, f * tuskLen));
+        }
+        const tuskGeo = new THREE.LatheGeometry(tuskPts, 10);
+        tuskGeo.rotateZ(-Math.PI * 0.5);
+        tuskGeo.translate(sp.length * 0.48, 0.01, 0.0);
+        tuskGeo.computeVertexNormals();
+        const tuskMat = this._createMarineSwimMaterial({
+          color: 0xf4ecdc,
+          roughness: 0.28,
+          metalness: 0.14,
+          emissive: 0x3b352a,
+          emissiveIntensity: 0.22,
+          maxOp: 0.95,
+          sharedUniforms: uniforms,
+        });
+        mats.push(tuskMat);
+        root.add(new THREE.Mesh(tuskGeo, tuskMat));
+      }
+
+      // Glossy wet obsidian eyes
+      this._addMarineEyePair(root, sp.eye[0], sp.eye[1], sp.eye[2], sp.eye[3], uniforms, mats);
+
+      root.scale.setScalar(sp.scale);
+      root.visible = false;
+      this.whalesGroup.add(root);
+
+      this.whaleItems.push({
+        id: sp.id,
+        root,
+        mats,
+        uniforms,
+        swimFreq: sp.swimFreq,
+        speed: sp.speed,
+        baseScale: sp.scale,
+        state: 'dormant',
+        dir: i % 2 === 0 ? 1 : -1,
+        x: 0,
+        y: 0,
+        z: -5.5,
+        baseY: 0,
+        bobAmp: 0.45 + (i % 3) * 0.18,
+        bobFreq: 0.16 + (i % 3) * 0.04,
+        phase: i * 1.45,
+        swimPhase: i * 1.8,
+        curYaw: 0,
+        curPitch: 0,
+        curRoll: 0,
+        fadeAlpha: 0,
+        lastHiddenSeq: i,
+      });
+    }
+
+    // Activate initial 3 staggered whale giants across non-overlapping depth lanes
+    const whaleLanes = [
+      { x: -3.2, y: 1.55, z: -4.8, dir: 1 },
+      { x: 2.2, y: -1.65, z: -6.8, dir: -1 },
+      { x: -6.8, y: -0.15, z: -8.2, dir: 1 },
+    ];
+    for (let s = 0; s < this.whaleTargetActive; s++) {
+      const it = this.whaleItems[s];
+      const lane = whaleLanes[s];
+      it.state = 'active';
+      it.dir = lane.dir;
+      it.x = lane.x;
+      it.baseY = lane.y;
+      it.y = lane.y;
+      it.z = lane.z;
+      it.curYaw = lane.dir > 0 ? 0 : Math.PI;
+      it.fadeAlpha = 1.0;
+      it.root.visible = true;
+    }
+
+    this.whalesGroup.visible = false;
+    this.scene.add(this.whalesGroup);
+  }
+
+  // ============================================================
+  // LAYER 3 WORLD 29: "Dolphins" — 6 Playful Oceanic & River Varieties
+  // Bottlenose · Spinner · Pacific White-Sided · Commerson's · Pink River · Risso's
+  // Agile curving swell arcs, synchronized pod banking & Spinner barrel rolls
+  // ============================================================
+  _initDolphins() {
+    this.dolphinsGroup = new THREE.Group();
+    this.dolphinItems = [];
+
+    const specs = [
+      {
+        id: 'bottlenose',
+        length: 1.95,
+        swimAmp: 0.20,
+        swimFreq: 2.55,
+        scale: 1.02,
+        finColor: 0x526a80,
+        beakLen: 0.14,
+        hasDorsal: true,
+        isSpinner: false,
+        paint: (ctx, w, h) => {
+          this._paintMarineCountershade(ctx, w, h, '#486077', '#7b94aa', '#e5eef5');
+        },
+      },
+      {
+        id: 'spinner',
+        length: 1.78,
+        swimAmp: 0.21,
+        swimFreq: 2.95,
+        scale: 0.96,
+        finColor: 0x2c4057,
+        beakLen: 0.18,
+        hasDorsal: true,
+        isSpinner: true,
+        paint: (ctx, w, h) => {
+          // Crisp tricolor oceanic spinner bands
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0.0, '#7c94a8');
+          g.addColorStop(0.14, '#2a3d54');
+          g.addColorStop(0.25, '#213347');
+          g.addColorStop(0.36, '#2a3d54');
+          g.addColorStop(0.50, '#7c94a8');
+          g.addColorStop(0.64, '#e6eff6');
+          g.addColorStop(0.75, '#f2f7fc');
+          g.addColorStop(0.86, '#e6eff6');
+          g.addColorStop(1.0, '#7c94a8');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+        },
+      },
+      {
+        id: 'pacificWhiteSided',
+        length: 1.85,
+        swimAmp: 0.20,
+        swimFreq: 2.75,
+        scale: 0.98,
+        finColor: 0x202834,
+        beakLen: 0.08,
+        hasDorsal: true,
+        isSpinner: false,
+        paint: (ctx, w, h) => {
+          this._paintMarineCountershade(ctx, w, h, '#1b222d', '#2b3544', '#eef4fa');
+          // Signature sweeping pale-silver flank suspender stripes on both sides
+          ctx.strokeStyle = 'rgba(222, 234, 245, 0.85)';
+          ctx.lineWidth = 10;
+          ctx.lineCap = 'round';
+          for (const cy of [h * 0.06, h * 0.44]) {
+            ctx.beginPath();
+            ctx.moveTo(w * 0.82, cy);
+            ctx.quadraticCurveTo(w * 0.48, cy + (cy < h * 0.25 ? 16 : -16), w * 0.16, cy);
+            ctx.stroke();
+          }
+        },
+      },
+      {
+        id: 'commerson',
+        length: 1.62,
+        swimAmp: 0.18,
+        swimFreq: 3.10,
+        scale: 0.92,
+        finColor: 0x131720,
+        beakLen: 0.05,
+        hasDorsal: true,
+        isSpinner: false,
+        paint: (ctx, w, h) => {
+          // Iconic piebald black-and-white tuxedo pattern
+          ctx.fillStyle = '#f3f7fb';
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = '#141922';
+          // Jet-black head hood & jet-black tail third
+          ctx.fillRect(w * 0.72, 0, w * 0.28, h);
+          ctx.fillRect(0, 0, w * 0.27, h);
+          // Smooth organic saddle curve at hood & tail
+          ctx.beginPath();
+          ctx.ellipse(w * 0.72, h * 0.25, w * 0.07, h * 0.30, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.ellipse(w * 0.27, h * 0.25, w * 0.06, h * 0.28, 0, 0, Math.PI * 2);
+          ctx.fill();
+        },
+      },
+      {
+        id: 'pinkRiver',
+        length: 1.88,
+        swimAmp: 0.19,
+        swimFreq: 2.35,
+        scale: 0.98,
+        finColor: 0xdca0b2,
+        beakLen: 0.20,
+        hasDorsal: false, // Authentic: Amazon river dolphin has a low dorsal ridge instead of tall fin
+        isSpinner: false,
+        paint: (ctx, w, h) => {
+          this._paintMarineCountershade(ctx, w, h, '#d792a6', '#e8afc0', '#f9dce4');
+          // Soft pearlescent blush mottling
+          ctx.fillStyle = 'rgba(255, 232, 240, 0.32)';
+          for (let i = 0; i < 40; i++) {
+            ctx.beginPath();
+            ctx.ellipse((i * 59) % w, (i * 37) % h, 14, 7, 0.15, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        },
+      },
+      {
+        id: 'risso',
+        length: 2.02,
+        swimAmp: 0.20,
+        swimFreq: 2.45,
+        scale: 1.0,
+        finColor: 0x6f798c,
+        beakLen: 0.0, // Blunt bulbous forehead
+        hasDorsal: true,
+        isSpinner: false,
+        paint: (ctx, w, h) => {
+          this._paintMarineCountershade(ctx, w, h, '#6f798c', '#9da6b8', '#e2e7f0');
+          // Iconic pale silvery sea-story rake striations
+          ctx.strokeStyle = 'rgba(244, 248, 255, 0.52)';
+          ctx.lineWidth = 1.6;
+          for (let i = 0; i < 38; i++) {
+            const sx = w * (0.20 + ((i * 37) % 68) * 0.01);
+            const sy = ((i * 23) % Math.floor(h * 0.56));
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(sx + 16 + (i % 4) * 6, sy + 5);
+            ctx.stroke();
+          }
+        },
+      },
+    ];
+
+    for (let i = 0; i < specs.length; i++) {
+      const sp = specs[i];
+      const root = new THREE.Group();
+      root.rotation.order = 'YZX';
+      const mats = [];
+
+      const skinTex = this._buildMarineSkinTexture(sp.paint);
+      const bodyMat = this._createMarineSwimMaterial({
+        map: skinTex,
+        color: 0xffffff,
+        roughness: 0.26,
+        metalness: 0.12,
+        emissive: 0x0d1f33,
+        emissiveIntensity: 0.24,
+        maxOp: 0.94,
+        bodyLen: sp.length,
+        swimAmp: sp.swimAmp,
+        swimAxis: 0.0, // Vertical playful dolphin fluke beat
+        waveFreq: 4.8,
+      });
+      const uniforms = bodyMat.userData.swimUniforms;
+      mats.push(bodyMat);
+
+      const beakStart = 1.0 - sp.beakLen;
+      const bodyGeo = this._buildLoftedMarineBody(sp.length, 34, 20, (u) => {
+        if (sp.beakLen > 0.02 && u > beakStart) {
+          // Slender tapered dolphin rostrum beak
+          const bt = (u - beakStart) / sp.beakLen;
+          const rBeak = THREE.MathUtils.lerp(0.068, 0.016, Math.pow(bt, 0.78));
+          return {
+            rz: rBeak * 0.92,
+            ryTop: rBeak * 0.78,
+            ryBot: rBeak * 0.72,
+            yCenter: -0.025,
+          };
+        }
+        const uNorm = sp.beakLen > 0.02 ? u / beakStart : u;
+        const hull = Math.sin(Math.pow(uNorm, 0.78) * Math.PI);
+        const melon = sp.beakLen > 0.02
+          ? Math.exp(-Math.pow((uNorm - 0.90) / 0.11, 2)) * 0.055
+          : Math.exp(-Math.pow((uNorm - 0.92) / 0.09, 2)) * 0.065;
+        const r = Math.max(0.020, hull * 0.235);
+        return {
+          rz: Math.max(0.016, r * (u < 0.26 ? 0.45 : 0.84)),
+          ryTop: Math.max(0.018, r * 0.90 + melon),
+          ryBot: Math.max(0.018, r * 0.80),
+          yCenter: 0,
+        };
+      });
+      root.add(new THREE.Mesh(bodyGeo, bodyMat));
+
+      const finMat = this._createMarineSwimMaterial({
+        color: sp.finColor,
+        roughness: 0.28,
+        metalness: 0.12,
+        emissive: 0x0d1f33,
+        emissiveIntensity: 0.22,
+        maxOp: 0.93,
+        sharedUniforms: uniforms,
+      });
+      mats.push(finMat);
+
+      // Falcate curved dorsal fin (or low ridge for Pink River dolphin)
+      if (sp.hasDorsal) {
+        const dPts = [[0.14, 0], [0.02, 0.16], [-0.08, 0.28], [-0.14, 0.25], [-0.09, 0.12], [-0.12, 0]];
+        const dGeo = this._buildMarineFinGeo(dPts, 0.020, 0.009, 0, 0, 0, 0.02, 0.19, 0);
+        root.add(new THREE.Mesh(dGeo, finMat));
+      } else {
+        const rPts = [[0.20, 0], [0.02, 0.065], [-0.16, 0.045], [-0.24, 0]];
+        const rGeo = this._buildMarineFinGeo(rPts, 0.020, 0.009, 0, 0, 0, -0.05, 0.18, 0);
+        root.add(new THREE.Mesh(rGeo, finMat));
+      }
+
+      // Paired curved pectoral flippers
+      const pecPts = [[0.09, 0], [0.02, -0.18], [-0.09, -0.32], [-0.15, -0.27], [-0.07, -0.09], [-0.06, 0]];
+      const pRight = this._buildMarineFinGeo(pecPts, 0.018, 0.008, -Math.PI * 0.34, 0.14, 0.06, 0.34, -0.08, 0.15);
+      const pLeft = this._buildMarineFinGeo(pecPts, 0.018, 0.008, Math.PI * 0.34, -0.14, 0.06, 0.34, -0.08, -0.15);
+      root.add(new THREE.Mesh(pRight, finMat));
+      root.add(new THREE.Mesh(pLeft, finMat));
+
+      // Horizontal crescent dolphin flukes
+      const fs = 0.46;
+      const flukePts = [
+        [0.09, 0.0],
+        [-0.03, fs * 0.54],
+        [-0.14, fs],
+        [-0.19, fs * 0.90],
+        [-0.11, fs * 0.36],
+        [-0.05, 0.02],
+        [-0.09, 0.0],
+        [-0.05, -0.02],
+        [-0.11, -fs * 0.36],
+        [-0.19, -fs * 0.90],
+        [-0.14, -fs],
+        [-0.03, -fs * 0.54],
+      ];
+      const flukeGeo = this._buildMarineFinGeo(flukePts, 0.016, 0.007, Math.PI * 0.5, 0, 0, -sp.length * 0.49, 0, 0);
+      root.add(new THREE.Mesh(flukeGeo, finMat));
+
+      // Glossy dark eyes
+      this._addMarineEyePair(root, sp.length * 0.34, 0.02, 0.13, 0.020, uniforms, mats);
+
+      root.scale.setScalar(sp.scale);
+      this.dolphinsGroup.add(root);
+
+      // Staggered pod choreography: graceful curving swell arcs across the full 16:9 canvas
+      const dir = i < 3 ? 1 : -1;
+      const laneIdx = i % 3;
+      this.dolphinItems.push({
+        id: sp.id,
+        root,
+        mats,
+        uniforms,
+        swimFreq: sp.swimFreq,
+        isSpinner: sp.isSpinner,
+        dir,
+        speed: 1.05 + (i % 3) * 0.18,
+        x: -7.5 + i * 2.8,
+        baseY: (laneIdx - 1) * 1.45 + (dir > 0 ? 0.35 : -0.35),
+        z: -4.2 - i * 0.72,
+        arcAmp: 0.72 + (i % 3) * 0.22,
+        arcFreq: 0.52 + (i % 3) * 0.09,
+        phase: i * 1.15,
+        swimPhase: i * 1.3,
+        spinRoll: 0,
+        curYaw: dir > 0 ? 0 : Math.PI,
+        curPitch: 0,
+        curRoll: 0,
+      });
+    }
+
+    this.dolphinsGroup.visible = false;
+    this.scene.add(this.dolphinsGroup);
+  }
+
+  // ============================================================
+  // LAYER 3 WORLD 30: "Sharks" — 6 Sculpted Apex & Gentle Pelagic Varieties
+  // Great White · Hammerhead · Whale Shark · Thresher · Tiger · Shortfin Mako
+  // Hypnotic horizontal S-curve lateral tail propulsion across calm patrol lanes
+  // ============================================================
+  _initSharks() {
+    this.sharksGroup = new THREE.Group();
+    this.sharkItems = [];
+    this.sharkTargetActive = 4;
+    this._sharkSpawnSeq = 0;
+
+    const drawGills = (ctx, w, h, gxStart) => {
+      ctx.strokeStyle = 'rgba(15, 22, 32, 0.62)';
+      ctx.lineWidth = 2.0;
+      for (const cy of [h * 0.04, h * 0.46, h * 0.96]) {
+        for (let g = 0; g < 5; g++) {
+          const x = w * (gxStart - g * 0.017);
+          ctx.beginPath();
+          ctx.moveTo(x, cy - 11);
+          ctx.lineTo(x - 3, cy + 11);
+          ctx.stroke();
+        }
+      }
+    };
+
+    const specs = [
+      {
+        id: 'greatWhite',
+        length: 2.95,
+        swimAmp: 0.25,
+        swimFreq: 1.65,
+        waveFreq: 5.0,
+        speed: 0.74,
+        scale: 1.02,
+        finColor: 0x455669,
+        dorsalPts: [[0.20, 0], [0.02, 0.44], [-0.08, 0.42], [-0.14, 0.14], [-0.20, 0]],
+        dorsalX: 0.16,
+        dorsalY: 0.25,
+        pecPts: [[0.14, 0], [0.02, -0.24], [-0.18, -0.58], [-0.25, -0.52], [-0.12, -0.14], [-0.10, 0]],
+        caudalPts: [[0.12, 0], [-0.16, 0.54], [-0.28, 0.64], [-0.20, 0.22], [-0.08, 0.02], [-0.20, -0.44], [-0.26, -0.48], [-0.08, -0.12]],
+        profile: (u) => {
+          const hull = Math.sin(Math.pow(u, 0.80) * Math.PI);
+          const snout = u > 0.82 ? Math.pow((1 - u) / 0.18, 0.62) : 1.0;
+          const r = Math.max(0.022, hull * snout * 0.34);
+          return {
+            rz: Math.max(0.018, r * (u < 0.25 ? 0.42 : 0.86)),
+            ryTop: Math.max(0.020, r * 0.88),
+            ryBot: Math.max(0.018, r * 0.78),
+            yCenter: 0,
+            keelBias: 0.18,
+          };
+        },
+        paint: (ctx, w, h) => {
+          // Sharp countershading: steely slate-blue top vs snowy white belly
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0.0, '#4a5d70');
+          g.addColorStop(0.25, '#3b4c5e');
+          g.addColorStop(0.50, '#4a5d70');
+          g.addColorStop(0.56, '#dce6ef');
+          g.addColorStop(0.75, '#f0f5fa');
+          g.addColorStop(0.94, '#dce6ef');
+          g.addColorStop(1.0, '#4a5d70');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          drawGills(ctx, w, h, 0.77);
+        },
+        eye: [1.14, 0.02, 0.14, 0.022],
+      },
+      {
+        id: 'hammerhead',
+        length: 2.75,
+        swimAmp: 0.26,
+        swimFreq: 1.85,
+        waveFreq: 5.2,
+        speed: 0.78,
+        scale: 1.0,
+        finColor: 0x5c6659,
+        isHammerhead: true,
+        dorsalPts: [[0.18, 0], [0.05, 0.56], [-0.07, 0.58], [-0.10, 0.22], [-0.16, 0]],
+        dorsalX: 0.18,
+        dorsalY: 0.21,
+        pecPts: [[0.12, 0], [-0.01, -0.22], [-0.18, -0.52], [-0.24, -0.46], [-0.10, -0.10], [-0.09, 0]],
+        caudalPts: [[0.10, 0], [-0.24, 0.62], [-0.36, 0.68], [-0.22, 0.24], [-0.08, 0.02], [-0.18, -0.32], [-0.22, -0.34], [-0.06, -0.09]],
+        profile: (u) => {
+          const hull = Math.sin(Math.pow(u, 0.76) * Math.PI);
+          const r = Math.max(0.020, hull * 0.265);
+          return {
+            rz: Math.max(0.016, r * (u < 0.28 ? 0.40 : 0.80)),
+            ryTop: Math.max(0.018, r * 0.86),
+            ryBot: Math.max(0.018, r * 0.72),
+            yCenter: 0,
+            keelBias: 0.15,
+          };
+        },
+        paint: (ctx, w, h) => {
+          this._paintMarineCountershade(ctx, w, h, '#525c50', '#707b6e', '#e2e6de');
+          drawGills(ctx, w, h, 0.78);
+        },
+        eye: [1.14, 0.01, 0.45, 0.024], // Perched right on the outer hammerhead cephalofoil wingtips!
+      },
+      {
+        id: 'whaleShark',
+        length: 3.35,
+        swimAmp: 0.24,
+        swimFreq: 1.28,
+        waveFreq: 4.5,
+        speed: 0.54,
+        scale: 1.06,
+        finColor: 0x264152,
+        dorsalPts: [[0.18, 0], [0.02, 0.34], [-0.09, 0.32], [-0.16, 0]],
+        dorsalX: -0.08,
+        dorsalY: 0.27,
+        pecPts: [[0.16, 0], [0.04, -0.28], [-0.20, -0.68], [-0.28, -0.62], [-0.14, -0.16], [-0.12, 0]],
+        caudalPts: [[0.12, 0], [-0.20, 0.62], [-0.30, 0.70], [-0.20, 0.24], [-0.08, 0.02], [-0.18, -0.40], [-0.24, -0.44], [-0.08, -0.10]],
+        profile: (u) => {
+          // Broad flattened wide-mouth head tapering smoothly to muscular peduncle
+          const tail = Math.pow(Math.min(1, u / 0.55), 0.90);
+          const cap = u > 0.94 ? Math.pow((1 - u) / 0.06, 0.45) : 1.0;
+          const headWide = u > 0.65 ? THREE.MathUtils.lerp(0.36, 0.32, (u - 0.65) / 0.35) : 0.36 * tail;
+          const headFlat = u > 0.65 ? THREE.MathUtils.lerp(0.28, 0.14, (u - 0.65) / 0.35) : 0.30 * tail;
+          return {
+            rz: Math.max(0.022, headWide * cap),
+            ryTop: Math.max(0.020, headFlat * cap),
+            ryBot: Math.max(0.020, headFlat * 0.85 * cap),
+            yCenter: 0,
+            keelBias: 0.22,
+          };
+        },
+        paint: (ctx, w, h) => {
+          this._paintMarineCountershade(ctx, w, h, '#203a4b', '#335368', '#d7e4ec');
+          // Signature pale ivory-gold Whale Shark checkerboard lattice & starry spots!
+          ctx.strokeStyle = 'rgba(235, 240, 224, 0.34)';
+          ctx.lineWidth = 1.6;
+          for (let col = 0; col < 15; col++) {
+            const lx = w * (0.14 + col * 0.055);
+            ctx.beginPath();
+            ctx.moveTo(lx, h * 0.04);
+            ctx.lineTo(lx, h * 0.46);
+            ctx.stroke();
+          }
+          ctx.fillStyle = 'rgba(246, 244, 226, 0.72)';
+          for (let col = 0; col < 22; col++) {
+            for (let row = 0; row < 6; row++) {
+              const sx = w * (0.10 + col * 0.040) + ((row % 2) * 5);
+              const sy = h * (0.06 + row * 0.075);
+              ctx.beginPath();
+              ctx.arc(sx, sy, 2.2 + ((col + row) % 2) * 1.1, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          drawGills(ctx, w, h, 0.76);
+        },
+        eye: [1.46, 0.01, 0.26, 0.022],
+      },
+      {
+        id: 'thresher',
+        length: 2.55,
+        swimAmp: 0.29,
+        swimFreq: 1.92,
+        waveFreq: 5.5,
+        speed: 0.82,
+        scale: 1.0,
+        finColor: 0x2a5076,
+        dorsalPts: [[0.14, 0], [0.01, 0.34], [-0.08, 0.32], [-0.14, 0]],
+        dorsalX: 0.14,
+        dorsalY: 0.20,
+        pecPts: [[0.12, 0], [0.0, -0.26], [-0.20, -0.58], [-0.26, -0.50], [-0.10, -0.10], [-0.08, 0]],
+        // Unmistakable ultra-long curving scythe upper tail lobe!
+        caudalPts: [
+          [0.10, 0.0],
+          [-0.28, 0.36],
+          [-0.78, 0.62],
+          [-1.36, 0.72],
+          [-1.68, 0.66],
+          [-1.40, 0.56],
+          [-0.82, 0.44],
+          [-0.24, 0.16],
+          [-0.08, 0.0],
+          [-0.18, -0.24],
+          [-0.22, -0.26],
+          [-0.06, -0.07],
+        ],
+        profile: (u) => {
+          const hull = Math.sin(Math.pow(u, 0.76) * Math.PI);
+          const r = Math.max(0.018, hull * 0.25);
+          return {
+            rz: Math.max(0.015, r * (u < 0.28 ? 0.42 : 0.82)),
+            ryTop: Math.max(0.018, r * 0.86),
+            ryBot: Math.max(0.018, r * 0.78),
+            yCenter: 0,
+          };
+        },
+        paint: (ctx, w, h) => {
+          this._paintMarineCountershade(ctx, w, h, '#22476d', '#3e6d99', '#e8f1f8');
+          drawGills(ctx, w, h, 0.78);
+        },
+        eye: [1.02, 0.02, 0.12, 0.026],
+      },
+      {
+        id: 'tiger',
+        length: 2.90,
+        swimAmp: 0.25,
+        swimFreq: 1.56,
+        waveFreq: 4.9,
+        speed: 0.70,
+        scale: 1.0,
+        finColor: 0x555e59,
+        dorsalPts: [[0.18, 0], [0.02, 0.36], [-0.09, 0.34], [-0.18, 0]],
+        dorsalX: 0.14,
+        dorsalY: 0.23,
+        pecPts: [[0.13, 0], [0.01, -0.22], [-0.18, -0.52], [-0.24, -0.46], [-0.10, -0.12], [-0.09, 0]],
+        caudalPts: [[0.10, 0], [-0.22, 0.56], [-0.34, 0.64], [-0.20, 0.22], [-0.08, 0.02], [-0.18, -0.34], [-0.24, -0.36], [-0.07, -0.09]],
+        profile: (u) => {
+          const hull = Math.sin(Math.pow(u, 0.78) * Math.PI);
+          const blunt = u > 0.90 ? Math.pow((1 - u) / 0.10, 0.45) : 1.0;
+          const r = Math.max(0.020, hull * blunt * 0.31);
+          return {
+            rz: Math.max(0.017, r * (u < 0.25 ? 0.42 : 0.88)),
+            ryTop: Math.max(0.018, r * 0.84),
+            ryBot: Math.max(0.018, r * 0.78),
+            yCenter: 0,
+            keelBias: 0.16,
+          };
+        },
+        paint: (ctx, w, h) => {
+          this._paintMarineCountershade(ctx, w, h, '#4f5954', '#727c75', '#e4e7df');
+          // Unmistakable dark vertical tiger-stripe bars along upper flanks
+          ctx.fillStyle = 'rgba(30, 36, 34, 0.58)';
+          for (let b = 0; b < 13; b++) {
+            const bx = w * (0.18 + b * 0.048);
+            const bw = 6 + (b % 3) * 2;
+            ctx.beginPath();
+            ctx.ellipse(bx, h * 0.25, bw, h * 0.22, 0.08, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          drawGills(ctx, w, h, 0.79);
+        },
+        eye: [1.18, 0.02, 0.16, 0.022],
+      },
+      {
+        id: 'mako',
+        length: 2.60,
+        swimAmp: 0.23,
+        swimFreq: 2.15,
+        waveFreq: 5.3,
+        speed: 0.92,
+        scale: 0.96,
+        finColor: 0x1d4b7c,
+        dorsalPts: [[0.16, 0], [0.02, 0.38], [-0.07, 0.36], [-0.14, 0]],
+        dorsalX: 0.16,
+        dorsalY: 0.21,
+        pecPts: [[0.12, 0], [0.0, -0.22], [-0.16, -0.46], [-0.22, -0.40], [-0.09, -0.10], [-0.08, 0]],
+        caudalPts: [[0.10, 0], [-0.14, 0.48], [-0.24, 0.56], [-0.16, 0.18], [-0.06, 0.0], [-0.16, -0.42], [-0.22, -0.48], [-0.07, -0.10]],
+        profile: (u) => {
+          const hull = Math.sin(Math.pow(u, 0.82) * Math.PI);
+          const sharpNose = u > 0.78 ? Math.pow((1 - u) / 0.22, 0.74) : 1.0;
+          const r = Math.max(0.018, hull * sharpNose * 0.27);
+          return {
+            rz: Math.max(0.015, r * (u < 0.24 ? 0.44 : 0.84)),
+            ryTop: Math.max(0.018, r * 0.86),
+            ryBot: Math.max(0.018, r * 0.80),
+            yCenter: 0,
+          };
+        },
+        paint: (ctx, w, h) => {
+          this._paintMarineCountershade(ctx, w, h, '#194575', '#2f6ea8', '#edf4fa');
+          drawGills(ctx, w, h, 0.77);
+        },
+        eye: [1.02, 0.01, 0.12, 0.022],
+      },
+    ];
+
+    for (let i = 0; i < specs.length; i++) {
+      const sp = specs[i];
+      const root = new THREE.Group();
+      root.rotation.order = 'YZX';
+      const mats = [];
+
+      const skinTex = this._buildMarineSkinTexture(sp.paint);
+      const bodyMat = this._createMarineSwimMaterial({
+        map: skinTex,
+        color: 0xffffff,
+        roughness: sp.id === 'mako' ? 0.24 : 0.36,
+        metalness: sp.id === 'mako' ? 0.20 : 0.12,
+        emissive: 0x0a1826,
+        emissiveIntensity: 0.22,
+        maxOp: 0.93,
+        bodyLen: sp.length,
+        swimAmp: sp.swimAmp,
+        swimAxis: 1.0, // Horizontal S-curve lateral shark tail propulsion!
+        waveFreq: sp.waveFreq,
+      });
+      const uniforms = bodyMat.userData.swimUniforms;
+      mats.push(bodyMat);
+
+      const bodyGeo = this._buildLoftedMarineBody(sp.length, 38, 22, sp.profile);
+      root.add(new THREE.Mesh(bodyGeo, bodyMat));
+
+      const finMat = this._createMarineSwimMaterial({
+        color: sp.finColor,
+        roughness: 0.32,
+        metalness: 0.14,
+        emissive: 0x0a1826,
+        emissiveIntensity: 0.20,
+        maxOp: 0.92,
+        sharedUniforms: uniforms,
+      });
+      mats.push(finMat);
+
+      // 1st Dorsal Fin
+      const dGeo = this._buildMarineFinGeo(sp.dorsalPts, 0.026, 0.012, 0, 0, 0, sp.dorsalX, sp.dorsalY, 0);
+      root.add(new THREE.Mesh(dGeo, finMat));
+
+      // Small 2nd Dorsal Fin & Pelvic Fins (classic shark silhouette detail)
+      const d2Pts = [[0.07, 0], [-0.01, 0.11], [-0.07, 0.09], [-0.09, 0]];
+      const d2Geo = this._buildMarineFinGeo(d2Pts, 0.016, 0.007, 0, 0, 0, -sp.length * 0.28, 0.10, 0);
+      root.add(new THREE.Mesh(d2Geo, finMat));
+
+      const pelvPts = [[0.06, 0], [-0.02, -0.14], [-0.10, -0.13], [-0.07, 0]];
+      const pvR = this._buildMarineFinGeo(pelvPts, 0.015, 0.006, -Math.PI * 0.35, 0, 0, -sp.length * 0.12, -0.12, 0.09);
+      const pvL = this._buildMarineFinGeo(pelvPts, 0.015, 0.006, Math.PI * 0.35, 0, 0, -sp.length * 0.12, -0.12, -0.09);
+      root.add(new THREE.Mesh(pvR, finMat));
+      root.add(new THREE.Mesh(pvL, finMat));
+
+      // Wide Sweeping Shark Pectoral Wings
+      const pRight = this._buildMarineFinGeo(sp.pecPts, 0.024, 0.010, -Math.PI * 0.38, 0.12, 0.05, sp.length * 0.16, -0.12, 0.18);
+      const pLeft = this._buildMarineFinGeo(sp.pecPts, 0.024, 0.010, Math.PI * 0.38, -0.12, 0.05, sp.length * 0.16, -0.12, -0.18);
+      root.add(new THREE.Mesh(pRight, finMat));
+      root.add(new THREE.Mesh(pLeft, finMat));
+
+      // Vertical Asymmetric Heterocercal Shark Caudal Tail Fin (X-Y plane at x = -L/2)
+      const caudalGeo = this._buildMarineFinGeo(sp.caudalPts, 0.022, 0.010, 0, 0, 0, -sp.length * 0.48, 0, 0);
+      root.add(new THREE.Mesh(caudalGeo, finMat));
+
+      // Signature Sculpted Hammerhead Cephalofoil T-Head!
+      if (sp.isHammerhead) {
+        const hamPts = [
+          [0.14, 0.0],
+          [0.12, 0.36],
+          [0.06, 0.47],
+          [-0.06, 0.46],
+          [-0.10, 0.34],
+          [-0.08, 0.08],
+          [-0.08, -0.08],
+          [-0.10, -0.34],
+          [-0.06, -0.46],
+          [0.06, -0.47],
+          [0.12, -0.36],
+        ];
+        const hamGeo = this._buildMarineFinGeo(hamPts, 0.075, 0.026, Math.PI * 0.5, 0, 0, sp.length * 0.42, 0.01, 0);
+        root.add(new THREE.Mesh(hamGeo, finMat));
+      }
+
+      // Glossy dark eyes
+      this._addMarineEyePair(root, sp.eye[0], sp.eye[1], sp.eye[2], sp.eye[3], uniforms, mats);
+
+      root.scale.setScalar(sp.scale);
+      root.visible = false;
+      this.sharksGroup.add(root);
+
+      this.sharkItems.push({
+        id: sp.id,
+        root,
+        mats,
+        uniforms,
+        swimFreq: sp.swimFreq,
+        speed: sp.speed,
+        baseScale: sp.scale,
+        state: 'dormant',
+        dir: i % 2 === 0 ? 1 : -1,
+        x: 0,
+        y: 0,
+        z: -5.5,
+        baseY: 0,
+        bobAmp: 0.35 + (i % 3) * 0.16,
+        bobFreq: 0.24 + (i % 3) * 0.06,
+        phase: i * 1.35,
+        swimPhase: i * 1.6,
+        curYaw: 0,
+        curPitch: 0,
+        curRoll: 0,
+        fadeAlpha: 0,
+        lastHiddenSeq: i,
+      });
+    }
+
+    // Activate initial 4 patrolling sharks on calm non-overlapping lanes
+    const sharkLanes = [
+      { x: -4.2, y: 1.65, z: -4.6, dir: 1 },
+      { x: 3.6, y: -1.55, z: -6.2, dir: -1 },
+      { x: -1.4, y: -0.15, z: -7.6, dir: 1 },
+      { x: 6.2, y: 0.75, z: -8.6, dir: -1 },
+    ];
+    for (let s = 0; s < this.sharkTargetActive; s++) {
+      const it = this.sharkItems[s];
+      const lane = sharkLanes[s];
+      it.state = 'active';
+      it.dir = lane.dir;
+      it.x = lane.x;
+      it.baseY = lane.y;
+      it.y = lane.y;
+      it.z = lane.z;
+      it.curYaw = lane.dir > 0 ? 0 : Math.PI;
+      it.fadeAlpha = 1.0;
+      it.root.visible = true;
+    }
+
+    this.sharksGroup.visible = false;
+    this.scene.add(this.sharksGroup);
+  }
+
   // Helper: Organic free-wandering drift with smooth edge wrap + soft pairwise repulsion (strict zero overlap)
   _stepFreeWandering(items, dt, t, halfW, halfH, basePad, hasBgMoon, moonX, moonY) {
     const wrapW = halfW + 1.45;
@@ -16726,6 +18140,288 @@ export class DreamscapeEngine {
         hb.rightWingPivot.rotation.set(-wingSweep, wingTwist, 0.12);
         hb.leftWingPivot.rotation.set(wingSweep, -wingTwist, 0.12);
         hb.tailPivot.rotation.z = -0.22 + Math.sin(t * 4.5 + hb.phase) * 0.12;
+      }
+    }
+
+    // World 28: "Whales" — 6 Sculpted Cetacean Giants (3 active across staggered pelagic lanes)
+    const wWhales = this.worldWeights[28];
+    this.whalesGroup.visible = wWhales > 0.008;
+    if (this.whalesGroup.visible) {
+      const exitX = (9.6 * stageScaleX) + 3.2;
+      const laneYs = [-2.0, 0.05, 1.95];
+      const laneZs = [-4.8, -6.6, -8.3];
+
+      let activeCount = 0;
+      for (let i = 0; i < this.whaleItems.length; i++) {
+        const it = this.whaleItems[i];
+        if (it.state !== 'active') continue;
+
+        it.swimPhase += safeDt * it.swimFreq * Math.PI * 1.15;
+        it.uniforms.uSwimPhase.value = it.swimPhase;
+
+        const prevX = it.x;
+        const prevY = it.y;
+        const prevZ = it.z;
+
+        it.x += it.dir * it.speed * safeDt;
+        const nextY = it.baseY + Math.sin(t * it.bobFreq + it.phase) * it.bobAmp;
+        const nextZ = it.z + Math.cos(t * (it.bobFreq * 0.72) + it.phase) * 0.14 * safeDt;
+        it.y = nextY;
+        it.z = THREE.MathUtils.clamp(nextZ, -9.0, -4.2);
+
+        const vx = (it.x - prevX) / Math.max(safeDt, 0.008);
+        const vy = (it.y - prevY) / Math.max(safeDt, 0.008);
+        const vz = (it.z - prevZ) / Math.max(safeDt, 0.008);
+
+        // Gentle 3/4 scenic yaw bias so sculpted flanks, flippers & flukes read richly in 3D
+        const scenicVz = vz + (it.dir > 0 ? 0.14 : -0.14) * Math.sin(t * 0.22 + it.phase);
+        const targetYaw = Math.atan2(-scenicVz, vx);
+        let yd = targetYaw - it.curYaw;
+        while (yd > Math.PI) yd -= Math.PI * 2;
+        while (yd < -Math.PI) yd += Math.PI * 2;
+        it.curYaw += yd * (1.0 - Math.exp(-2.8 * safeDt));
+
+        const targetPitch = THREE.MathUtils.clamp(Math.atan2(vy, Math.hypot(vx, scenicVz) + 0.001) * 0.75, -0.35, 0.35);
+        it.curPitch = THREE.MathUtils.damp(it.curPitch, targetPitch, 3.0, safeDt);
+        const targetRoll = Math.sin(t * 0.28 + it.phase) * 0.14 + (it.dir > 0 ? -0.06 : 0.06);
+        it.curRoll = THREE.MathUtils.damp(it.curRoll, targetRoll, 2.5, safeDt);
+
+        it.root.position.set(it.x, it.y, it.z);
+        it.root.rotation.set(it.curRoll, it.curYaw, it.curPitch);
+
+        // Soft edge fade near entry/exit boundaries
+        const edgeDist = exitX - Math.abs(it.x);
+        it.fadeAlpha = THREE.MathUtils.clamp(edgeDist / 2.2, 0.0, 1.0);
+
+        if ((it.dir > 0 && it.x > exitX) || (it.dir < 0 && it.x < -exitX)) {
+          it.state = 'dormant';
+          it.root.visible = false;
+          this._whaleSpawnSeq += 1;
+          it.lastHiddenSeq = this._whaleSpawnSeq;
+        } else {
+          activeCount += 1;
+          const vis = wWhales * it.fadeAlpha;
+          for (let m = 0; m < it.mats.length; m++) {
+            const mt = it.mats[m];
+            mt.opacity = vis * (mt.userData.maxOp || 0.92);
+            mt.depthWrite = vis > 0.35;
+          }
+        }
+      }
+
+      // Rotate in the longest-rested whale variety on an open, well-separated depth lane
+      while (activeCount < this.whaleTargetActive) {
+        let pick = null;
+        for (let i = 0; i < this.whaleItems.length; i++) {
+          const cand = this.whaleItems[i];
+          if (cand.state === 'dormant' && (!pick || cand.lastHiddenSeq < pick.lastHiddenSeq)) {
+            pick = cand;
+          }
+        }
+        if (!pick) break;
+
+        // Pick the lane farthest vertically from currently active whales
+        let bestLane = 0;
+        let bestScore = -1;
+        for (let l = 0; l < laneYs.length; l++) {
+          let minSep = 99;
+          for (let i = 0; i < this.whaleItems.length; i++) {
+            const act = this.whaleItems[i];
+            if (act.state === 'active') {
+              minSep = Math.min(minSep, Math.abs(act.baseY - laneYs[l]));
+            }
+          }
+          if (minSep > bestScore) {
+            bestScore = minSep;
+            bestLane = l;
+          }
+        }
+
+        pick.state = 'active';
+        pick.dir = Math.random() < 0.5 ? 1 : -1;
+        pick.x = pick.dir > 0 ? -exitX + 0.35 : exitX - 0.35;
+        pick.baseY = laneYs[bestLane] + (Math.random() - 0.5) * 0.45;
+        pick.y = pick.baseY;
+        pick.z = laneZs[bestLane] + (Math.random() - 0.5) * 0.35;
+        pick.curYaw = pick.dir > 0 ? 0 : Math.PI;
+        pick.curPitch = 0;
+        pick.curRoll = 0;
+        pick.fadeAlpha = 0.02;
+        pick.root.position.set(pick.x, pick.y, pick.z);
+        pick.root.visible = true;
+        activeCount += 1;
+      }
+    }
+
+    // World 29: "Dolphins" — 6 Playful Oceanic & River Varieties in Curving Swell Arcs
+    const wDolphins = this.worldWeights[29];
+    this.dolphinsGroup.visible = wDolphins > 0.008;
+    if (this.dolphinsGroup.visible) {
+      const boundX = (9.2 * stageScaleX) + 2.4;
+
+      for (let i = 0; i < this.dolphinItems.length; i++) {
+        const dl = this.dolphinItems[i];
+        dl.swimPhase += safeDt * dl.swimFreq * Math.PI * 1.1;
+        dl.uniforms.uSwimPhase.value = dl.swimPhase;
+
+        const arcPhase = t * dl.arcFreq + dl.phase;
+        const prevY = dl.baseY + Math.sin(arcPhase - safeDt * dl.arcFreq) * dl.arcAmp;
+        const prevZ = dl.z + Math.cos((t - safeDt) * 0.32 + dl.phase) * 0.65;
+
+        dl.x += dl.dir * dl.speed * safeDt;
+        if (dl.dir > 0 && dl.x > boundX) {
+          dl.x = -boundX;
+        } else if (dl.dir < 0 && dl.x < -boundX) {
+          dl.x = boundX;
+        }
+
+        const curY = dl.baseY + Math.sin(arcPhase) * dl.arcAmp;
+        const curZ = dl.z + Math.cos(t * 0.32 + dl.phase) * 0.65;
+
+        const vx = dl.dir * dl.speed;
+        const vy = (curY - prevY) / Math.max(safeDt, 0.008);
+        const vz = (curZ - prevZ) / Math.max(safeDt, 0.008);
+
+        const targetYaw = Math.atan2(-vz, vx);
+        let yd = targetYaw - dl.curYaw;
+        while (yd > Math.PI) yd -= Math.PI * 2;
+        while (yd < -Math.PI) yd += Math.PI * 2;
+        dl.curYaw += yd * (1.0 - Math.exp(-5.0 * safeDt));
+
+        const targetPitch = THREE.MathUtils.clamp(Math.atan2(vy, Math.hypot(vx, vz) + 0.001) * 0.85, -0.58, 0.58);
+        dl.curPitch = THREE.MathUtils.damp(dl.curPitch, targetPitch, 5.2, safeDt);
+
+        // Signature graceful 360-degree axial barrel roll on Spinner Dolphin at arc crests!
+        if (dl.isSpinner) {
+          const crestWave = Math.sin(arcPhase);
+          if (crestWave > 0.25) {
+            dl.spinRoll += safeDt * 3.15;
+          } else {
+            const nearestTurn = Math.round(dl.spinRoll / (Math.PI * 2)) * Math.PI * 2;
+            dl.spinRoll = THREE.MathUtils.damp(dl.spinRoll, nearestTurn, 3.8, safeDt);
+          }
+          dl.curRoll = dl.spinRoll;
+        } else {
+          const bankTarget = Math.cos(arcPhase) * 0.22 * dl.dir + Math.sin(t * 0.7 + dl.phase) * 0.08;
+          dl.curRoll = THREE.MathUtils.damp(dl.curRoll, bankTarget, 4.0, safeDt);
+        }
+
+        dl.root.position.set(dl.x, curY, curZ);
+        dl.root.rotation.set(dl.curRoll, dl.curYaw, dl.curPitch);
+
+        const edgeFade = THREE.MathUtils.clamp((boundX - Math.abs(dl.x)) / 1.8, 0.0, 1.0);
+        const vis = wDolphins * edgeFade;
+        for (let m = 0; m < dl.mats.length; m++) {
+          const mt = dl.mats[m];
+          mt.opacity = vis * (mt.userData.maxOp || 0.93);
+          mt.depthWrite = vis > 0.35;
+        }
+      }
+    }
+
+    // World 30: "Sharks" — 6 Sculpted Apex & Gentle Pelagic Varieties (4 active patrols)
+    const wSharks = this.worldWeights[30];
+    this.sharksGroup.visible = wSharks > 0.008;
+    if (this.sharksGroup.visible) {
+      const exitX = (9.5 * stageScaleX) + 3.0;
+      const laneYs = [-2.05, -0.65, 0.75, 2.05];
+      const laneZs = [-4.6, -6.1, -7.5, -8.7];
+
+      let activeCount = 0;
+      for (let i = 0; i < this.sharkItems.length; i++) {
+        const sk = this.sharkItems[i];
+        if (sk.state !== 'active') continue;
+
+        sk.swimPhase += safeDt * sk.swimFreq * Math.PI * 1.15;
+        sk.uniforms.uSwimPhase.value = sk.swimPhase;
+
+        const prevX = sk.x;
+        const prevY = sk.y;
+        const prevZ = sk.z;
+
+        sk.x += sk.dir * sk.speed * safeDt;
+        sk.y = sk.baseY + Math.sin(t * sk.bobFreq + sk.phase) * sk.bobAmp;
+        sk.z = THREE.MathUtils.clamp(sk.z + Math.sin(t * 0.25 + sk.phase) * 0.18 * safeDt, -9.1, -4.2);
+
+        const vx = (sk.x - prevX) / Math.max(safeDt, 0.008);
+        const vy = (sk.y - prevY) / Math.max(safeDt, 0.008);
+        const vz = (sk.z - prevZ) / Math.max(safeDt, 0.008);
+
+        // Subtle deliberate predator heading sweep so Hammerhead T-head & Thresher tail read crisply
+        const patrolVz = vz + (sk.dir > 0 ? 0.16 : -0.16) * Math.cos(t * 0.26 + sk.phase);
+        const targetYaw = Math.atan2(-patrolVz, vx);
+        let yd = targetYaw - sk.curYaw;
+        while (yd > Math.PI) yd -= Math.PI * 2;
+        while (yd < -Math.PI) yd += Math.PI * 2;
+        sk.curYaw += yd * (1.0 - Math.exp(-3.4 * safeDt));
+
+        const targetPitch = THREE.MathUtils.clamp(Math.atan2(vy, Math.hypot(vx, patrolVz) + 0.001) * 0.65, -0.32, 0.32);
+        sk.curPitch = THREE.MathUtils.damp(sk.curPitch, targetPitch, 3.6, safeDt);
+        const targetRoll = Math.sin(t * 0.35 + sk.phase) * 0.12 - yd * 0.25;
+        sk.curRoll = THREE.MathUtils.damp(sk.curRoll, targetRoll, 3.2, safeDt);
+
+        sk.root.position.set(sk.x, sk.y, sk.z);
+        sk.root.rotation.set(sk.curRoll, sk.curYaw, sk.curPitch);
+
+        const edgeDist = exitX - Math.abs(sk.x);
+        sk.fadeAlpha = THREE.MathUtils.clamp(edgeDist / 2.0, 0.0, 1.0);
+
+        if ((sk.dir > 0 && sk.x > exitX) || (sk.dir < 0 && sk.x < -exitX)) {
+          sk.state = 'dormant';
+          sk.root.visible = false;
+          this._sharkSpawnSeq += 1;
+          sk.lastHiddenSeq = this._sharkSpawnSeq;
+        } else {
+          activeCount += 1;
+          const vis = wSharks * sk.fadeAlpha;
+          for (let m = 0; m < sk.mats.length; m++) {
+            const mt = sk.mats[m];
+            mt.opacity = vis * (mt.userData.maxOp || 0.92);
+            mt.depthWrite = vis > 0.35;
+          }
+        }
+      }
+
+      // Rotate in the longest-rested shark variety onto an open non-overlapping patrol lane
+      while (activeCount < this.sharkTargetActive) {
+        let pick = null;
+        for (let i = 0; i < this.sharkItems.length; i++) {
+          const cand = this.sharkItems[i];
+          if (cand.state === 'dormant' && (!pick || cand.lastHiddenSeq < pick.lastHiddenSeq)) {
+            pick = cand;
+          }
+        }
+        if (!pick) break;
+
+        let bestLane = 0;
+        let bestScore = -1;
+        for (let l = 0; l < laneYs.length; l++) {
+          let minSep = 99;
+          for (let i = 0; i < this.sharkItems.length; i++) {
+            const act = this.sharkItems[i];
+            if (act.state === 'active') {
+              minSep = Math.min(minSep, Math.abs(act.baseY - laneYs[l]));
+            }
+          }
+          if (minSep > bestScore) {
+            bestScore = minSep;
+            bestLane = l;
+          }
+        }
+
+        pick.state = 'active';
+        pick.dir = Math.random() < 0.5 ? 1 : -1;
+        pick.x = pick.dir > 0 ? -exitX + 0.35 : exitX - 0.35;
+        pick.baseY = laneYs[bestLane] + (Math.random() - 0.5) * 0.35;
+        pick.y = pick.baseY;
+        pick.z = laneZs[bestLane] + (Math.random() - 0.5) * 0.30;
+        pick.curYaw = pick.dir > 0 ? 0 : Math.PI;
+        pick.curPitch = 0;
+        pick.curRoll = 0;
+        pick.fadeAlpha = 0.02;
+        pick.root.position.set(pick.x, pick.y, pick.z);
+        pick.root.visible = true;
+        activeCount += 1;
       }
     }
   }
