@@ -181,7 +181,7 @@ syncUnitToggleAria();
  * Current Application Build Version (Updated with every release & feature update)
  * Format: v1.MMDDYYYY.HHmm (Eastern Time — America/New_York)
  */
-export const APP_BUILD_VERSION = 'v1.12232026.2158';
+export const APP_BUILD_VERSION = 'v1.12242026.0755';
 
 function formatBuildStamp() {
   return APP_BUILD_VERSION;
@@ -1627,33 +1627,68 @@ function preloadImage(url, timeoutMs = 5500) {
   });
 }
 
+const GALLERY_TX_CLASSES = ['tx-base', 'tx-prep', 'tx-enter', 'tx-leave', 'tx-wipe', 'tx-slide', 'tx-iris'];
+let galleryLayerCleanupTimer = null;
+let lastPickedGalleryTx = 'dissolve';
+
+function resolveGalleryTransitionStyle() {
+  const mode = secretSettings.galleryTransition || DEFAULT_GALLERY_TRANSITION;
+  if (mode !== 'random') return mode;
+  const pool = ['dissolve', 'wipe', 'slide', 'iris'];
+  const candidates = pool.filter((m) => m !== lastPickedGalleryTx);
+  const picked = candidates[Math.floor(Math.random() * candidates.length)] || 'dissolve';
+  lastPickedGalleryTx = picked;
+  return picked;
+}
+
 /**
- * Commit artwork to target layer, cross-fade buffers, update caption, and record seen ID
+ * Commit artwork to target layer with selected gallery transition (Dissolve, Wipe, Slide, Iris),
+ * update caption, and record seen ID
  */
 function commitLayerTransition(targetLayerKey, artwork, ratio) {
   applyArtworkToLayer(targetLayerKey, artwork, ratio);
   recordSeenArtwork(artwork.id);
 
-  if (targetLayerKey === 'a') {
-    if (layerAEl) {
-      layerAEl.classList.add('active');
-      layerAEl.setAttribute('aria-hidden', 'false');
+  if (galleryLayerCleanupTimer) {
+    clearTimeout(galleryLayerCleanupTimer);
+    galleryLayerCleanupTimer = null;
+  }
+
+  const incomingEl = targetLayerKey === 'a' ? layerAEl : layerBEl;
+  const outgoingEl = targetLayerKey === 'a' ? layerBEl : layerAEl;
+  activeLayer = targetLayerKey;
+
+  if (incomingEl) incomingEl.classList.remove(...GALLERY_TX_CLASSES);
+  if (outgoingEl) outgoingEl.classList.remove(...GALLERY_TX_CLASSES);
+
+  const txStyle = resolveGalleryTransitionStyle();
+
+  if (txStyle === 'dissolve' || !incomingEl || !outgoingEl) {
+    if (incomingEl) {
+      incomingEl.classList.add('active');
+      incomingEl.setAttribute('aria-hidden', 'false');
     }
-    if (layerBEl) {
-      layerBEl.classList.remove('active');
-      layerBEl.setAttribute('aria-hidden', 'true');
+    if (outgoingEl) {
+      outgoingEl.classList.remove('active');
+      outgoingEl.setAttribute('aria-hidden', 'true');
     }
-    activeLayer = 'a';
   } else {
-    if (layerBEl) {
-      layerBEl.classList.add('active');
-      layerBEl.setAttribute('aria-hidden', 'false');
+    // Keep outgoing layer stable beneath incoming GPU-composited transition
+    outgoingEl.classList.add('active', 'tx-base');
+    incomingEl.classList.remove('active');
+    incomingEl.classList.add(`tx-${txStyle}`, 'tx-prep');
+    incomingEl.setAttribute('aria-hidden', 'false');
+
+    // Commit starting pose before animating
+    void incomingEl.offsetWidth;
+
+    incomingEl.classList.remove('tx-prep');
+    incomingEl.classList.add('active', 'tx-enter');
+
+    if (txStyle === 'slide') {
+      outgoingEl.classList.remove('tx-base');
+      outgoingEl.classList.add('tx-slide', 'tx-leave');
     }
-    if (layerAEl) {
-      layerAEl.classList.remove('active');
-      layerAEl.setAttribute('aria-hidden', 'true');
-    }
-    activeLayer = 'b';
   }
 
   if (artCaptionEl) {
@@ -1666,7 +1701,20 @@ function commitLayerTransition(targetLayerKey, artwork, ratio) {
     updateArtworkHUD(artwork);
   }
 
-  setTimeout(() => {
+  if (isSecretModeOpen && !isDreamscapeMode) {
+    refreshSecretGalleryUI();
+  }
+
+  galleryLayerCleanupTimer = setTimeout(() => {
+    galleryLayerCleanupTimer = null;
+    if (outgoingEl) {
+      outgoingEl.classList.remove('active', ...GALLERY_TX_CLASSES);
+      outgoingEl.setAttribute('aria-hidden', 'true');
+    }
+    if (incomingEl) {
+      incomingEl.classList.remove(...GALLERY_TX_CLASSES);
+      incomingEl.classList.add('active');
+    }
     isTransitioning = false;
   }, 1600);
 }
@@ -1763,13 +1811,14 @@ async function transitionToNextArtwork(skipCount = 0) {
 }
 
 /**
- * Start Auto-Rotation Timer
+ * Start Auto-Rotation Timer (respects Director Controls gallery slide duration)
  */
 function startRotationCycle() {
   if (rotationTimer) clearInterval(rotationTimer);
+  const intervalMs = clampGalleryDurationSec(secretSettings.galleryDurationSec, DEFAULT_GALLERY_DURATION_SEC) * 1000;
   rotationTimer = setInterval(() => {
     transitionToNextArtwork();
-  }, ROTATION_INTERVAL_MS);
+  }, intervalMs);
 }
 
 let deckDealTimer = null;
@@ -2158,14 +2207,43 @@ function clampLayerSec(val, fallback) {
   return Math.min(300, Math.max(20, n));
 }
 
+const DEFAULT_HUD_MODE = 'mini';
+const DEFAULT_GALLERY_DURATION_SEC = Math.round(ROTATION_INTERVAL_MS / 1000);
+const DEFAULT_GALLERY_TRANSITION = 'dissolve';
+
 const HUD_MODE_HINTS = {
-  card: 'Classic right-hand frosted glass card',
   mini: 'Compact narrow card with light, un-bolded typography',
+  card: 'Classic right-hand frosted glass card',
   bar: 'Single-line top ribbon · Centers full 16:9 art framing',
   hidden: 'Fully hidden · Centers 16:9 framing & auto-hides cursor for OBS',
 };
 
-function normalizeHudMode(val, fallback = 'card') {
+const GALLERY_TX_HINTS = {
+  dissolve: 'Smooth cinematic crossfade',
+  wipe: 'Curtain wipe left to right',
+  slide: 'Graceful gallery glide',
+  iris: 'Radial circular bloom reveal',
+  random: 'Varies effect on every slide',
+};
+
+function clampGalleryDurationSec(val, fallback = DEFAULT_GALLERY_DURATION_SEC) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  const snapped = Math.round(n / 5) * 5;
+  return Math.min(300, Math.max(15, snapped));
+}
+
+function normalizeGalleryTransition(val, fallback = DEFAULT_GALLERY_TRANSITION) {
+  const s = String(val || '').trim().toLowerCase();
+  if (s === 'dissolve' || s === 'fade' || s === 'crossfade') return 'dissolve';
+  if (s === 'wipe' || s === 'curtain') return 'wipe';
+  if (s === 'slide' || s === 'swipe' || s === 'glide') return 'slide';
+  if (s === 'iris' || s === 'circle' || s === 'bloom') return 'iris';
+  if (s === 'random' || s === 'mix' || s === 'auto') return 'random';
+  return fallback;
+}
+
+function normalizeHudMode(val, fallback = DEFAULT_HUD_MODE) {
   const s = String(val || '').trim().toLowerCase();
   if (s === 'card' || s === 'classic' || s === '1' || s === 'true') return 'card';
   if (s === 'mini' || s === 'compact' || s === 'small') return 'mini';
@@ -2176,9 +2254,11 @@ function normalizeHudMode(val, fallback = 'card') {
 
 function loadSecretSettings() {
   const base = {
-    hudMode: 'card',
+    hudMode: DEFAULT_HUD_MODE,
     hideHud: false,
     hideCaption: false,
+    galleryDurationSec: DEFAULT_GALLERY_DURATION_SEC,
+    galleryTransition: DEFAULT_GALLERY_TRANSITION,
     timings: { ...DEFAULT_SECRET_TIMINGS },
   };
   try {
@@ -2187,12 +2267,18 @@ function loadSecretSettings() {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
         if (typeof parsed.hudMode === 'string') {
-          base.hudMode = normalizeHudMode(parsed.hudMode, 'card');
+          base.hudMode = normalizeHudMode(parsed.hudMode, DEFAULT_HUD_MODE);
         } else if (parsed.hideHud) {
           base.hudMode = 'hidden';
         }
         base.hideHud = base.hudMode === 'hidden';
         base.hideCaption = Boolean(parsed.hideCaption);
+        if (parsed.galleryDurationSec !== undefined) {
+          base.galleryDurationSec = clampGalleryDurationSec(parsed.galleryDurationSec, DEFAULT_GALLERY_DURATION_SEC);
+        }
+        if (typeof parsed.galleryTransition === 'string') {
+          base.galleryTransition = normalizeGalleryTransition(parsed.galleryTransition, DEFAULT_GALLERY_TRANSITION);
+        }
         if (parsed.timings && typeof parsed.timings === 'object') {
           for (const k of LAYER_KEYS) {
             base.timings[k] = clampLayerSec(parsed.timings[k], DEFAULT_SECRET_TIMINGS[k]);
@@ -2212,7 +2298,7 @@ function isFullFrameHudMode() {
   return secretSettings.hudMode === 'hidden' || secretSettings.hudMode === 'bar';
 }
 
-// Parse optional OBS Broadcast / HUD Layout URL parameters without mutating saved TV preferences
+// Parse optional OBS Broadcast / HUD Layout / Gallery URL parameters without mutating saved TV preferences
 try {
   const sp = new URLSearchParams(window.location.search);
   const cleanParam = sp.get('clean') === '1' || sp.get('clean') === 'true';
@@ -2231,6 +2317,12 @@ try {
   }
   if (sp.has('caption')) {
     secretSettings.hideCaption = sp.get('caption') === '0' || sp.get('caption') === 'false';
+  }
+  if (sp.has('slide')) {
+    secretSettings.galleryDurationSec = clampGalleryDurationSec(sp.get('slide'), secretSettings.galleryDurationSec);
+  }
+  if (sp.has('tx')) {
+    secretSettings.galleryTransition = normalizeGalleryTransition(sp.get('tx'), secretSettings.galleryTransition);
   }
   if (sp.has('dpr')) {
     const dprVal = Number(sp.get('dpr'));
@@ -2264,6 +2356,7 @@ function formatDurationLabel(totalSec) {
 const secretModeBtn = document.getElementById('secret-mode-btn');
 const secretModeHotspotBtn = document.getElementById('secret-mode-hotspot');
 const secretOverlayEl = document.getElementById('secret-mode-overlay');
+const secretOverlaySubtitleEl = document.getElementById('secret-overlay-subtitle');
 const secretCloseBtn = document.getElementById('secret-close-btn');
 const secretResumeBtn = document.getElementById('secret-resume-btn');
 const secretResetBtn = document.getElementById('secret-reset-btn');
@@ -2273,6 +2366,17 @@ const secretHudModeButtons = Array.from(document.querySelectorAll('[data-hud-mod
 const secretHideCaptionInput = document.getElementById('secret-hide-caption');
 const secretStageGalleryBtn = document.getElementById('secret-stage-gallery');
 const secretStageDreamscapeBtn = document.getElementById('secret-stage-dreamscape');
+const secretGallerySectionEl = document.getElementById('secret-gallery-section');
+const secretDreamscapeSectionEl = document.getElementById('secret-dreamscape-section');
+const secretGallerySliderEl = document.getElementById('secret-slider-gallery');
+const secretGalleryFillEl = document.getElementById('secret-gallery-slider-fill');
+const secretGalleryFadeEl = document.getElementById('secret-gallery-fade-zone');
+const secretGalleryDotEl = document.getElementById('secret-gallery-process-dot');
+const secretGalleryDurEl = document.getElementById('secret-gallery-duration');
+const secretGalleryQueueEl = document.getElementById('secret-gallery-queue');
+const secretGalleryNextBtn = document.getElementById('secret-gallery-next-btn');
+const secretGalleryTxHintEl = document.getElementById('secret-gallery-tx-hint');
+const secretGalleryTxButtons = Array.from(document.querySelectorAll('[data-gallery-tx]'));
 
 let isSecretModeOpen = false;
 let secretAnimRaf = 0;
@@ -2285,6 +2389,7 @@ const previewDotPhase = {
   atmos: 0.42,
   subject: 0.67,
   palette: 0.28,
+  gallery: 0.22,
 };
 
 function resetCursorIdleTimer() {
@@ -2303,7 +2408,7 @@ function resetCursorIdleTimer() {
 }
 
 function applySecretDisplayState() {
-  const mode = normalizeHudMode(secretSettings.hudMode, 'card');
+  const mode = normalizeHudMode(secretSettings.hudMode, DEFAULT_HUD_MODE);
   secretSettings.hudMode = mode;
   secretSettings.hideHud = mode === 'hidden';
 
@@ -2316,7 +2421,7 @@ function applySecretDisplayState() {
     btn.setAttribute('aria-pressed', String(btn.dataset.hudMode === mode));
   }
   if (secretHudModeHintEl) {
-    secretHudModeHintEl.textContent = HUD_MODE_HINTS[mode] || HUD_MODE_HINTS.card;
+    secretHudModeHintEl.textContent = HUD_MODE_HINTS[mode] || HUD_MODE_HINTS[DEFAULT_HUD_MODE];
   }
   if (secretHideCaptionInput) secretHideCaptionInput.checked = secretSettings.hideCaption;
   if (dreamscapeEngine) {
@@ -2325,12 +2430,86 @@ function applySecretDisplayState() {
   resetCursorIdleTimer();
 }
 
+function updateGallerySliderVisual(secValue) {
+  const sec = clampGalleryDurationSec(secValue, DEFAULT_GALLERY_DURATION_SEC);
+  const pct = ((sec - 15) / (300 - 15)) * 100;
+  if (secretGallerySliderEl && Number(secretGallerySliderEl.value) !== sec) {
+    secretGallerySliderEl.value = String(sec);
+  }
+  if (secretGalleryFillEl) {
+    secretGalleryFillEl.style.width = `${pct.toFixed(2)}%`;
+  }
+  if (secretGalleryDurEl) {
+    secretGalleryDurEl.textContent = formatDurationLabel(sec);
+  }
+  if (secretGalleryFadeEl) {
+    const fadePct = Math.min(24, Math.max(8, (1.6 / sec) * 100));
+    secretGalleryFadeEl.style.width = `${fadePct.toFixed(1)}%`;
+  }
+}
+
+function refreshSecretGalleryUI() {
+  updateGallerySliderVisual(secretSettings.galleryDurationSec);
+
+  const txMode = normalizeGalleryTransition(secretSettings.galleryTransition, DEFAULT_GALLERY_TRANSITION);
+  secretSettings.galleryTransition = txMode;
+  for (const btn of secretGalleryTxButtons) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.galleryTx === txMode));
+  }
+  if (secretGalleryTxHintEl) {
+    secretGalleryTxHintEl.textContent = GALLERY_TX_HINTS[txMode] || GALLERY_TX_HINTS[DEFAULT_GALLERY_TRANSITION];
+  }
+
+  if (secretGalleryQueueEl) {
+    secretGalleryQueueEl.textContent = '';
+    const currentArt = artworkQueue[currentQueueIndex];
+    const nextArt = artworkQueue.length > 1
+      ? artworkQueue[(currentQueueIndex + 1) % artworkQueue.length]
+      : null;
+
+    const activeSpan = document.createElement('span');
+    activeSpan.className = 'queue-active';
+    activeSpan.textContent = (currentArt && currentArt.title) || 'Curated Gallery';
+    secretGalleryQueueEl.appendChild(activeSpan);
+
+    if (nextArt && nextArt.title && nextArt.title !== (currentArt && currentArt.title)) {
+      const arrow = document.createElement('span');
+      arrow.className = 'queue-arrow';
+      arrow.textContent = '→';
+      secretGalleryQueueEl.appendChild(arrow);
+
+      const nextSpan = document.createElement('span');
+      nextSpan.className = 'queue-next';
+      nextSpan.textContent = nextArt.title;
+      secretGalleryQueueEl.appendChild(nextSpan);
+    }
+  }
+}
+
 function syncSecretStageButtons() {
   if (secretStageGalleryBtn) {
     secretStageGalleryBtn.setAttribute('aria-pressed', String(!isDreamscapeMode));
   }
   if (secretStageDreamscapeBtn) {
     secretStageDreamscapeBtn.setAttribute('aria-pressed', String(isDreamscapeMode));
+  }
+  if (secretGallerySectionEl) {
+    secretGallerySectionEl.hidden = isDreamscapeMode;
+  }
+  if (secretDreamscapeSectionEl) {
+    secretDreamscapeSectionEl.hidden = !isDreamscapeMode;
+  }
+  if (secretOverlaySubtitleEl) {
+    secretOverlaySubtitleEl.textContent = isDreamscapeMode
+      ? 'Theater paused & dimmed · Live broadcast & polyrhythm timings'
+      : 'Theater paused & dimmed · Artwork slide duration & transition style';
+  }
+  if (isSecretModeOpen) {
+    if (isDreamscapeMode) {
+      refreshSecretLayerUI(false);
+    } else {
+      refreshSecretGalleryUI();
+    }
   }
 }
 
@@ -2414,23 +2593,30 @@ function tickSecretProcessDots(nowMs) {
   const dt = secretAnimLastMs ? Math.min((nowMs - secretAnimLastMs) / 1000, 0.1) : 0.016;
   secretAnimLastMs = nowMs;
 
-  // Time-lapsed polyrhythmic visualization (8x real speed so the 4 overlapping dots visibly glide
-  // in exact relative proportion to their independent 20s..300s slide-bar durations)
+  // Time-lapsed progress visualization so active slide/layer bars visibly reflect their durations
   const PREVIEW_SPEED_MULT = 8.0;
 
-  for (const key of LAYER_KEYS) {
-    const durSec = Math.max(20, secretSettings.timings[key]);
-    previewDotPhase[key] = (previewDotPhase[key] + (dt * PREVIEW_SPEED_MULT) / durSec) % 1.0;
+  if (isDreamscapeMode) {
+    for (const key of LAYER_KEYS) {
+      const durSec = Math.max(20, secretSettings.timings[key]);
+      previewDotPhase[key] = (previewDotPhase[key] + (dt * PREVIEW_SPEED_MULT) / durSec) % 1.0;
 
-    const fadeRatio = key === 'palette' ? 0.20 : 0.16;
-    const fadeSec = Math.min(Math.max(durSec * fadeRatio, 4), Math.min(28, durSec * 0.42));
-    const holdFrac = Math.max(0.55, 1.0 - fadeSec / durSec);
+      const fadeRatio = key === 'palette' ? 0.20 : 0.16;
+      const fadeSec = Math.min(Math.max(durSec * fadeRatio, 4), Math.min(28, durSec * 0.42));
+      const holdFrac = Math.max(0.55, 1.0 - fadeSec / durSec);
 
-    const dotEl = document.querySelector(`[data-process-dot="${key}"]`);
-    if (dotEl) {
-      dotEl.style.left = `${(previewDotPhase[key] * 100).toFixed(2)}%`;
-      dotEl.classList.toggle('in-fade', previewDotPhase[key] >= holdFrac);
+      const dotEl = document.querySelector(`[data-process-dot="${key}"]`);
+      if (dotEl) {
+        dotEl.style.left = `${(previewDotPhase[key] * 100).toFixed(2)}%`;
+        dotEl.classList.toggle('in-fade', previewDotPhase[key] >= holdFrac);
+      }
     }
+  } else if (secretGalleryDotEl) {
+    const durSec = Math.max(15, secretSettings.galleryDurationSec || DEFAULT_GALLERY_DURATION_SEC);
+    previewDotPhase.gallery = (previewDotPhase.gallery + (dt * PREVIEW_SPEED_MULT) / durSec) % 1.0;
+    const holdFrac = Math.max(0.75, 1.0 - Math.max(1.6 / durSec, 0.08));
+    secretGalleryDotEl.style.left = `${(previewDotPhase.gallery * 100).toFixed(2)}%`;
+    secretGalleryDotEl.classList.toggle('in-fade', previewDotPhase.gallery >= holdFrac);
   }
 
   secretAnimRaf = requestAnimationFrame(tickSecretProcessDots);
@@ -2455,6 +2641,7 @@ function openSecretMode() {
 
   applySecretDisplayState();
   syncSecretStageButtons();
+  refreshSecretGalleryUI();
   refreshSecretLayerUI(true);
 
   secretAnimLastMs = performance.now();
@@ -2549,7 +2736,7 @@ function setupSecretModeControls() {
 
   for (const btn of secretHudModeButtons) {
     btn.addEventListener('click', () => {
-      const nextMode = normalizeHudMode(btn.dataset.hudMode, 'card');
+      const nextMode = normalizeHudMode(btn.dataset.hudMode, DEFAULT_HUD_MODE);
       secretSettings.hudMode = nextMode;
       secretSettings.hideHud = nextMode === 'hidden';
       saveSecretSettings();
@@ -2565,7 +2752,33 @@ function setupSecretModeControls() {
     });
   }
 
-  // Independent slide bars for all 4 layers
+  // Art Gallery Slide Duration & Transition Mode controls
+  if (secretGallerySliderEl) {
+    secretGallerySliderEl.addEventListener('input', () => {
+      const val = clampGalleryDurationSec(secretGallerySliderEl.value, DEFAULT_GALLERY_DURATION_SEC);
+      secretSettings.galleryDurationSec = val;
+      updateGallerySliderVisual(val);
+      saveSecretSettings();
+    });
+  }
+
+  if (secretGalleryNextBtn) {
+    secretGalleryNextBtn.addEventListener('click', () => {
+      previewDotPhase.gallery = 0;
+      transitionToNextArtwork();
+    });
+  }
+
+  for (const btn of secretGalleryTxButtons) {
+    btn.addEventListener('click', () => {
+      const nextTx = normalizeGalleryTransition(btn.dataset.galleryTx, DEFAULT_GALLERY_TRANSITION);
+      secretSettings.galleryTransition = nextTx;
+      saveSecretSettings();
+      refreshSecretGalleryUI();
+    });
+  }
+
+  // Independent slide bars for all 4 Dreamscape layers
   for (const key of LAYER_KEYS) {
     const slider = document.querySelector(`[data-layer-slider="${key}"]`);
     if (slider) {
@@ -2597,12 +2810,15 @@ function setupSecretModeControls() {
 
   if (secretResetBtn) {
     secretResetBtn.addEventListener('click', () => {
-      secretSettings.hudMode = 'card';
+      secretSettings.hudMode = DEFAULT_HUD_MODE;
       secretSettings.hideHud = false;
       secretSettings.hideCaption = false;
+      secretSettings.galleryDurationSec = DEFAULT_GALLERY_DURATION_SEC;
+      secretSettings.galleryTransition = DEFAULT_GALLERY_TRANSITION;
       secretSettings.timings = { ...DEFAULT_SECRET_TIMINGS };
       saveSecretSettings();
       applySecretDisplayState();
+      refreshSecretGalleryUI();
       if (dreamscapeEngine) {
         dreamscapeEngine.setLayerTimings(secretSettings.timings);
       }

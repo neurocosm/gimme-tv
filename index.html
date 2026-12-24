@@ -22,7 +22,7 @@
 
   <link rel="stylesheet" href="./style.css">
 </head>
-<body>
+<body class="hud-mode-mini">
   <!-- Dual-Buffer Artwork Stage (Section 2.1 of Architecture Guide) -->
   <main id="stage" aria-label="Ambient Artwork Stage">
     <!-- Buffer Layer A (Populated synchronously on boot with randomized starter) -->
@@ -186,7 +186,7 @@
 
       <!-- 6. Build Versioning Stamp & PWA Controls -->
       <footer class="hud-footer">
-        <button id="hud-build-stamp" class="build-stamp-btn" title="Tap to check for updates" aria-label="Version. Tap to check for updates">v1.12232026.2158</button>
+        <button id="hud-build-stamp" class="build-stamp-btn" title="Tap to check for updates" aria-label="Version. Tap to check for updates">v1.12242026.0755</button>
         <button id="pwa-install-btn" class="pwa-install-btn" title="Install Gimme TV as PWA" style="display: none;">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -228,7 +228,7 @@
           <span class="secret-live-dot" aria-hidden="true"></span>
           <div>
             <h2 id="secret-overlay-title" class="secret-title">DIRECTOR CONTROLS</h2>
-            <p class="secret-subtitle">Theater paused &amp; dimmed · Live broadcast &amp; polyrhythm timings</p>
+            <p id="secret-overlay-subtitle" class="secret-subtitle">Theater paused &amp; dimmed · Artwork slide duration &amp; transition style</p>
           </div>
         </div>
         <div class="secret-header-actions">
@@ -250,11 +250,11 @@
         <div class="secret-toggle-card secret-hud-layout-card">
           <div class="secret-toggle-copy">
             <span class="secret-toggle-name">Weather &amp; Time HUD</span>
-            <span id="secret-hud-mode-hint" class="secret-toggle-hint">Classic right-hand frosted glass card</span>
+            <span id="secret-hud-mode-hint" class="secret-toggle-hint">Compact narrow card with light, un-bolded typography</span>
           </div>
           <div class="secret-hud-picker" role="group" aria-label="Weather and Time HUD Layout">
-            <button class="secret-hud-seg" type="button" data-hud-mode="card" aria-pressed="true">Classic</button>
-            <button class="secret-hud-seg" type="button" data-hud-mode="mini" aria-pressed="false">Mini</button>
+            <button class="secret-hud-seg" type="button" data-hud-mode="mini" aria-pressed="true">Mini</button>
+            <button class="secret-hud-seg" type="button" data-hud-mode="card" aria-pressed="false">Classic</button>
             <button class="secret-hud-seg" type="button" data-hud-mode="bar" aria-pressed="false">Top Bar</button>
             <button class="secret-hud-seg" type="button" data-hud-mode="hidden" aria-pressed="false">Hidden</button>
           </div>
@@ -272,10 +272,75 @@
         </label>
       </section>
 
-      <!-- 4 Polyrhythmic Layer Timing Slide Bars + Live Animated Process Dots -->
-      <section class="secret-layers-section" aria-label="Dreamscape Layer Timings">
+      <!-- Art Gallery Controls (Visible only when Art Gallery stage is active) -->
+      <section id="secret-gallery-section" class="secret-gallery-section" aria-label="Art Gallery Controls">
         <div class="secret-section-head">
-          <span class="secret-section-label">LAYER CYCLE TIMINGS</span>
+          <span class="secret-section-label">ART GALLERY CONTROLS</span>
+          <span class="secret-legend">
+            <span class="secret-legend-dot secret-legend-dot-gallery"></span>
+            Slideshow timing &amp; transition effect
+          </span>
+        </div>
+
+        <div class="secret-gallery-grid">
+          <!-- Slide Duration Card -->
+          <div class="secret-layer-row" data-layer-key="gallery">
+            <div class="secret-layer-top">
+              <div class="secret-layer-heading">
+                <span class="secret-layer-order">TIMING</span>
+                <span class="secret-layer-name">Slide Duration</span>
+              </div>
+              <div class="secret-layer-right">
+                <span id="secret-gallery-duration" class="secret-layer-duration">3m 00s</span>
+                <button id="secret-gallery-next-btn" class="secret-layer-next-btn" type="button" title="Advance to next artwork">Next →</button>
+              </div>
+            </div>
+            <div id="secret-gallery-queue" class="secret-layer-queue">
+              <span class="queue-active">—</span>
+            </div>
+            <div class="secret-slider-shell">
+              <div class="secret-slider-track">
+                <div id="secret-gallery-slider-fill" class="secret-slider-fill"></div>
+                <div id="secret-gallery-fade-zone" class="secret-slider-fade-zone"></div>
+                <span id="secret-gallery-process-dot" class="secret-process-dot" aria-hidden="true"></span>
+              </div>
+              <input
+                id="secret-slider-gallery"
+                class="secret-range-input"
+                type="range"
+                min="15"
+                max="300"
+                step="5"
+                value="180"
+                aria-label="Art Gallery slide duration in seconds"
+              />
+            </div>
+          </div>
+
+          <!-- Transition Style Card -->
+          <div class="secret-layer-row secret-transition-card">
+            <div class="secret-layer-top">
+              <div class="secret-layer-heading">
+                <span class="secret-layer-order">EFFECT</span>
+                <span class="secret-layer-name">Transition Mode</span>
+              </div>
+              <span id="secret-gallery-tx-hint" class="secret-tx-hint">Smooth cinematic crossfade</span>
+            </div>
+            <div class="secret-tx-picker" role="group" aria-label="Art Gallery Transition Mode">
+              <button class="secret-hud-seg" type="button" data-gallery-tx="dissolve" aria-pressed="true">Dissolve</button>
+              <button class="secret-hud-seg" type="button" data-gallery-tx="wipe" aria-pressed="false">Wipe</button>
+              <button class="secret-hud-seg" type="button" data-gallery-tx="slide" aria-pressed="false">Slide</button>
+              <button class="secret-hud-seg" type="button" data-gallery-tx="iris" aria-pressed="false">Iris</button>
+              <button class="secret-hud-seg" type="button" data-gallery-tx="random" aria-pressed="false">Random</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4 Polyrhythmic Layer Timing Slide Bars (Visible only when Dreamscape stage is active) -->
+      <section id="secret-dreamscape-section" class="secret-layers-section" aria-label="Dreamscape Layer Timings" hidden>
+        <div class="secret-section-head">
+          <span class="secret-section-label">DREAMSCAPE LAYER TIMINGS</span>
           <span class="secret-legend">
             <span class="secret-legend-dot"></span>
             Animated overlay process preview

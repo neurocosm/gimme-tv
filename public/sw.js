@@ -6,7 +6,7 @@
  * redirects, and PWA standalone launches on Smart TVs, tablets, and phones never loop.
  */
 
-const BUILD_VERSION = 'v1.12232026.2158';
+const BUILD_VERSION = 'v1.12242026.0755';
 const SHELL_CACHE = `gimme-tv-shell-${BUILD_VERSION}`;
 
 const SHELL_ASSETS = [
