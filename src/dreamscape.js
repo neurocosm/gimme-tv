@@ -8598,6 +8598,66 @@ export class DreamscapeEngine {
     };
     const nautilusTigerTex = createNautilusTex();
 
+    // Authentic Weathered Oceanic Abalone Exterior Texture (coastal sea-teal, slate-bronze, pearl growth bands)
+    const abaloneOuterTex = createShellAlbedoTex(
+      ['#ccf0ea', '#449e9c', '#22747c', '#164c58'],
+      (a) => `rgba(14, 58, 68, ${a})`,
+      (a) => `rgba(38, 86, 82, ${a * 0.85})`,
+      (a) => `rgba(204, 250, 244, ${a})`,
+      'rgba(32, 118, 118, 0.28)'
+    );
+
+    // Authentic Oceanic Sea-Jade & Turquoise Crowned Murex Texture (luminous blue-green aqua, deep teal bands & seafoam spine crests)
+    const murexTealTex = createShellAlbedoTex(
+      ['#d2f7f2', '#38b2ac', '#147b86', '#0d4e5c'],
+      (a) => `rgba(10, 52, 64, ${a})`,
+      (a) => `rgba(18, 92, 96, ${a * 0.90})`,
+      (a) => `rgba(214, 254, 248, ${a})`,
+      'rgba(20, 124, 126, 0.34)'
+    );
+
+    // Iridescent Paua / Abalone Mother-of-Pearl Interior Texture (swirling peacock turquoise, sapphire, amethyst & seafoam)
+    const createAbaloneNacreTex = () => {
+      const aCanvas = document.createElement('canvas');
+      aCanvas.width = 256;
+      aCanvas.height = 256;
+      const aCtx = aCanvas.getContext('2d');
+      const aGrad = aCtx.createLinearGradient(0, 0, 256, 256);
+      aGrad.addColorStop(0.0, '#14b8a6');
+      aGrad.addColorStop(0.24, '#38bdf8');
+      aGrad.addColorStop(0.48, '#818cf8');
+      aGrad.addColorStop(0.72, '#c084fc');
+      aGrad.addColorStop(0.88, '#2dd4bf');
+      aGrad.addColorStop(1.0, '#67e8f9');
+      aCtx.fillStyle = aGrad;
+      aCtx.fillRect(0, 0, 256, 256);
+
+      // Silky flowing iridescent nacre bands across the abalone bowl
+      for (let i = 0; i < 18; i++) {
+        aCtx.beginPath();
+        const y0 = (i / 18) * 256;
+        aCtx.moveTo(0, y0);
+        for (let x = 0; x <= 256; x += 16) {
+          const wave = Math.sin(x * 0.045 + i * 0.9) * 14 + Math.cos(x * 0.022 - i * 0.5) * 8;
+          aCtx.lineTo(x, y0 + wave);
+        }
+        aCtx.strokeStyle = i % 3 === 0
+          ? 'rgba(103, 232, 249, 0.26)'
+          : i % 3 === 1
+            ? 'rgba(192, 132, 252, 0.24)'
+            : 'rgba(110, 231, 183, 0.25)';
+        aCtx.lineWidth = 6;
+        aCtx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(aCanvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = maxAniso;
+      tex.needsUpdate = true;
+      this._ownedTextures.push(tex);
+      return tex;
+    };
+    const abaloneNacreTex = createAbaloneNacreTex();
+
     // 2. Procedural silky iridescent mother-of-pearl nacre interior texture
     const nCanvas = document.createElement('canvas');
     nCanvas.width = 256;
@@ -8645,7 +8705,22 @@ export class DreamscapeEngine {
       makeOuterShellMat(tawnyClamTex, '#ecd2b4', false),
       makeOuterShellMat(roseConchTex, '#e8c4b8', true),
       makeOuterShellMat(nautilusTigerTex, '#f4e4d2', false),
+      makeOuterShellMat(abaloneOuterTex, '#a6ece4', false),
+      makeOuterShellMat(murexTealTex, '#9beee6', false),
     ];
+
+    this.abaloneInnerMat = new THREE.MeshStandardMaterial({
+      map: abaloneNacreTex,
+      color: 0xd8fbff,
+      emissive: 0x2dd4bf,
+      emissiveIntensity: 0.36,
+      roughness: 0.14,
+      metalness: 0.44,
+      side: THREE.BackSide,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    });
 
     this.shellInnerMat = new THREE.MeshStandardMaterial({
       map: shellNacreTex,
@@ -8891,10 +8966,152 @@ export class DreamscapeEngine {
       return g;
     };
 
+    // Species E: Sculpted Iridescent Abalone / Paua Ear Shell (asymmetrical coastal bowl with spiral beak & rim pores)
+    const buildAbaloneShellGeo = () => {
+      const uSegs = 48; // around rim
+      const vSegs = 22; // apex to outer margin
+      const verts = [];
+      const uvs = [];
+      const indices = [];
+
+      for (let j = 0; j <= vSegs; j++) {
+        const v = j / vSegs; // 0 = offset spiral beak/apex, 1 = outer undulating ear rim
+        for (let i = 0; i <= uSegs; i++) {
+          const u = i / uSegs;
+          const theta = u * Math.PI * 2.0;
+
+          // Asymmetric ear-shell silhouette (offset apex flaring into a wide gently scalloped coastal bowl)
+          const rimWave = 1.0 + 0.048 * Math.sin(theta * 5.0 - 0.6) * v + 0.024 * Math.cos(theta * 11.0) * v;
+          const rimX = Math.cos(theta) * 1.18 * rimWave;
+          const rimY = Math.sin(theta) * 0.84 * rimWave * (1.0 + 0.12 * Math.cos(theta - 0.4));
+          const apexX = -0.44;
+          const apexY = -0.18;
+
+          const radialEase = Math.pow(v, 0.90);
+          const x = apexX + (rimX - apexX) * radialEase;
+          const y = apexY + (rimY - apexY) * radialEase;
+
+          // Arched dorsal shell back + sweeping spiral ribs + concentric growth steps + 6 signature respiratory pores
+          const dome = Math.cos(v * Math.PI * 0.5) * 0.38 * (1.0 + 0.14 * Math.cos(theta - 0.55));
+          const spiralRibs = Math.sin(theta * 9.0 - v * 6.5) * 0.022 * Math.sin(v * Math.PI);
+          const growthSteps = Math.sin(v * 20.0 * Math.PI) * 0.011 * v;
+
+          // Row of 6 sculpted raised respiratory pore rims arcing along the upper-front ridge
+          let poreBump = 0.0;
+          if (v > 0.52 && v < 0.88 && theta > 0.10 && theta < 1.65) {
+            for (let pIdx = 0; pIdx < 6; pIdx++) {
+              const pTheta = 0.24 + pIdx * 0.24;
+              const pV = 0.72 - pIdx * 0.015;
+              const dT = (theta - pTheta) / 0.068;
+              const dV = (v - pV) / 0.068;
+              const dist2 = dT * dT + dV * dV;
+              if (dist2 < 4.0) {
+                poreBump += (Math.exp(-dist2 * 0.85) * 0.055 - Math.exp(-dist2 * 3.8) * 0.042);
+              }
+            }
+          }
+
+          const lipCurl = Math.pow(v, 3.0) * 0.045 * Math.sin(theta * 2.0 + 0.5);
+          const z = Math.max(-0.04, dome + spiralRibs + growthSteps + poreBump + lipCurl);
+
+          verts.push(x, y, z);
+          uvs.push(u, v);
+        }
+      }
+
+      const row = uSegs + 1;
+      for (let j = 0; j < vSegs; j++) {
+        for (let i = 0; i < uSegs; i++) {
+          const a = j * row + i;
+          const b = j * row + (i + 1);
+          const c = (j + 1) * row + (i + 1);
+          const d = (j + 1) * row + i;
+          // Outward CCW winding: (+v radial) x (+u CCW tangent) = +Z convex dorsal normal
+          indices.push(a, d, b, b, d, c);
+        }
+      }
+
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      g.setIndex(indices);
+      g.computeVertexNormals();
+      return g;
+    };
+
+    // Species F: Sculpted Sea-Jade Crowned Murex / Spiny Turban Shell (plump stepped whorls with 3 sculpted frilled spine varices)
+    const buildCrownedMurexGeo = () => {
+      const uSegs = 96; // along 3.25 whorls
+      const vSegs = 26; // around whorl cross-section
+      const maxTurns = 3.25;
+      const verts = [];
+      const uvs = [];
+      const indices = [];
+
+      for (let i = 0; i <= uSegs; i++) {
+        const u = i / uSegs; // 0 = crowned spire tip, 1 = wide plump body whorl & flared lip
+        const theta = u * maxTurns * Math.PI * 2.0;
+        const axisY = -0.82 + Math.pow(u, 1.28) * 1.48;
+        const coilR = 0.03 + Math.pow(u, 1.45) * 0.46;
+        const tubeR = 0.025 + Math.pow(u, 1.38) * 0.50;
+        const flare = u > 0.86 ? 1.0 + Math.pow((u - 0.86) / 0.14, 2.0) * 0.34 : 1.0;
+
+        const cx = Math.cos(theta) * coilR;
+        const cz = Math.sin(theta) * coilR;
+        const rx = Math.cos(theta);
+        const rz = Math.sin(theta);
+
+        // Iconic 3-column murex frilled varices (sculpted winged ribs spaced 120 deg apart along the spiral)
+        const varix = Math.pow(Math.max(0.0, Math.cos(theta * 3.0)), 6.0) * Math.pow(u, 0.55);
+
+        for (let j = 0; j <= vSegs; j++) {
+          const v = j / vSegs;
+          const phi = v * Math.PI * 2.0;
+          const cosP = Math.cos(phi);
+          const sinP = Math.sin(phi);
+
+          // Spiral cords + graceful outward-flaring coastal crown spines along each varix shoulder
+          const spiralCord = 1.0 + 0.046 * Math.sin(phi * 9.0);
+          const outerHalf = Math.max(0.0, cosP * 0.82 + 0.25);
+          const spineLobes = Math.pow(Math.max(0.0, Math.sin(phi * 3.0 + 0.75)), 3.0);
+          const crownSpine = 1.0 + varix * outerHalf * (0.28 + 0.62 * spineLobes);
+
+          const rr = tubeR * flare * spiralCord * crownSpine;
+          const px = cx + rx * cosP * rr;
+          const py = axisY + sinP * rr * 0.92 + varix * spineLobes * 0.06 * u;
+          const pz = cz + rz * cosP * rr;
+
+          verts.push(px, py, pz);
+          uvs.push(v, u);
+        }
+      }
+
+      const row = vSegs + 1;
+      for (let i = 0; i < uSegs; i++) {
+        for (let j = 0; j < vSegs; j++) {
+          const a = i * row + j;
+          const b = (i + 1) * row + j;
+          const c = (i + 1) * row + (j + 1);
+          const d = i * row + (j + 1);
+          // Outward CCW winding around the spiral whorl tube
+          indices.push(a, d, b, b, d, c);
+        }
+      }
+
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      g.setIndex(indices);
+      g.computeVertexNormals();
+      return g;
+    };
+
     const scallopGeo = buildScallopValveGeo();
     const clamGeo = buildClamValveGeo();
     const conchGeo = buildSpiralConchGeo();
     const nautilusGeo = buildNautilusShellGeo();
+    const abaloneGeo = buildAbaloneShellGeo();
+    const murexGeo = buildCrownedMurexGeo();
     const pearlGeo = new THREE.SphereGeometry(0.115, 14, 12);
 
     // Helper: Assemble a hinged bivalve (upper + lower valve pivoting cleanly around hinge X-axis + inner pearl)
@@ -8943,13 +9160,31 @@ export class DreamscapeEngine {
       return { root, topHinge: null, botHinge: null };
     };
 
-    // 4 Widely Separated Sculpted Coastal Seashell Species in 4 distinct quadrants (Sunset-Coral Scallop,
-    // Tawny-Sienna Cockle Clam, Mahogany-Rose Spiral Conch & Tiger-Striped Chambered Nautilus)
+    const createAbalone = (outerMat) => {
+      const root = new THREE.Group();
+      const outerMesh = new THREE.Mesh(abaloneGeo, outerMat);
+      const innerMesh = new THREE.Mesh(abaloneGeo, this.abaloneInnerMat);
+      root.add(outerMesh, innerMesh);
+      return { root, topHinge: null, botHinge: null };
+    };
+
+    const createMurex = (outerMat) => {
+      const root = new THREE.Group();
+      const outerMesh = new THREE.Mesh(murexGeo, outerMat);
+      const innerMesh = new THREE.Mesh(murexGeo, this.abaloneInnerMat);
+      root.add(outerMesh, innerMesh);
+      return { root, topHinge: null, botHinge: null };
+    };
+
+    // 6 Evenly Spaced Sculpted Coastal Seashell Species orbiting counterclockwise in a balanced 6-point ring
+    // (2 distinct oceanic blue-green shapes — Abalone & Crowned Murex — placed opposite each other across the ring)
     const heroSpecs = [
-      { kind: 'scallop',  matIdx: 0, scale: 1.76, ox: -5.45, oy:  2.15, oz:  0.65, phase: 0.0, spinX:  0.07, spinY:  0.15, spinZ:  0.04, breatheFreq: 0.30, maxOpen: 0.68 },
-      { kind: 'clam',     matIdx: 1, scale: 1.66, ox:  4.65, oy: -2.05, oz: -0.75, phase: 1.8, spinX:  0.08, spinY: -0.13, spinZ:  0.05, breatheFreq: 0.26, maxOpen: 0.62 },
-      { kind: 'conch',    matIdx: 2, scale: 1.78, ox: -4.15, oy: -2.25, oz: -1.35, phase: 3.5, spinX:  0.06, spinY:  0.17, spinZ: -0.07, breatheFreq: 0.0,  maxOpen: 0.0  },
-      { kind: 'nautilus', matIdx: 3, scale: 1.48, ox:  2.35, oy:  2.05, oz: -0.55, phase: 5.1, spinX: -0.06, spinY: -0.14, spinZ:  0.05, breatheFreq: 0.0,  maxOpen: 0.0  },
+      { kind: 'scallop',  matIdx: 0, scale: 1.66, orbitAngle: (0 / 6) * Math.PI * 2 + 0.25, oz:  0.65, phase: 0.0, spinX:  0.07, spinY:  0.16, spinZ:  0.05, breatheFreq: 0.30, maxOpen: 0.68 },
+      { kind: 'abalone',  matIdx: 4, scale: 1.56, orbitAngle: (1 / 6) * Math.PI * 2 + 0.25, oz:  0.35, phase: 1.1, spinX:  0.08, spinY:  0.14, spinZ: -0.06, breatheFreq: 0.0,  maxOpen: 0.0  },
+      { kind: 'conch',    matIdx: 2, scale: 1.68, orbitAngle: (2 / 6) * Math.PI * 2 + 0.25, oz: -1.10, phase: 2.2, spinX:  0.06, spinY:  0.18, spinZ: -0.07, breatheFreq: 0.0,  maxOpen: 0.0  },
+      { kind: 'clam',     matIdx: 1, scale: 1.58, orbitAngle: (3 / 6) * Math.PI * 2 + 0.25, oz: -0.60, phase: 3.3, spinX:  0.08, spinY: -0.14, spinZ:  0.05, breatheFreq: 0.26, maxOpen: 0.62 },
+      { kind: 'murex',    matIdx: 5, scale: 1.56, orbitAngle: (4 / 6) * Math.PI * 2 + 0.25, oz:  0.45, phase: 4.4, spinX: -0.07, spinY:  0.17, spinZ:  0.06, breatheFreq: 0.0,  maxOpen: 0.0  },
+      { kind: 'nautilus', matIdx: 3, scale: 1.44, orbitAngle: (5 / 6) * Math.PI * 2 + 0.25, oz: -0.55, phase: 5.5, spinX: -0.06, spinY: -0.15, spinZ:  0.06, breatheFreq: 0.0,  maxOpen: 0.0  },
     ];
     for (let i = 0; i < heroSpecs.length; i++) {
       const sp = heroSpecs[i];
@@ -8960,7 +9195,11 @@ export class DreamscapeEngine {
           ? createBivalve(clamGeo, outerMat, true)
           : sp.kind === 'conch'
             ? createConch(outerMat)
-            : createNautilus(outerMat);
+            : sp.kind === 'nautilus'
+              ? createNautilus(outerMat)
+              : sp.kind === 'abalone'
+                ? createAbalone(outerMat)
+                : createMurex(outerMat);
       built.root.scale.setScalar(sp.scale);
       this.seashellGroup.add(built.root);
       this.seashellHeroes.push({ ...built, ...sp });
@@ -17967,20 +18206,25 @@ export class DreamscapeEngine {
       this.dandDriftCapMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // World 17: Drifting Ribbed Seashells (4 widely spaced natural coastal shell species in separate quadrants)
+    // World 17: Drifting Ribbed Seashells (5 sculpted coastal shell species orbiting counterclockwise while spinning on their own)
     const wShells = this.worldWeights[17];
     this.seashellGroup.visible = wShells > 0.008;
     if (this.seashellGroup.visible) {
       const anch = this._getWorldAnchor(17);
       const solidDepth = wShells > 0.48;
 
-      // Preserve each shell's natural coastal coloration (coral, tawny-sienna, mahogany-rose, tiger nautilus) softly harmonized by active palette
+      // Preserve each shell's natural coastal coloration (coral, tawny-sienna, mahogany-rose, tiger nautilus, oceanic abalone & sea-jade murex)
       for (let m = 0; m < this.shellVariantMats.length; m++) {
         const v = this.shellVariantMats[m];
         v.mat.opacity = wShells * 0.92;
         v.mat.depthWrite = solidDepth;
         v.mat.color.copy(v.baseColor).lerp(this._curRim, 0.12);
-        v.mat.emissive.copy(this._curKey).multiplyScalar(0.14);
+        if (m >= 4) {
+          // Give both blue-green oceanic shells (Abalone & Crowned Murex) a subtle sea-teal luminous glow
+          v.mat.emissive.setHex(0x14b8a6).lerp(this._curKey, 0.22).multiplyScalar(0.24);
+        } else {
+          v.mat.emissive.copy(this._curKey).multiplyScalar(0.14);
+        }
       }
 
       this.shellInnerMat.opacity = wShells * 0.94;
@@ -17988,26 +18232,39 @@ export class DreamscapeEngine {
       this.shellInnerMat.color.copy(this._whiteColor).lerp(this._curRim, 0.24);
       this.shellInnerMat.emissive.copy(this._curAccent).lerp(this._eclipseGold, 0.45).multiplyScalar(0.28);
 
+      if (this.abaloneInnerMat) {
+        this.abaloneInnerMat.opacity = wShells * 0.96;
+        this.abaloneInnerMat.depthWrite = solidDepth;
+        this.abaloneInnerMat.color.setHex(0xd8fbff).lerp(this._curRim, 0.18);
+        this.abaloneInnerMat.emissive.setHex(0x2dd4bf).lerp(this._curAccent, 0.35).multiplyScalar(0.36);
+      }
+
       this.shellPearlMat.opacity = wShells * 0.96;
       this.shellPearlMat.depthWrite = solidDepth;
       this.shellPearlMat.emissive.copy(this._eclipseGold).lerp(this._whiteColor, 0.45);
 
-      const baseX = anch.x * 0.30;
-      const baseY = anch.y * 0.28;
-      const baseZ = -7.4 + Math.sin(t * 0.040) * 1.1;
+      const baseX = anch.x * 0.24;
+      const baseY = anch.y * 0.22;
+      const baseZ = -7.4 + Math.sin(t * 0.040) * 0.95;
 
-      // 4 Large Sculpted Shells spaced far apart in 4 distinct quadrants with gentle constrained sway (zero crowding)
+      // 6 Sculpted Coastal Shells gliding smoothly counterclockwise in a wide, zero-overlap widescreen ellipse
+      // while each shell spins freely on its own 3D axes
+      const orbitRx = 6.55 * stageScaleX;
+      const orbitRy = 3.65;
+      const orbitSpeed = 0.085; // positive angle in XY (+X right, +Y up) = true counterclockwise rotation
       for (let i = 0; i < this.seashellHeroes.length; i++) {
         const h = this.seashellHeroes[i];
+        const ang = h.orbitAngle + t * orbitSpeed;
+        const rBreath = 1.0 + Math.sin(t * 0.11 + h.phase) * 0.055;
         h.root.position.set(
-          baseX + h.ox * stageScaleX + Math.sin(t * 0.085 + h.phase) * 0.46,
-          baseY + h.oy + Math.cos(t * 0.095 + h.phase) * 0.32,
-          baseZ + h.oz + Math.sin(t * 0.065 + h.phase) * 0.50
+          baseX + Math.cos(ang) * orbitRx * rBreath + Math.sin(t * 0.085 + h.phase) * 0.24,
+          baseY + Math.sin(ang) * orbitRy * rBreath + Math.cos(t * 0.095 + h.phase) * 0.20,
+          baseZ + h.oz * 0.55 + Math.sin(ang + h.phase * 0.5) * 1.15
         );
         h.root.rotation.set(
           t * h.spinX + h.phase,
           t * h.spinY + h.phase * 0.7,
-          Math.sin(t * 0.14 + h.phase) * 0.36 + t * h.spinZ * 0.35
+          Math.sin(t * 0.14 + h.phase) * 0.36 + t * h.spinZ * 0.45
         );
         if (h.topHinge && h.botHinge) {
           const openAng = 0.12 + (0.5 + 0.5 * Math.sin(t * h.breatheFreq + h.phase)) * h.maxOpen;
