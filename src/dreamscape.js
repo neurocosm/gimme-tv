@@ -211,6 +211,7 @@ const SHADER_WORLDS = [
   { id: 22, key: 'peeledPaint', noun: 'Patina', realm: 'abstract', aquatic: false },
   { id: 23, key: 'mainframeBokeh', noun: 'Relay', realm: 'science', aquatic: false },
   { id: 24, key: 'splatterVortex', noun: 'Seasons', isSpectralVortex: true, realm: 'space', aquatic: false },
+  { id: 25, key: 'heartVortex', noun: 'Heartflow', isHeartVortex: true, realm: 'abstract', aquatic: false },
 ];
 
 // Layer 2: Atmosphere — Middle Environmental Layer Keys (0..13)
@@ -2025,6 +2026,240 @@ const BACKDROP_FRAGMENT_SHADER = `
     return col * 0.90;
   }
 
+  // Helper: Exact smooth organic heart signed distance field (visual center shifted to origin, lobes at +-0.25, +0.20)
+  float sdHeartArt(vec2 hp) {
+    vec2 q = hp + vec2(0.0, 0.54);
+    q.x = abs(q.x);
+    if (q.y + q.x > 1.0) {
+      return sqrt(dot(q - vec2(0.25, 0.75), q - vec2(0.25, 0.75))) - 0.35355339;
+    }
+    vec2 m = q - vec2(0.5 * max(q.x + q.y, 0.0));
+    vec2 c = q - vec2(0.0, 1.0);
+    return sqrt(min(dot(c, c), dot(m, m))) * sign(q.x - q.y);
+  }
+
+  // Helper: 4 Curated Painting-Inspired Palettes for World 25 (Heartflow)
+  // 0 = Sunburst Carnival, 1 = Midnight Halo (bold dark navy/charcoal stroke), 2 = Orchid Pulse, 3 = Turquoise & Amber
+  void getHeartVortexPalette(
+    float idx,
+    out vec3 cGround,
+    out vec3 cWashWarm,
+    out vec3 cWashCool,
+    out vec3 cCore,
+    out vec3 cAccent,
+    out vec3 cStroke,
+    out float strokeAmt
+  ) {
+    if (idx < 0.5) {
+      // 0: Sunburst Carnival — warm lemon-peach center, strawberry crimson & magenta wash, cerulean turquoise arcs
+      cGround   = vec3(0.16, 0.09, 0.22);
+      cWashWarm = vec3(0.84, 0.20, 0.36);
+      cWashCool = vec3(0.14, 0.56, 0.68);
+      cCore     = vec3(0.95, 0.80, 0.38);
+      cAccent   = vec3(0.92, 0.44, 0.22);
+      cStroke   = vec3(0.28, 0.08, 0.24);
+      strokeAmt = 0.18;
+    } else if (idx < 1.5) {
+      // 1: Midnight Halo — luminous pale-gold core embraced by bold Prussian-navy/charcoal calligraphic sweep
+      cGround   = vec3(0.09, 0.15, 0.22);
+      cWashWarm = vec3(0.76, 0.16, 0.24);
+      cWashCool = vec3(0.10, 0.38, 0.48);
+      cCore     = vec3(0.94, 0.86, 0.54);
+      cAccent   = vec3(0.88, 0.46, 0.16);
+      cStroke   = vec3(0.03, 0.05, 0.12);
+      strokeAmt = 0.92;
+    } else if (idx < 2.5) {
+      // 2: Orchid Pulse — velvety royal purple & luminous fuchsia spirals with canary-gold & sky-cerulean wash
+      cGround   = vec3(0.14, 0.06, 0.24);
+      cWashWarm = vec3(0.86, 0.16, 0.56);
+      cWashCool = vec3(0.28, 0.52, 0.84);
+      cCore     = vec3(0.94, 0.82, 0.34);
+      cAccent   = vec3(0.56, 0.18, 0.72);
+      cStroke   = vec3(0.14, 0.04, 0.22);
+      strokeAmt = 0.26;
+    } else {
+      // 3: Turquoise & Amber — sunlit golden-ochre, coral-rose & olive-emerald sweeps interlaced with aqua ribbons
+      cGround   = vec3(0.10, 0.18, 0.16);
+      cWashWarm = vec3(0.80, 0.28, 0.34);
+      cWashCool = vec3(0.14, 0.68, 0.68);
+      cCore     = vec3(0.92, 0.78, 0.32);
+      cAccent   = vec3(0.46, 0.60, 0.24);
+      cStroke   = vec3(0.08, 0.22, 0.26);
+      strokeAmt = 0.22;
+    }
+  }
+
+  // Helper: Soft hand-painted concentric spiral ring (non-overlapping companion motif)
+  vec3 paintSpiralRing(
+    vec2 p,
+    vec2 center,
+    float radius,
+    float spinDir,
+    float rt,
+    vec2 marbleVec,
+    vec3 colOuter,
+    vec3 colInner,
+    vec3 colEye,
+    vec3 colStroke,
+    float strokeAmt,
+    vec3 baseCol
+  ) {
+    vec2 d = p - center;
+    float r = length(d);
+    if (r > radius * 1.45) return baseCol;
+
+    float nr = r / radius;
+    float ang = atan(d.y, d.x);
+    // Gentle organic hand-painted wobble + silky marble advection
+    float wobble = (fbm2(vec2(ang * 2.2, nr * 2.4) + marbleVec * 0.9) - 0.5) * 0.14;
+    float rW = max(0.001, nr + wobble);
+
+    float spiralPhase = ang * spinDir + rW * 13.5 - rt * 0.24 * spinDir;
+    float rings = 0.5 + 0.5 * sin(spiralPhase + marbleVec.x * 2.2);
+    float bristle = 0.5 + 0.5 * sin(ang * 16.0 * spinDir + rW * 24.0 + marbleVec.y * 3.5);
+    float mask = smoothstep(1.18, 0.36, rW) * (0.68 + 0.32 * rings);
+
+    vec3 ringPigment = mix(colOuter, colInner, smoothstep(0.95, 0.28, rW));
+    ringPigment = mix(ringPigment, colEye, exp(-rW * rW * 5.2) * 0.78);
+    // Delicate dry-brush ring outline
+    float arcStroke = smoothstep(0.62, 0.92, rings) * smoothstep(1.08, 0.55, rW) * smoothstep(0.18, 0.45, rW);
+    ringPigment = mix(ringPigment, colStroke, arcStroke * (0.14 + 0.38 * strokeAmt) * (0.65 + 0.35 * bristle));
+
+    return mix(baseCol, ringPigment, mask * 0.72);
+  }
+
+  // World 25: Heartflow — Expressionist Spiral-Heart Marbled Pigment Wash
+  // Combines silky double-domain-warped fluid marbling, sweeping curved bristle arcs, a poised hero spiral-heart
+  // with twin curling lobe vortices, and strictly non-overlapping companion spiral rings & mini-heart across 4 themes.
+  vec3 renderHeartVortex(vec2 p, float breathPool, float t) {
+    float rt = uTime;
+
+    // 1. Smoothly cycle through all 4 painting-inspired palettes (~32s per theme with silky crossfade)
+    float cyc = mod(rt / 32.0, 4.0);
+    float idxA = floor(cyc);
+    float idxB = mod(idxA + 1.0, 4.0);
+    float palMix = smoothstep(0.56, 1.0, fract(cyc));
+
+    vec3 aGnd, aWarm, aCool, aCore, aAcc, aStr;
+    vec3 bGnd, bWarm, bCool, bCore, bAcc, bStr;
+    float aStrAmt, bStrAmt;
+    getHeartVortexPalette(idxA, aGnd, aWarm, aCool, aCore, aAcc, aStr, aStrAmt);
+    getHeartVortexPalette(idxB, bGnd, bWarm, bCool, bCore, bAcc, bStr, bStrAmt);
+
+    vec3 cGround   = mix(aGnd,  bGnd,  palMix);
+    vec3 cWashWarm = mix(aWarm, bWarm, palMix);
+    vec3 cWashCool = mix(aCool, bCool, palMix);
+    vec3 cCore     = mix(aCore, bCore, palMix);
+    vec3 cAccent   = mix(aAcc,  bAcc,  palMix);
+    vec3 cStroke   = mix(aStr,  bStr,  palMix);
+    float strokeAmt = mix(aStrAmt, bStrAmt, palMix);
+
+    // 2. Unified Silky "Washy" Fluid-Marble Canvas (calm, subtle flowing oil/watercolor advection)
+    vec2 mq = p * 0.92;
+    vec2 mw1 = vec2(
+      fbm(mq * 1.15 + vec2(rt * 0.016, -rt * 0.012)),
+      fbm(mq * 1.15 + vec2(-rt * 0.014, rt * 0.018) + 3.9)
+    );
+    vec2 mw2 = vec2(
+      fbm(mq * 1.55 + mw1 * 2.05 + vec2(rt * 0.010, 5.7)),
+      fbm(mq * 1.55 + mw1 * 2.05 + vec2(8.6, -rt * 0.011))
+    );
+    float marble = fbm(mq * 1.28 + mw2 * 1.85);
+    float marbleVein = 0.5 + 0.5 * sin(marble * 9.5 + mw1.x * 3.8 - rt * 0.08);
+
+    // Base unified marbled wash across the full widescreen canvas
+    vec3 col = mix(cGround, cWashCool, smoothstep(0.24, 0.76, marble) * 0.72);
+    col = mix(col, cWashWarm, smoothstep(0.42, 0.88, mw2.x) * 0.52);
+    col = mix(col, cAccent, smoothstep(0.55, 0.92, marbleVein * mw2.y) * 0.36);
+
+    // Subtle canvas weave & soft translucent wash grain
+    float canvasTooth = (hash21(floor(p * 185.0)) - 0.5) * 0.055;
+    float softMist = fbm2(p * 2.6 + mw1 * 1.2);
+
+    // 3. HERO SPIRAL-HEART (Poised slightly left-of-center with generous open breathing room)
+    vec2 heroCenter = vec2(-0.14 + sin(rt * 0.07) * 0.035, -0.02 + cos(rt * 0.055) * 0.025);
+    float heroTilt = 0.14 + sin(rt * 0.06) * 0.035;
+    float heroBreath = 1.0 + sin(rt * 0.16) * 0.028;
+    vec2 hp = ((p - heroCenter) * rot(heroTilt)) / (0.90 * heroBreath);
+
+    // Gently marble-warp the heart field so edges bleed like wet pigment rather than rigid vectors
+    vec2 heartWarp = (mw2 - 0.5) * 0.11 + (mw1 - 0.5) * 0.055;
+    float dHeart = sdHeartArt(hp + heartWarp);
+    float dHeartClean = sdHeartArt(hp + heartWarp * 0.55);
+
+    // Radiating sweeping concentric bristle halo wrapping around the hero heart
+    float heroAng = atan(hp.y, hp.x);
+    float haloBand = exp(-max(dHeart, 0.0) * 2.45) * smoothstep(-0.08, 0.22, dHeart);
+    float sweepArc = 0.5 + 0.5 * sin(dHeart * 15.5 - rt * 0.22 + heroAng * 1.0 + mw1.y * 2.6);
+    float bristleComb = 0.5 + 0.5 * sin(heroAng * 22.0 + dHeart * 34.0 + mw2.x * 4.2);
+    vec3 haloPigment = mix(cWashWarm, cAccent, smoothstep(0.25, 0.82, sweepArc));
+    haloPigment = mix(haloPigment, cWashCool, smoothstep(0.55, 0.95, 0.5 + 0.5 * sin(heroAng * 2.0 - dHeart * 7.0 + rt * 0.09)) * 0.58);
+    haloPigment = mix(haloPigment, cCore, smoothstep(0.68, 0.98, sweepArc * bristleComb) * 0.28);
+    col = mix(col, haloPigment, haloBand * (0.48 + 0.34 * sweepArc) * (0.82 + 0.18 * bristleComb));
+
+    // Soft glowing marbled interior of the hero heart
+    float insideMask = smoothstep(0.11, -0.09, dHeart);
+    // Twin counter-rotating lobe vortices curling inside left (-0.25, +0.20) & right (+0.25, +0.20) lobes
+    vec2 lobeL = hp - vec2(-0.24, 0.19);
+    vec2 lobeR = hp - vec2(0.24, 0.19);
+    float rL = length(lobeL);
+    float rR = length(lobeR);
+    float swirlL = 0.5 + 0.5 * sin(atan(lobeL.y, lobeL.x) * 2.0 + rL * 18.0 - rt * 0.26 + mw1.x * 2.0);
+    float swirlR = 0.5 + 0.5 * sin(-atan(lobeR.y, lobeR.x) * 2.0 + rR * 18.0 - rt * 0.24 + mw1.y * 2.0);
+    float lobePattern = mix(swirlL, swirlR, smoothstep(-0.12, 0.12, hp.x));
+    float lobeGlow = exp(-rL * rL * 7.5) + exp(-rR * rR * 7.5);
+
+    vec3 innerCol = mix(cWashWarm, cCore, smoothstep(0.0, -0.34, dHeart) * 0.72 + marble * 0.22);
+    innerCol = mix(innerCol, cWashCool, smoothstep(0.58, 0.94, lobePattern) * 0.36 * smoothstep(-0.28, -0.02, dHeart));
+    innerCol = mix(innerCol, cAccent, smoothstep(0.35, 0.85, marbleVein) * 0.28);
+    // Warm luminous moonlit core right in the heart's cradling center (strongest in Midnight Halo & Sunburst)
+    float coreCenter = exp(-dot(hp - vec2(0.0, -0.04), hp - vec2(0.0, -0.04)) * 7.8);
+    innerCol = mix(innerCol, cCore, clamp(coreCenter * 0.82 + lobeGlow * 0.24, 0.0, 0.90));
+    col = mix(col, innerCol, insideMask * 0.90);
+
+    // Expressive sweeping calligraphic heart brushstroke (dramatic Prussian-navy/charcoal in Midnight Halo,
+    // soft translucent painterly contour in the other 3 softer luminous themes)
+    float cleftAccent = exp(-dot(hp - vec2(0.0, 0.42), hp - vec2(0.0, 0.42)) * 9.5);
+    float strokeWidth = 0.036 + 0.022 * (0.5 + 0.5 * sin(heroAng * 2.0 + 0.7)) + cleftAccent * 0.016;
+    float bristleSplit = 0.74 + 0.26 * sin(heroAng * 38.0 + dHeartClean * 65.0 + mw1.x * 5.0);
+    float mainStroke = exp(-pow(dHeartClean / strokeWidth, 2.0)) * bristleSplit;
+    // Feathered secondary sweeping tail curling softly inward from the cleft
+    float innerTail = exp(-pow((dHeartClean + 0.09) / 0.028, 2.0)) * smoothstep(-0.2, 0.55, hp.y) * 0.55;
+    float totalStroke = clamp((mainStroke + innerTail * (0.5 + 0.5 * softMist)) * strokeAmt, 0.0, 0.94);
+    col = mix(col, cStroke, totalStroke);
+
+    // 4. NON-OVERLAPPING COMPANION MINI-HEART (Lower-left pocket, well clear of the hero heart!)
+    vec2 miniCenter = vec2(-1.24 + sin(rt * 0.065 + 1.4) * 0.03, -0.40 + cos(rt * 0.05 + 0.8) * 0.025);
+    vec2 mp = ((p - miniCenter) * rot(-0.18 + cos(rt * 0.05) * 0.03)) / 0.34;
+    if (length(mp) < 1.35) {
+      float dMini = sdHeartArt(mp + heartWarp * 0.75);
+      float miniInside = smoothstep(0.14, -0.10, dMini);
+      float miniHalo = exp(-max(dMini, 0.0) * 3.4) * 0.42;
+      vec3 miniCol = mix(cWashCool, cWashWarm, 0.55 + 0.45 * sin(mp.x * 2.6 + marble * 4.0));
+      miniCol = mix(miniCol, cCore, exp(-dot(mp, mp) * 4.2) * 0.65);
+      col = mix(col, mix(cAccent, cWashWarm, 0.5), miniHalo * 0.65);
+      col = mix(col, miniCol, miniInside * 0.84);
+      float miniOutline = exp(-pow(dMini / 0.055, 2.0)) * (0.22 + 0.55 * strokeAmt);
+      col = mix(col, cStroke, miniOutline * 0.82);
+    }
+
+    // 5. THREE WELL-SEPARATED COMPANION SPIRAL RINGS (Distinct open quadrants — zero overlap!)
+    vec2 sp1 = vec2(0.98 + cos(rt * 0.06 + 0.5) * 0.035, 0.44 + sin(rt * 0.05) * 0.025);
+    col = paintSpiralRing(p, sp1, 0.29, 1.0, rt, mw2, cWashCool, cWashWarm, cCore, cStroke, strokeAmt, col);
+
+    vec2 sp2 = vec2(1.12 + sin(rt * 0.055 + 2.3) * 0.03, -0.46 + cos(rt * 0.062) * 0.025);
+    col = paintSpiralRing(p, sp2, 0.25, -1.0, rt, mw1, cWashWarm, cAccent, cCore, cStroke, strokeAmt, col);
+
+    vec2 sp3 = vec2(-1.20 + cos(rt * 0.05 + 4.1) * 0.03, 0.48 + sin(rt * 0.058) * 0.025);
+    col = paintSpiralRing(p, sp3, 0.22, 1.0, rt, mw2, cAccent, cWashCool, cCore, cStroke, strokeAmt, col);
+
+    // 6. Soft painterly breath & gentle TV-safe ceiling so Layer 2/3 shine cleanly above
+    col *= (0.86 + 0.16 * breathPool) * (1.0 + canvasTooth);
+    // Soft highlight rolloff preserves rich pigment saturation without white glare
+    col = col / (1.0 + col * 0.16);
+    return col * 0.92;
+  }
+
   vec3 sampleWorld(float id, vec2 pHorizon, vec2 pRadial, float breathPool, float t) {
     // Radial / organic focal worlds bloom off-center from multiple asynchronous breathing focal spots
     float radialBreath = 0.64 + 0.46 * breathPool;
@@ -2055,7 +2290,8 @@ const BACKDROP_FRAGMENT_SHADER = `
     if (id < 21.5) return renderUkiyoeWaves(pHorizon, t) * horizonBreath;
     if (id < 22.5) return renderPeeledPaint(pHorizon, t) * horizonBreath;
     if (id < 23.5) return renderMainframeBokeh(pHorizon, breathPool, t) * (0.86 + 0.22 * breathPool);
-    return renderSplatterVortex(pHorizon, breathPool, t) * (0.88 + 0.18 * breathPool);
+    if (id < 24.5) return renderSplatterVortex(pHorizon, breathPool, t) * (0.88 + 0.18 * breathPool);
+    return renderHeartVortex(pHorizon, breathPool, t);
   }
 
   void main() {
@@ -15705,16 +15941,17 @@ export class DreamscapeEngine {
     const modeName = MODE_NAMES[this.modeNameIdx % MODE_NAMES.length];
 
     // Prefer the active Layer 3 Subject noun unless Open Vista is shining solo;
-    // when World 24 (Seasons) is active, show 'Seasons' + active Layer 3 descriptor
+    // when dedicated multi-theme backdrops (Seasons / Heartflow) are active, display their signature theme name
     const noun = world3dMeta.id === 5 ? shaderMeta.noun : world3dMeta.noun;
-    const subtitle = shaderMeta.isSpectralVortex
-      ? (world3dMeta.id === 5 ? 'Seasons' : `Seasons · ${noun}`)
+    const dedicatedName = shaderMeta.isSpectralVortex ? 'Seasons' : (shaderMeta.isHeartVortex ? 'Heartflow' : null);
+    const subtitle = dedicatedName
+      ? (world3dMeta.id === 5 ? dedicatedName : `${dedicatedName} · ${noun}`)
       : `${pal.mood} ${noun}`;
     const key = `${modeName}|${subtitle}`;
 
     if (force || key !== this.lastTitleKey) {
       this.lastTitleKey = key;
-      this.onTitleChange({ modeName, subtitle, paletteName: shaderMeta.isSpectralVortex ? 'Seasons' : pal.name });
+      this.onTitleChange({ modeName, subtitle, paletteName: dedicatedName || pal.name });
     }
   }
 
@@ -15724,8 +15961,9 @@ export class DreamscapeEngine {
     const world3dMeta = THREE_WORLDS[this.subjectClock.current.world3d];
     const shaderMeta = SHADER_WORLDS[this.canvasClock.current.shader];
     const noun = world3dMeta.id === 5 ? shaderMeta.noun : world3dMeta.noun;
-    const subtitle = shaderMeta.isSpectralVortex
-      ? (world3dMeta.id === 5 ? 'Seasons' : `Seasons · ${noun}`)
+    const dedicatedName = shaderMeta.isSpectralVortex ? 'Seasons' : (shaderMeta.isHeartVortex ? 'Heartflow' : null);
+    const subtitle = dedicatedName
+      ? (world3dMeta.id === 5 ? dedicatedName : `${dedicatedName} · ${noun}`)
       : `${pal.mood} ${noun}`;
     return { modeName, subtitle };
   }
