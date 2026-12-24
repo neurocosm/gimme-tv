@@ -181,7 +181,7 @@ syncUnitToggleAria();
  * Current Application Build Version (Updated with every release & feature update)
  * Format: v1.MMDDYYYY.HHmm (Eastern Time — America/New_York)
  */
-export const APP_BUILD_VERSION = 'v1.12222026.2015';
+export const APP_BUILD_VERSION = 'v1.12232026.2102';
 
 function formatBuildStamp() {
   return APP_BUILD_VERSION;
@@ -2077,7 +2077,7 @@ async function setDreamscapeMode(enabled, persist = true) {
         dreamscapeEngine = new DreamscapeEngine(dreamscapeStageEl, {
           onTitleChange: updateDreamscapeTitleUI,
           layerTimings: secretSettings.timings,
-          fullFrame: secretSettings.hideHud,
+          fullFrame: isFullFrameHudMode(),
           maxDpr: obsMaxDpr,
         });
         if (!isSecretModeOpen) {
@@ -2095,7 +2095,7 @@ async function setDreamscapeMode(enabled, persist = true) {
       }
       isDreamscapeLoading = false;
     } else if (dreamscapeEngine) {
-      dreamscapeEngine.setFullFrameMode(secretSettings.hideHud);
+      dreamscapeEngine.setFullFrameMode(isFullFrameHudMode());
       dreamscapeEngine.setLayerTimings(secretSettings.timings);
       if (!isSecretModeOpen) {
         dreamscapeEngine.start();
@@ -2158,8 +2158,25 @@ function clampLayerSec(val, fallback) {
   return Math.min(300, Math.max(20, n));
 }
 
+const HUD_MODE_HINTS = {
+  card: 'Classic right-hand frosted glass card',
+  mini: 'Compact narrow card with light, un-bolded typography',
+  bar: 'Single-line top ribbon · Centers full 16:9 art framing',
+  hidden: 'Fully hidden · Centers 16:9 framing & auto-hides cursor for OBS',
+};
+
+function normalizeHudMode(val, fallback = 'card') {
+  const s = String(val || '').trim().toLowerCase();
+  if (s === 'card' || s === 'classic' || s === '1' || s === 'true') return 'card';
+  if (s === 'mini' || s === 'compact' || s === 'small') return 'mini';
+  if (s === 'bar' || s === 'top' || s === 'topbar' || s === 'ribbon') return 'bar';
+  if (s === 'hidden' || s === 'hide' || s === 'off' || s === '0' || s === 'false') return 'hidden';
+  return fallback;
+}
+
 function loadSecretSettings() {
   const base = {
+    hudMode: 'card',
     hideHud: false,
     hideCaption: false,
     timings: { ...DEFAULT_SECRET_TIMINGS },
@@ -2169,7 +2186,12 @@ function loadSecretSettings() {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
-        base.hideHud = Boolean(parsed.hideHud);
+        if (typeof parsed.hudMode === 'string') {
+          base.hudMode = normalizeHudMode(parsed.hudMode, 'card');
+        } else if (parsed.hideHud) {
+          base.hudMode = 'hidden';
+        }
+        base.hideHud = base.hudMode === 'hidden';
         base.hideCaption = Boolean(parsed.hideCaption);
         if (parsed.timings && typeof parsed.timings === 'object') {
           for (const k of LAYER_KEYS) {
@@ -2186,20 +2208,26 @@ const secretSettings = loadSecretSettings();
 let bootForceLiveMode = false;
 let obsMaxDpr = 1.5;
 
-// Parse optional OBS Broadcast URL parameters without mutating saved TV preferences
+function isFullFrameHudMode() {
+  return secretSettings.hudMode === 'hidden' || secretSettings.hudMode === 'bar';
+}
+
+// Parse optional OBS Broadcast / HUD Layout URL parameters without mutating saved TV preferences
 try {
   const sp = new URLSearchParams(window.location.search);
   const cleanParam = sp.get('clean') === '1' || sp.get('clean') === 'true';
   const liveParam = cleanParam || sp.get('live') === '1' || sp.get('broadcast') === '1';
   if (liveParam) {
     bootForceLiveMode = true;
+    secretSettings.hudMode = 'hidden';
     secretSettings.hideHud = true;
   }
   if (cleanParam) {
     secretSettings.hideCaption = true;
   }
   if (sp.has('hud')) {
-    secretSettings.hideHud = sp.get('hud') === '0' || sp.get('hud') === 'false';
+    secretSettings.hudMode = normalizeHudMode(sp.get('hud'), secretSettings.hudMode);
+    secretSettings.hideHud = secretSettings.hudMode === 'hidden';
   }
   if (sp.has('caption')) {
     secretSettings.hideCaption = sp.get('caption') === '0' || sp.get('caption') === 'false';
@@ -2220,6 +2248,7 @@ try {
 
 function saveSecretSettings() {
   try {
+    secretSettings.hideHud = secretSettings.hudMode === 'hidden';
     localStorage.setItem(SECRET_SETTINGS_STORAGE_KEY, JSON.stringify(secretSettings));
   } catch (_err) {}
 }
@@ -2239,7 +2268,8 @@ const secretCloseBtn = document.getElementById('secret-close-btn');
 const secretResumeBtn = document.getElementById('secret-resume-btn');
 const secretResetBtn = document.getElementById('secret-reset-btn');
 const secretCopyObsBtn = document.getElementById('secret-copy-obs-btn');
-const secretHideHudInput = document.getElementById('secret-hide-hud');
+const secretHudModeHintEl = document.getElementById('secret-hud-mode-hint');
+const secretHudModeButtons = Array.from(document.querySelectorAll('[data-hud-mode]'));
 const secretHideCaptionInput = document.getElementById('secret-hide-caption');
 const secretStageGalleryBtn = document.getElementById('secret-stage-gallery');
 const secretStageDreamscapeBtn = document.getElementById('secret-stage-dreamscape');
@@ -2263,9 +2293,9 @@ function resetCursorIdleTimer() {
     clearTimeout(cursorIdleTimer);
     cursorIdleTimer = null;
   }
-  if (secretSettings.hideHud && !isSecretModeOpen) {
+  if (secretSettings.hudMode === 'hidden' && !isSecretModeOpen) {
     cursorIdleTimer = setTimeout(() => {
-      if (secretSettings.hideHud && !isSecretModeOpen) {
+      if (secretSettings.hudMode === 'hidden' && !isSecretModeOpen) {
         document.body.classList.add('cursor-idle');
       }
     }, 3000);
@@ -2273,12 +2303,24 @@ function resetCursorIdleTimer() {
 }
 
 function applySecretDisplayState() {
-  document.body.classList.toggle('hud-hidden', secretSettings.hideHud);
+  const mode = normalizeHudMode(secretSettings.hudMode, 'card');
+  secretSettings.hudMode = mode;
+  secretSettings.hideHud = mode === 'hidden';
+
+  document.body.classList.toggle('hud-hidden', mode === 'hidden');
+  document.body.classList.toggle('hud-mode-mini', mode === 'mini');
+  document.body.classList.toggle('hud-mode-bar', mode === 'bar');
   document.body.classList.toggle('caption-hidden', secretSettings.hideCaption);
-  if (secretHideHudInput) secretHideHudInput.checked = secretSettings.hideHud;
+
+  for (const btn of secretHudModeButtons) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.hudMode === mode));
+  }
+  if (secretHudModeHintEl) {
+    secretHudModeHintEl.textContent = HUD_MODE_HINTS[mode] || HUD_MODE_HINTS.card;
+  }
   if (secretHideCaptionInput) secretHideCaptionInput.checked = secretSettings.hideCaption;
   if (dreamscapeEngine) {
-    dreamscapeEngine.setFullFrameMode(secretSettings.hideHud);
+    dreamscapeEngine.setFullFrameMode(isFullFrameHudMode());
   }
   resetCursorIdleTimer();
 }
@@ -2435,7 +2477,7 @@ function closeSecretMode() {
   // Resume active theater mode seamlessly
   if (isDreamscapeMode) {
     if (dreamscapeEngine && document.visibilityState === 'visible') {
-      dreamscapeEngine.setFullFrameMode(secretSettings.hideHud);
+      dreamscapeEngine.setFullFrameMode(isFullFrameHudMode());
       dreamscapeEngine.setLayerTimings(secretSettings.timings);
       dreamscapeEngine.start();
     }
@@ -2505,9 +2547,11 @@ function setupSecretModeControls() {
     });
   }
 
-  if (secretHideHudInput) {
-    secretHideHudInput.addEventListener('change', () => {
-      secretSettings.hideHud = secretHideHudInput.checked;
+  for (const btn of secretHudModeButtons) {
+    btn.addEventListener('click', () => {
+      const nextMode = normalizeHudMode(btn.dataset.hudMode, 'card');
+      secretSettings.hudMode = nextMode;
+      secretSettings.hideHud = nextMode === 'hidden';
       saveSecretSettings();
       applySecretDisplayState();
     });
@@ -2553,6 +2597,7 @@ function setupSecretModeControls() {
 
   if (secretResetBtn) {
     secretResetBtn.addEventListener('click', () => {
+      secretSettings.hudMode = 'card';
       secretSettings.hideHud = false;
       secretSettings.hideCaption = false;
       secretSettings.timings = { ...DEFAULT_SECRET_TIMINGS };

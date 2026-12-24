@@ -6,7 +6,7 @@
 
 :root {
   --hud-bg: rgba(15, 23, 42, 0.20);
-  --hud-border: rgba(255, 255, 255, 0.22);
+  --hud-border: rgba(255, 255, 255, 0.16);
   --hud-text-primary: #ffffff;
   --hud-text-secondary: rgba(255, 255, 255, 0.78);
   --hud-text-muted: rgba(255, 255, 255, 0.52);
@@ -115,16 +115,22 @@ html, body {
   -webkit-backdrop-filter: blur(30px) saturate(210%) brightness(1.05);
   border: 1px solid var(--hud-border);
   border-radius: 18px;
-  box-shadow: 
-    0 20px 50px rgba(0, 0, 0, 0.55),
-    inset 0 1px 2px rgba(255, 255, 255, 0.35),
-    inset 0 -1px 1px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.48);
   padding: 14px 12px;
   display: flex;
   flex-direction: column;
   gap: 8px;
   pointer-events: auto;
   transition: opacity 0.3s ease;
+}
+
+.hud-content-flow {
+  display: contents;
+}
+
+.hud-bar-dot {
+  display: none;
+  user-select: none;
 }
 
 /* Top-Right Wake Lock Corner Dot Button (Exact mirror of lower-right mode dot — opens Secret Mode) */
@@ -596,7 +602,7 @@ body.dreamscape-active .floating-hud {
   );
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  border-color: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
 /* Bottom-Left Whisper-Quiet Rotating Dreamscape Title */
@@ -682,6 +688,431 @@ body.dreamscape-active .mode-corner-dot {
 }
 
 /* ============================================================
+   HUD LAYOUT VARIANTS: MINI CARD & SINGLE-HEIGHT TOP BAR
+   ============================================================ */
+
+/* 2. Mini Card: Compact, narrower, un-bolded left-aligned right-hand card */
+body.hud-mode-mini .floating-hud {
+  width: 128px;
+  padding: 10px 10px;
+  gap: 5px;
+  border-radius: 14px;
+}
+
+body.hud-mode-mini .wake-corner-dot-btn {
+  top: 0;
+  right: 0;
+  width: 22px;
+  height: 22px;
+}
+
+body.hud-mode-mini .mode-corner-dot-btn {
+  bottom: 0;
+  right: 0;
+  width: 22px;
+  height: 22px;
+}
+
+body.hud-mode-mini .wake-corner-dot,
+body.hud-mode-mini .mode-corner-dot {
+  width: 5px;
+  height: 5px;
+}
+
+body.hud-mode-mini .time-row {
+  gap: 4px;
+}
+
+body.hud-mode-mini .time-digits {
+  font-size: 1.62rem;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+}
+
+body.hud-mode-mini .time-period {
+  font-size: 0.64rem;
+  font-weight: 300;
+  letter-spacing: 0.03em;
+}
+
+body.hud-mode-mini .time-seconds {
+  font-size: 0.60rem;
+  font-weight: 300;
+}
+
+body.hud-mode-mini .hud-date-section {
+  gap: 1px;
+}
+
+body.hud-mode-mini .day-text {
+  font-size: 0.78rem;
+  font-weight: 300;
+}
+
+body.hud-mode-mini .date-text {
+  font-size: 0.62rem;
+  font-weight: 300;
+}
+
+body.hud-mode-mini .hud-location-condition-section {
+  gap: 2px;
+}
+
+body.hud-mode-mini .location-tag {
+  font-size: 0.60rem;
+  font-weight: 300;
+  letter-spacing: 0.04em;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+body.hud-mode-mini #hud-location-name,
+body.hud-mode-mini .condition-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.hud-mode-mini .location-pin-icon {
+  width: 10px;
+  height: 10px;
+}
+
+body.hud-mode-mini .condition-badge {
+  font-size: 0.58rem;
+  font-weight: 300;
+  letter-spacing: 0.04em;
+  gap: 4px;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+body.hud-mode-mini .condition-icon {
+  font-size: 0.72rem;
+}
+
+body.hud-mode-mini .temp-number {
+  font-size: 2.35rem;
+  font-weight: 300;
+  letter-spacing: -0.03em;
+}
+
+body.hud-mode-mini .temp-degree-unit {
+  font-size: 0.92rem;
+  font-weight: 300;
+  margin-top: 2px;
+}
+
+body.hud-mode-mini .hud-atmospheric-section {
+  gap: 3px;
+}
+
+body.hud-mode-mini .atmo-row {
+  gap: 5px;
+}
+
+body.hud-mode-mini .atmo-icon {
+  width: 12px;
+  height: 12px;
+}
+
+body.hud-mode-mini .atmo-val {
+  font-size: 0.74rem;
+  font-weight: 300;
+}
+
+body.hud-mode-mini .atmo-unit {
+  font-size: 0.62rem;
+  font-weight: 300;
+}
+
+body.hud-mode-mini .hud-footer {
+  padding-top: 1px;
+}
+
+body.hud-mode-mini .build-stamp-btn {
+  font-size: 0.50rem;
+  font-weight: 300;
+  letter-spacing: 0.02em;
+}
+
+/* 3. Single-Height Top Bar: Full-width one-line sentence, Secret dot FIRST, Switcher dot LAST */
+body.hud-mode-bar .floating-hud {
+  top: 10px;
+  left: 18px;
+  right: 18px;
+  width: auto;
+  max-width: none;
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 9px;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+body.hud-mode-bar .wake-corner-dot-btn,
+body.hud-mode-bar .mode-corner-dot-btn {
+  position: static;
+  top: auto;
+  right: auto;
+  bottom: auto;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+body.hud-mode-bar .wake-corner-dot-btn {
+  order: -10;
+}
+
+body.hud-mode-bar .mode-corner-dot-btn {
+  order: 10;
+}
+
+body.hud-mode-bar .hud-content-flow {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(6px, 0.7vw, 11px);
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: clamp(0.68rem, 0.88vw, 0.84rem);
+  font-weight: 300;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+body.hud-mode-bar .hud-divider {
+  display: none;
+}
+
+body.hud-mode-bar .hud-bar-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  color: rgba(255, 255, 255, 0.36);
+  font-size: 1em;
+  font-weight: 400;
+  line-height: 1;
+}
+
+body.hud-mode-bar .hud-tap-toggle {
+  margin: 0;
+  padding: 2px 5px;
+  border-radius: 6px;
+}
+
+/* Inline Time with Seconds kept: HH:MM:SS AM (or HH:MM:SS in 24H) */
+body.hud-mode-bar .hud-time-section {
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+body.hud-mode-bar .time-row {
+  gap: 0;
+  align-items: baseline;
+}
+
+body.hud-mode-bar .time-digits {
+  font-size: 1em;
+  font-weight: 300;
+  letter-spacing: 0;
+  line-height: 1;
+  text-shadow: none;
+}
+
+body.hud-mode-bar .time-sub-stack {
+  flex-direction: row-reverse;
+  align-items: baseline;
+  gap: 4px;
+  line-height: 1;
+}
+
+body.hud-mode-bar .time-seconds {
+  font-size: 1em;
+  font-weight: 300;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+body.hud-mode-bar .time-seconds::before {
+  content: ':';
+  opacity: 0.72;
+}
+
+body.hud-mode-bar .time-period {
+  font-size: 1em;
+  font-weight: 300;
+  letter-spacing: 0.02em;
+  color: var(--hud-accent);
+}
+
+/* Inline Day, Date */
+body.hud-mode-bar .hud-date-section {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 4px;
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+body.hud-mode-bar .day-text,
+body.hud-mode-bar .date-text {
+  font-size: 1em;
+  font-weight: 300;
+  letter-spacing: 0;
+  color: rgba(255, 255, 255, 0.9);
+  white-space: nowrap;
+}
+
+body.hud-mode-bar .day-text::after {
+  content: ',';
+}
+
+/* Inline City/State & Weather Condition */
+body.hud-mode-bar .hud-location-condition-section {
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+body.hud-mode-bar .location-tag {
+  font-size: 1em;
+  font-weight: 300;
+  letter-spacing: 0.03em;
+  gap: 4px;
+  text-shadow: none;
+  white-space: nowrap;
+}
+
+body.hud-mode-bar .location-pin-icon {
+  width: 12px;
+  height: 12px;
+  opacity: 0.82;
+}
+
+body.hud-mode-bar .condition-badge {
+  font-size: 1em;
+  font-weight: 300;
+  letter-spacing: 0.03em;
+  gap: 4px;
+  color: rgba(255, 255, 255, 0.86);
+  white-space: nowrap;
+}
+
+body.hud-mode-bar .condition-icon {
+  font-size: 1em;
+  line-height: 1;
+}
+
+/* Inline Temperature */
+body.hud-mode-bar .hud-temp-section {
+  align-items: center;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+body.hud-mode-bar .temp-hero {
+  align-items: baseline;
+  line-height: 1;
+}
+
+body.hud-mode-bar .temp-number,
+body.hud-mode-bar .temp-degree-unit {
+  font-size: 1em;
+  font-weight: 300;
+  letter-spacing: 0;
+  margin: 0;
+  color: #ffffff;
+  text-shadow: none;
+}
+
+/* Inline Humidity · UV · Barometric */
+body.hud-mode-bar .hud-atmospheric-section {
+  flex-direction: row;
+  align-items: center;
+  gap: clamp(6px, 0.7vw, 11px);
+  flex-shrink: 0;
+}
+
+body.hud-mode-bar .atmo-row {
+  gap: 4px;
+  white-space: nowrap;
+}
+
+body.hud-mode-bar .atmo-icon {
+  width: 12px;
+  height: 12px;
+}
+
+body.hud-mode-bar .atmo-val,
+body.hud-mode-bar .atmo-unit {
+  font-size: 1em;
+  font-weight: 300;
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+body.hud-mode-bar .atmo-unit {
+  margin-left: 2px;
+}
+
+/* Inline Build Version Stamp */
+body.hud-mode-bar .hud-footer {
+  margin: 0;
+  padding: 0;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+body.hud-mode-bar .build-stamp-btn {
+  margin: 0;
+  padding: 2px 5px;
+  font-size: 0.92em;
+  font-weight: 300;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.56);
+  white-space: nowrap;
+}
+
+body.hud-mode-bar .pwa-install-btn {
+  padding: 1px 6px;
+  font-size: 0.85em;
+}
+
+@media (max-width: 960px) {
+  body.hud-mode-bar .floating-hud {
+    left: 10px;
+    right: 10px;
+    height: 26px;
+    padding: 0 8px;
+    gap: 6px;
+  }
+
+  body.hud-mode-bar .hud-content-flow {
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+    font-size: 0.70rem;
+    gap: 6px;
+  }
+
+  body.hud-mode-bar .hud-content-flow::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* ============================================================
    SECRET MODE & BROADCAST DISPLAY STATES (OBS / YOUTUBE LIVE)
    ============================================================ */
 
@@ -689,10 +1120,7 @@ body.dreamscape-active .mode-corner-dot {
 body.hud-hidden .floating-hud {
   opacity: 0;
   pointer-events: none;
-  transform: translateY(-50%) translateX(18px);
-}
-
-body.hud-hidden .floating-hud {
+  transform: translateX(18px);
   transition: opacity 0.45s ease, transform 0.45s ease;
 }
 
@@ -897,8 +1325,8 @@ body.secret-mode-open .secret-panel {
 
 /* Display Toggles Row */
 .secret-toggles-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-direction: column;
   gap: 10px;
 }
 
@@ -915,9 +1343,59 @@ body.secret-mode-open .secret-panel {
   transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
+.secret-hud-layout-card {
+  cursor: default;
+  flex-wrap: wrap;
+}
+
 .secret-toggle-card:hover {
   background: rgba(255, 255, 255, 0.08);
   border-color: rgba(255, 255, 255, 0.16);
+}
+
+.secret-hud-layout-card:hover {
+  background: rgba(255, 255, 255, 0.055);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.secret-hud-picker {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  flex-shrink: 0;
+}
+
+.secret-hud-seg {
+  border: none;
+  background: transparent;
+  color: rgba(203, 213, 225, 0.78);
+  font-size: 0.71rem;
+  font-weight: 500;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.secret-hud-seg:hover {
+  color: #ffffff;
+}
+
+.secret-hud-seg:focus-visible {
+  outline: 1.5px solid rgba(56, 189, 248, 0.8);
+  outline-offset: 1px;
+}
+
+.secret-hud-seg[aria-pressed="true"] {
+  background: rgba(255, 255, 255, 0.92);
+  color: #090d1f;
+  font-weight: 600;
 }
 
 .secret-toggle-copy {
