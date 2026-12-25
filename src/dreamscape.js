@@ -214,10 +214,10 @@ const SHADER_WORLDS = [
   { id: 25, key: 'heartVortex', noun: 'Heartflow', isHeartVortex: true, realm: 'abstract', aquatic: false },
 ];
 
-// Layer 2: Atmosphere — Middle Environmental Layer Keys (0..13)
+// Layer 2: Atmosphere — Middle Environmental Layer Keys (0..14)
 const ATMOS_TYPES = [
   'stars', 'underwater', 'forest', 'snow', 'rain', 'embers',
-  'comets', 'mist', 'pollen', 'glyphDust', 'goldLeaf', 'pondRipples', 'globeGrid', 'glyphCascade',
+  'comets', 'mist', 'pollen', 'glyphDust', 'goldLeaf', 'pondRipples', 'globeGrid', 'glyphCascade', 'circuitry',
 ];
 
 const ATMOS_LABELS = {
@@ -235,6 +235,7 @@ const ATMOS_LABELS = {
   pondRipples: 'Pond Ripples',
   globeGrid: 'Globe Grid',
   glyphCascade: 'Glyph Cascade',
+  circuitry: 'Circuitry',
 };
 
 // Layer 3: Subjects — Top Interchangeable Translucent 3D Elements (0..23)
@@ -3929,6 +3930,7 @@ export class DreamscapeEngine {
       pondRipples: 0,
       globeGrid: 0,
       glyphCascade: 0,
+      circuitry: 0,
     };
     this.atmosWeights[this.atmosClock.current] = 1.0;
     this.warpClock = Math.random() * 110;
@@ -3937,7 +3939,7 @@ export class DreamscapeEngine {
     this._initScene();
     this._initBackdrop();
 
-    // Layer 2: 14 Modular Atmospheric Middle Layers
+    // Layer 2: 15 Modular Atmospheric Middle Layers
     this._initWarpStarfield();
     this._initUnderwaterFX();
     this._initForestFX();
@@ -3952,6 +3954,7 @@ export class DreamscapeEngine {
     this._initPondRipples();
     this._initGlobeGridFX();
     this._initGlyphCascadeFX();
+    this._initCircuitryFX();
 
     // Layer 3: 22 Active 3D Top Subjects (+ world 5 Open Vista = 23 cards)
     this._initSacredTunnel();
@@ -6186,6 +6189,635 @@ export class DreamscapeEngine {
     this.scene.add(this.glyphCascadeGroup);
   }
 
+  // ATMOS 16: "Circuitry" — Substrate-Free Top-Down PCB Traces, Silkscreen Components & Map-Traffic Electricity
+  // Whispered 45° mitered copper buses, recessed inner-layer traces, airy IC/resistor/capacitor/diode/via outlines,
+  // corner-hugging glowing charge packets, reactive component illumination, and occasional delicate micro-sparks.
+  _initCircuitryFX() {
+    this.circuitryGroup = new THREE.Group();
+    this.circuitryGroup.position.set(0, 0, -15.6);
+
+    // Soft radial bloom texture shared by reactive component glows, packet heads & micro-spark flashes
+    const gCanvas = document.createElement('canvas');
+    gCanvas.width = 128;
+    gCanvas.height = 128;
+    const gCtx = gCanvas.getContext('2d');
+    const gGrad = gCtx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gGrad.addColorStop(0.00, 'rgba(255, 255, 255, 1.0)');
+    gGrad.addColorStop(0.16, 'rgba(255, 248, 232, 0.85)');
+    gGrad.addColorStop(0.42, 'rgba(255, 232, 192, 0.32)');
+    gGrad.addColorStop(0.75, 'rgba(255, 215, 160, 0.08)');
+    gGrad.addColorStop(1.00, 'rgba(255, 215, 160, 0.0)');
+    gCtx.fillStyle = gGrad;
+    gCtx.fillRect(0, 0, 128, 128);
+    const circGlowTex = new THREE.CanvasTexture(gCanvas);
+    circGlowTex.colorSpace = THREE.SRGBColorSpace;
+    circGlowTex.needsUpdate = true;
+    this._ownedTextures.push(circGlowTex);
+
+    // Deterministic RNG so the engineered PCB layout stays balanced & architectural every launch
+    let seed = 42197;
+    const rand = () => {
+      seed = (seed * 48271) % 2147483647;
+      return (seed & 0xffff) / 0xffff;
+    };
+
+    // Soft elliptical board edge fade (dissolves peripheral traces gently into Layer 1 with zero boxy borders)
+    const edgeFade = (x, y) => {
+      const nx = x / 21.8;
+      const ny = y / 12.2;
+      const d = Math.hypot(nx, ny);
+      return 1.0 - THREE.MathUtils.smoothstep(d, 0.70, 1.12);
+    };
+
+    // 1. Five Architectural IC Microchip Hubs placed in balanced open pockets (generous breathing room)
+    const ics = [
+      { id: 0, x: -8.6, y:  3.8, w: 2.8, h: 2.8, pinsPerSide: 7, energy: 0.0 }, // Main Processor QFP
+      { id: 1, x:  7.8, y:  4.2, w: 2.3, h: 2.3, pinsPerSide: 5, energy: 0.0 }, // Clock / Signal Hub
+      { id: 2, x: -6.8, y: -4.6, w: 2.3, h: 2.3, pinsPerSide: 5, energy: 0.0 }, // Power / Driver IC
+      { id: 3, x:  8.8, y: -4.0, w: 2.7, h: 2.7, pinsPerSide: 7, energy: 0.0 }, // Telemetry Bus IC
+      { id: 4, x:  0.4, y: -0.2, w: 1.8, h: 1.4, pinsPerSide: 4, energy: 0.0 }, // Compact Bridge SOIC
+    ];
+
+    // Helper: Build authentic 45° chamfered PCB polyline between two points
+    const route45 = (x0, y0, x1, y1, firstHoriz = true, doglegFrac = 0.5) => {
+      const dx = x1 - x0;
+      const dy = y1 - y0;
+      const adx = Math.abs(dx);
+      const ady = Math.abs(dy);
+      const pts = [[x0, y0]];
+      if (adx < 0.04 || ady < 0.04) {
+        pts.push([x1, y1]);
+        return pts;
+      }
+      const diag = Math.min(adx, ady);
+      const sx = Math.sign(dx);
+      const sy = Math.sign(dy);
+      if (firstHoriz) {
+        if (adx >= ady) {
+          const lead = (adx - diag) * doglegFrac;
+          if (lead > 0.05) pts.push([x0 + sx * lead, y0]);
+          pts.push([x0 + sx * (lead + diag), y1]);
+          if (Math.abs(x1 - (x0 + sx * (lead + diag))) > 0.05) pts.push([x1, y1]);
+        } else {
+          const lead = (ady - diag) * doglegFrac;
+          if (lead > 0.05) pts.push([x0, y0 + sy * lead]);
+          pts.push([x1, y0 + sy * (lead + diag)]);
+          if (Math.abs(y1 - (y0 + sy * (lead + diag))) > 0.05) pts.push([x1, y1]);
+        }
+      } else {
+        if (ady >= adx) {
+          const lead = (ady - diag) * doglegFrac;
+          if (lead > 0.05) pts.push([x0, y0 + sy * lead]);
+          pts.push([x1, y0 + sy * (lead + diag)]);
+          if (Math.abs(y1 - (y0 + sy * (lead + diag))) > 0.05) pts.push([x1, y1]);
+        } else {
+          const lead = (adx - diag) * doglegFrac;
+          if (lead > 0.05) pts.push([x0 + sx * lead, y0]);
+          pts.push([x0 + sx * (lead + diag), y1]);
+          if (Math.abs(x1 - (x0 + sx * (lead + diag))) > 0.05) pts.push([x1, y1]);
+        }
+      }
+      return pts;
+    };
+
+    const traces = [];
+    const underTraces = [];
+    const components = []; // Inline resistors, capacitors, diodes & reactive vias seated along traces
+    const vias = [];
+
+    const addTrace = (pts, meta = {}) => {
+      if (pts.length < 2) return null;
+      const cumDist = [0];
+      let totalLen = 0;
+      for (let i = 1; i < pts.length; i++) {
+        totalLen += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+        cumDist.push(totalLen);
+      }
+      if (totalLen < 0.4) return null;
+      const tr = {
+        idx: traces.length,
+        pts,
+        cumDist,
+        totalLen,
+        startIc: meta.startIc ?? -1,
+        endIc: meta.endIc ?? -1,
+        busLane: meta.busLane ?? 0,
+        speedBias: meta.speedBias ?? 1.0,
+        compIndices: [],
+      };
+      traces.push(tr);
+      return tr;
+    };
+
+    // Helper: Sample exact (x, y, tx, ty) at arc-length distance d along a routed 45° polyline
+    const sampleTrace = (tr, d, out) => {
+      const clamped = THREE.MathUtils.clamp(d, 0, tr.totalLen);
+      const cd = tr.cumDist;
+      let seg = 0;
+      while (seg < cd.length - 2 && cd[seg + 1] < clamped) seg++;
+      const segLen = Math.max(0.0001, cd[seg + 1] - cd[seg]);
+      const f = (clamped - cd[seg]) / segLen;
+      const p0 = tr.pts[seg];
+      const p1 = tr.pts[seg + 1];
+      out.x = p0[0] + (p1[0] - p0[0]) * f;
+      out.y = p0[1] + (p1[1] - p0[1]) * f;
+      out.tx = (p1[0] - p0[0]) / segLen;
+      out.ty = (p1[1] - p0[1]) / segLen;
+      return out;
+    };
+
+    // 2. Route Engineered Multi-Lane 45° Data Buses Between All IC Hubs & Board Margins
+    const busSpace = 0.36;
+
+    // 4-lane East-West Upper Highway: IC 0 <-> IC 1
+    for (let l = 0; l < 4; l++) {
+      const off = (l - 1.5) * busSpace;
+      const tr = addTrace(
+        route45(ics[0].x + 1.55, ics[0].y + off, ics[1].x - 1.30, ics[1].y + off, true, 0.35 + l * 0.08),
+        { startIc: 0, endIc: 1, busLane: l, speedBias: 1.05 + (l % 2) * 0.22 }
+      );
+      if (tr) {
+        vias.push({ x: tr.pts[0][0], y: tr.pts[0][1] });
+        vias.push({ x: tr.pts[tr.pts.length - 1][0], y: tr.pts[tr.pts.length - 1][1] });
+      }
+    }
+
+    // 3-lane East-West Lower Highway: IC 2 <-> IC 3
+    for (let l = 0; l < 3; l++) {
+      const off = (l - 1.0) * busSpace;
+      const tr = addTrace(
+        route45(ics[2].x + 1.30, ics[2].y + off, ics[3].x - 1.50, ics[3].y + off, true, 0.42 + l * 0.09),
+        { startIc: 2, endIc: 3, busLane: l, speedBias: 0.96 + l * 0.14 }
+      );
+      if (tr) {
+        vias.push({ x: tr.pts[0][0], y: tr.pts[0][1] });
+        vias.push({ x: tr.pts[tr.pts.length - 1][0], y: tr.pts[tr.pts.length - 1][1] });
+      }
+    }
+
+    // 3-lane Diagonal Cross-Bus: IC 0 <-> IC 4 (Center Bridge) <-> IC 3
+    for (let l = 0; l < 3; l++) {
+      const off = (l - 1.0) * busSpace;
+      addTrace(
+        route45(ics[0].x + off, ics[0].y - 1.55, ics[4].x - 1.05, ics[4].y + off * 0.85, false, 0.45 + l * 0.06),
+        { startIc: 0, endIc: 4, busLane: l, speedBias: 1.15 }
+      );
+      addTrace(
+        route45(ics[4].x + 1.05, ics[4].y + off * 0.85, ics[3].x - 1.50, ics[3].y + 0.65 + off, true, 0.38 + l * 0.07),
+        { startIc: 4, endIc: 3, busLane: l, speedBias: 1.12 }
+      );
+    }
+
+    // 2-lane Counter-Diagonal Cross-Bus: IC 2 <-> IC 4 <-> IC 1
+    for (let l = 0; l < 2; l++) {
+      const off = (l - 0.5) * busSpace;
+      addTrace(
+        route45(ics[2].x + 1.30, ics[2].y + 0.55 + off, ics[4].x + off, ics[4].y - 0.85, true, 0.46 + l * 0.09),
+        { startIc: 2, endIc: 4, busLane: l, speedBias: 1.02 }
+      );
+      addTrace(
+        route45(ics[4].x + off, ics[4].y + 0.85, ics[1].x - 1.30, ics[1].y - 0.45 + off, false, 0.48 + l * 0.08),
+        { startIc: 4, endIc: 1, busLane: l, speedBias: 1.08 }
+      );
+    }
+
+    // 3-lane Vertical West Trunk: IC 0 <-> IC 2
+    for (let l = 0; l < 3; l++) {
+      const off = (l - 1.0) * busSpace;
+      addTrace(
+        route45(ics[0].x - 0.6 + off, ics[0].y - 1.55, ics[2].x - 0.4 + off, ics[2].y + 1.30, false, 0.40 + l * 0.08),
+        { startIc: 0, endIc: 2, busLane: l, speedBias: 0.92 + l * 0.12 }
+      );
+    }
+
+    // 3-lane Vertical East Trunk: IC 1 <-> IC 3
+    for (let l = 0; l < 3; l++) {
+      const off = (l - 1.0) * busSpace;
+      addTrace(
+        route45(ics[1].x + 0.3 + off, ics[1].y - 1.30, ics[3].x + 0.3 + off, ics[3].y + 1.50, false, 0.36 + l * 0.09),
+        { startIc: 1, endIc: 3, busLane: l, speedBias: 0.98 + l * 0.14 }
+      );
+    }
+
+    // Peripheral Outer Feeders fanning gracefully toward the 4 widescreen edges (with natural 45° elbows)
+    const feeders = [
+      // Left edge feeders from IC 0 & IC 2
+      [ics[0].x - 1.55, ics[0].y + 0.55, -20.5,  6.2, true,  0.42, 0],
+      [ics[0].x - 1.55, ics[0].y + 0.00, -20.8,  3.8, true,  0.50, 0],
+      [ics[0].x - 1.55, ics[0].y - 0.55, -19.8,  1.2, true,  0.55, 0],
+      [ics[2].x - 1.30, ics[2].y + 0.45, -20.4, -2.6, true,  0.48, 2],
+      [ics[2].x - 1.30, ics[2].y - 0.15, -20.6, -4.75, true, 0.50, 2],
+      [ics[2].x - 1.30, ics[2].y - 0.65, -19.2, -8.4, true,  0.44, 2],
+      // Right edge feeders from IC 1 & IC 3
+      [ics[1].x + 1.30, ics[1].y + 0.55,  20.4,  6.8, true,  0.44, 1],
+      [ics[1].x + 1.30, ics[1].y + 0.00,  20.8,  4.2, true,  0.50, 1],
+      [ics[1].x + 1.30, ics[1].y - 0.55,  19.8,  1.4, true,  0.52, 1],
+      [ics[3].x + 1.50, ics[3].y + 0.55,  20.6, -1.6, true,  0.46, 3],
+      [ics[3].x + 1.50, ics[3].y - 0.05,  20.8, -4.05, true, 0.50, 3],
+      [ics[3].x + 1.50, ics[3].y - 0.65,  19.4, -8.2, true,  0.42, 3],
+      // Top & Bottom crown buses
+      [ics[0].x - 0.40, ics[0].y + 1.55, -11.4, 10.6, false, 0.45, 0],
+      [ics[0].x + 0.35, ics[0].y + 1.55,  -4.2, 10.8, false, 0.52, 0],
+      [ics[1].x - 0.35, ics[1].y + 1.30,   3.6, 10.8, false, 0.48, 1],
+      [ics[1].x + 0.40, ics[1].y + 1.30,  11.8, 10.5, false, 0.44, 1],
+      [ics[2].x - 0.35, ics[2].y - 1.30, -10.8,-10.6, false, 0.48, 2],
+      [ics[2].x + 0.35, ics[2].y - 1.30,  -2.4,-10.8, false, 0.54, 2],
+      [ics[3].x - 0.40, ics[3].y - 1.50,   4.4,-10.8, false, 0.46, 3],
+      [ics[3].x + 0.40, ics[3].y - 1.50,  12.6,-10.5, false, 0.44, 3],
+    ];
+    for (let f = 0; f < feeders.length; f++) {
+      const fd = feeders[f];
+      const tr = addTrace(route45(fd[0], fd[1], fd[2], fd[3], fd[4], fd[5]), {
+        startIc: fd[6],
+        endIc: -1,
+        busLane: f % 3,
+        speedBias: 0.90 + (f % 4) * 0.11,
+      });
+      if (tr) vias.push({ x: tr.pts[0][0], y: tr.pts[0][1] });
+    }
+
+    // 3. Recessed Inner-Copper Under-Layer Traces (z = -0.55 behind top plane for subtle 2-layer PCB parallax)
+    const underPairs = [
+      [-16.5,  8.2,  -1.5,  8.2],
+      [  2.2,  7.6,  16.8,  7.6],
+      [-15.8, -7.8,  -1.2, -7.8],
+      [  1.8, -8.0,  16.4, -8.0],
+      [-14.2,  6.4, -14.2, -6.2],
+      [ 14.6,  6.2,  14.6, -6.4],
+      [ -3.4,  8.8,  -3.4, -8.6],
+      [  4.2,  8.6,   4.2, -8.4],
+      [-12.2,  0.6,  -2.6,  0.6],
+      [  3.2, -0.8,  13.8, -0.8],
+      [-17.4,  1.8, -11.6, -2.4],
+      [ 11.8,  2.2,  17.6, -2.0],
+    ];
+    for (let u = 0; u < underPairs.length; u++) {
+      const up = underPairs[u];
+      underTraces.push(route45(up[0], up[1], up[2], up[3], u % 2 === 0, 0.45));
+    }
+
+    // 4. Seat Inline Resistors, Capacitors, Diodes & Mid-Route Vias Directly ON Straight Trace Segments!
+    // Each component records its exact traceIdx & distAlongTrace so passing electrical packets illuminate it live!
+    const tmpS = { x: 0, y: 0, tx: 1, ty: 0 };
+    const compKinds = ['resistor', 'capacitor', 'diode', 'resistor', 'via', 'capacitor', 'diode'];
+    let kindCursor = 0;
+    for (let ti = 0; ti < traces.length; ti++) {
+      const tr = traces[ti];
+      if (tr.totalLen < 3.6) continue;
+      const slots = tr.totalLen > 9.5 ? [0.30, 0.66] : [0.48];
+      for (let s = 0; s < slots.length; s++) {
+        const d = tr.totalLen * slots[s];
+        sampleTrace(tr, d, tmpS);
+        // Only place components on clean horizontal or vertical segments (not mid-45° bends) and clear of extreme edge
+        const isOrtho = Math.abs(tmpS.tx) > 0.95 || Math.abs(tmpS.ty) > 0.95;
+        if (!isOrtho || edgeFade(tmpS.x, tmpS.y) < 0.35) continue;
+        // Ensure zero crowding between adjacent parallel-bus components
+        let tooClose = false;
+        for (let c = 0; c < components.length; c++) {
+          if (Math.hypot(components[c].x - tmpS.x, components[c].y - tmpS.y) < 1.35) {
+            tooClose = true;
+            break;
+          }
+        }
+        if (tooClose) continue;
+        // Also keep clear of IC footprints
+        for (let icIdx = 0; icIdx < ics.length; icIdx++) {
+          const ic = ics[icIdx];
+          if (Math.abs(tmpS.x - ic.x) < ic.w * 0.72 && Math.abs(tmpS.y - ic.y) < ic.h * 0.72) {
+            tooClose = true;
+            break;
+          }
+        }
+        if (tooClose) continue;
+
+        const kind = compKinds[kindCursor % compKinds.length];
+        kindCursor++;
+        const compIdx = components.length;
+        const comp = {
+          kind,
+          x: tmpS.x,
+          y: tmpS.y,
+          angle: Math.atan2(tmpS.ty, tmpS.tx),
+          traceIdx: ti,
+          dist: d,
+          energy: 0.0,
+          decayRate: kind === 'capacitor' ? 1.55 : kind === 'diode' ? 3.4 : kind === 'resistor' ? 2.1 : 2.8,
+          glowSize: kind === 'capacitor' ? 1.25 : kind === 'diode' ? 0.95 : kind === 'resistor' ? 1.08 : 0.78,
+          isSparkSite: kind === 'capacitor' || kind === 'via' || kind === 'diode',
+        };
+        components.push(comp);
+        tr.compIndices.push(compIdx);
+      }
+    }
+
+    // 5. Build Whispered Etched Copper Trace & Silkscreen Component Line Geometry (2 Lightweight Draw Calls)
+    const topPos = [];
+    const topCol = [];
+    const pushSeg = (arrP, arrC, x0, y0, z0, x1, y1, z1, r, g, b, fadeBoost = 1.0) => {
+      const f0 = edgeFade(x0, y0) * fadeBoost;
+      const f1 = edgeFade(x1, y1) * fadeBoost;
+      if (f0 < 0.01 && f1 < 0.01) return;
+      arrP.push(x0, y0, z0, x1, y1, z1);
+      arrC.push(r * f0, g * f0, b * f0, r * f1, g * f1, b * f1);
+    };
+
+    // Helper: push a small circle/ring of segments (for vias & cylindrical capacitors)
+    const pushRing = (arrP, arrC, cx, cy, z, radius, segs, r, g, b, boost = 1.0) => {
+      for (let k = 0; k < segs; k++) {
+        const a0 = (k / segs) * Math.PI * 2;
+        const a1 = ((k + 1) / segs) * Math.PI * 2;
+        pushSeg(
+          arrP, arrC,
+          cx + Math.cos(a0) * radius, cy + Math.sin(a0) * radius, z,
+          cx + Math.cos(a1) * radius, cy + Math.sin(a1) * radius, z,
+          r, g, b, boost
+        );
+      }
+    };
+
+    // Helper: rotated local segment onto component pose
+    const pushCompSeg = (comp, lx0, ly0, lx1, ly1, r, g, b, boost = 1.25) => {
+      const ca = Math.cos(comp.angle);
+      const sa = Math.sin(comp.angle);
+      pushSeg(
+        topPos, topCol,
+        comp.x + lx0 * ca - ly0 * sa, comp.y + lx0 * sa + ly0 * ca, 0.02,
+        comp.x + lx1 * ca - ly1 * sa, comp.y + lx1 * sa + ly1 * ca, 0.02,
+        r, g, b, boost
+      );
+    };
+
+    // 5A. Top-layer etched copper traces (whispered warm copper-gold base)
+    for (let ti = 0; ti < traces.length; ti++) {
+      const pts = traces[ti].pts;
+      for (let k = 1; k < pts.length; k++) {
+        pushSeg(topPos, topCol, pts[k - 1][0], pts[k - 1][1], 0, pts[k][0], pts[k][1], 0, 0.86, 0.72, 0.56, 0.92);
+      }
+      // Subtle elbow corner vias at bend points
+      for (let k = 1; k < pts.length - 1; k++) {
+        pushRing(topPos, topCol, pts[k][0], pts[k][1], 0.01, 0.095, 10, 0.96, 0.82, 0.58, 1.15);
+      }
+    }
+
+    // 5B. Gold via pad rings at bus junctions
+    for (let v = 0; v < vias.length; v++) {
+      pushRing(topPos, topCol, vias[v].x, vias[v].y, 0.01, 0.11, 10, 1.0, 0.84, 0.56, 1.25);
+    }
+
+    // 5C. Airy Silkscreen IC Microchip Outlines + Inner Silicon Die + Gull-Wing Pins
+    for (let i = 0; i < ics.length; i++) {
+      const ic = ics[i];
+      const hw = ic.w * 0.5;
+      const hh = ic.h * 0.5;
+      const bevel = 0.24;
+      // Outer package chamfered frame (pin-1 chamfer on top-left corner)
+      const frame = [
+        [ic.x - hw + bevel, ic.y + hh], [ic.x + hw, ic.y + hh],
+        [ic.x + hw, ic.y - hh], [ic.x - hw, ic.y - hh], [ic.x - hw, ic.y + hh - bevel],
+      ];
+      for (let k = 0; k < frame.length; k++) {
+        const p0 = frame[k];
+        const p1 = frame[(k + 1) % frame.length];
+        pushSeg(topPos, topCol, p0[0], p0[1], 0.02, p1[0], p1[1], 0.02, 0.95, 0.86, 0.72, 1.35);
+      }
+      // Inner silicon die outline
+      const iw = hw * 0.54;
+      const ih = hh * 0.54;
+      pushSeg(topPos, topCol, ic.x - iw, ic.y + ih, 0.02, ic.x + iw, ic.y + ih, 0.02, 0.78, 0.88, 0.98, 1.05);
+      pushSeg(topPos, topCol, ic.x + iw, ic.y + ih, 0.02, ic.x + iw, ic.y - ih, 0.02, 0.78, 0.88, 0.98, 1.05);
+      pushSeg(topPos, topCol, ic.x + iw, ic.y - ih, 0.02, ic.x - iw, ic.y - ih, 0.02, 0.78, 0.88, 0.98, 1.05);
+      pushSeg(topPos, topCol, ic.x - iw, ic.y - ih, 0.02, ic.x - iw, ic.y + ih, 0.02, 0.78, 0.88, 0.98, 1.05);
+      // Pin-1 silkscreen index dot
+      pushRing(topPos, topCol, ic.x - hw + 0.34, ic.y + hh - 0.34, 0.02, 0.085, 8, 1.0, 0.86, 0.60, 1.35);
+      // Fine metallic gull-wing pins along all 4 sides
+      const n = ic.pinsPerSide;
+      for (let p = 0; p < n; p++) {
+        const t = n > 1 ? (p / (n - 1) - 0.5) * 2.0 : 0.0;
+        const px = ic.x + t * (hw - 0.34);
+        const py = ic.y + t * (hh - 0.34);
+        const pinLen = 0.28;
+        pushSeg(topPos, topCol, px, ic.y + hh, 0.02, px, ic.y + hh + pinLen, 0.02, 1.0, 0.84, 0.56, 1.25);
+        pushSeg(topPos, topCol, px, ic.y - hh, 0.02, px, ic.y - hh - pinLen, 0.02, 1.0, 0.84, 0.56, 1.25);
+        pushSeg(topPos, topCol, ic.x + hw, py, 0.02, ic.x + hw + pinLen, py, 0.02, 1.0, 0.84, 0.56, 1.25);
+        pushSeg(topPos, topCol, ic.x - hw, py, 0.02, ic.x - hw - pinLen, py, 0.02, 1.0, 0.84, 0.56, 1.25);
+      }
+    }
+
+    // 5D. Airy Silkscreen Discrete Components (Resistors, Capacitors, Diodes, Vias)
+    for (let c = 0; c < components.length; c++) {
+      const cp = components[c];
+      if (cp.kind === 'resistor') {
+        // Axial resistor pill body + 3 color-band ticks + metallic solder end caps
+        const rw = 0.42;
+        const rh = 0.16;
+        pushCompSeg(cp, -rw,  rh,  rw,  rh, 0.96, 0.84, 0.66, 1.35);
+        pushCompSeg(cp,  rw,  rh,  rw, -rh, 0.96, 0.84, 0.66, 1.35);
+        pushCompSeg(cp,  rw, -rh, -rw, -rh, 0.96, 0.84, 0.66, 1.35);
+        pushCompSeg(cp, -rw, -rh, -rw,  rh, 0.96, 0.84, 0.66, 1.35);
+        // 3 internal resistor color-code stripes
+        pushCompSeg(cp, -0.20, -rh * 0.88, -0.20, rh * 0.88, 1.0, 0.68, 0.44, 1.30);
+        pushCompSeg(cp, -0.02, -rh * 0.88, -0.02, rh * 0.88, 0.62, 0.90, 1.0, 1.25);
+        pushCompSeg(cp,  0.18, -rh * 0.88,  0.18, rh * 0.88, 1.0, 0.84, 0.46, 1.30);
+        // End-cap solder pads
+        pushRing(topPos, topCol, cp.x - Math.cos(cp.angle) * (rw + 0.10), cp.y - Math.sin(cp.angle) * (rw + 0.10), 0.02, 0.075, 8, 1.0, 0.84, 0.58, 1.2);
+        pushRing(topPos, topCol, cp.x + Math.cos(cp.angle) * (rw + 0.10), cp.y + Math.sin(cp.angle) * (rw + 0.10), 0.02, 0.075, 8, 1.0, 0.84, 0.58, 1.2);
+      } else if (cp.kind === 'capacitor') {
+        // Cylindrical electrolytic capacitor outline + concentric dielectric ring + polarity '+' mark
+        pushRing(topPos, topCol, cp.x, cp.y, 0.02, 0.30, 16, 0.82, 0.94, 1.0, 1.38);
+        pushRing(topPos, topCol, cp.x, cp.y, 0.02, 0.17, 12, 0.98, 0.84, 0.60, 1.15);
+        // Twin internal parallel-plate symbol
+        pushCompSeg(cp, -0.07, -0.14, -0.07, 0.14, 1.0, 0.92, 0.78, 1.30);
+        pushCompSeg(cp,  0.07, -0.14,  0.07, 0.14, 1.0, 0.92, 0.78, 1.30);
+        // Tiny '+' polarity tick
+        pushCompSeg(cp, -0.36, 0.18, -0.24, 0.18, 1.0, 0.86, 0.62, 1.25);
+        pushCompSeg(cp, -0.30, 0.12, -0.30, 0.24, 1.0, 0.86, 0.62, 1.25);
+      } else if (cp.kind === 'diode') {
+        // Directional diode schematic triangle + crisp cathode bar
+        pushCompSeg(cp, -0.22, -0.18, -0.22,  0.18, 0.98, 0.86, 0.72, 1.38);
+        pushCompSeg(cp, -0.22,  0.18,  0.18,  0.00, 0.98, 0.86, 0.72, 1.38);
+        pushCompSeg(cp,  0.18,  0.00, -0.22, -0.18, 0.98, 0.86, 0.72, 1.38);
+        pushCompSeg(cp,  0.20, -0.20,  0.20,  0.20, 1.0,  0.80, 0.54, 1.48);
+      } else {
+        // Double-ringed gold junction via pad
+        pushRing(topPos, topCol, cp.x, cp.y, 0.02, 0.17, 12, 1.0, 0.84, 0.56, 1.35);
+        pushRing(topPos, topCol, cp.x, cp.y, 0.02, 0.08, 8,  0.86, 0.92, 1.0, 1.15);
+      }
+    }
+
+    const topGeo = new THREE.BufferGeometry();
+    topGeo.setAttribute('position', new THREE.Float32BufferAttribute(topPos, 3));
+    topGeo.setAttribute('color', new THREE.Float32BufferAttribute(topCol, 3));
+    this.circuitryTraceMat = new THREE.LineBasicMaterial({
+      vertexColors: true,
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.circuitryTopLines = new THREE.LineSegments(topGeo, this.circuitryTraceMat);
+    this.circuitryGroup.add(this.circuitryTopLines);
+
+    // Recessed inner-copper layer at z = -0.55 (subtle parallax depth)
+    const underPos = [];
+    const underCol = [];
+    for (let u = 0; u < underTraces.length; u++) {
+      const pts = underTraces[u];
+      for (let k = 1; k < pts.length; k++) {
+        pushSeg(underPos, underCol, pts[k - 1][0], pts[k - 1][1], -0.55, pts[k][0], pts[k][1], -0.55, 0.62, 0.78, 0.88, 0.72);
+      }
+    }
+    const underGeo = new THREE.BufferGeometry();
+    underGeo.setAttribute('position', new THREE.Float32BufferAttribute(underPos, 3));
+    underGeo.setAttribute('color', new THREE.Float32BufferAttribute(underCol, 3));
+    this.circuitryUnderMat = new THREE.LineBasicMaterial({
+      vertexColors: true,
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.circuitryUnderLines = new THREE.LineSegments(underGeo, this.circuitryUnderMat);
+    this.circuitryGroup.add(this.circuitryUnderLines);
+
+    // 6. Dynamic Polyline-Hugging Electrical Traffic Pulses (42 luminous tapered comet streaks)
+    // Pre-allocated dynamic quad-strip triangle buffer so every pulse bends cleanly around 45° corners!
+    const packetCount = 42;
+    const segsPerPacket = 13; // 14 spine samples -> 13 thin tapered ribbon quads -> 78 vertices per packet
+    const vertsPerPacket = segsPerPacket * 6;
+    const totalPacketVerts = packetCount * vertsPerPacket;
+    const pktPos = new Float32Array(totalPacketVerts * 3);
+    const pktCol = new Float32Array(totalPacketVerts * 3);
+    const pktGeo = new THREE.BufferGeometry();
+    pktGeo.setAttribute('position', new THREE.BufferAttribute(pktPos, 3));
+    pktGeo.setAttribute('color', new THREE.BufferAttribute(pktCol, 3));
+    this.circuitryPacketMat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    this.circuitryPacketMesh = new THREE.Mesh(pktGeo, this.circuitryPacketMat);
+    this.circuitryPacketMesh.frustumCulled = false;
+    this.circuitryGroup.add(this.circuitryPacketMesh);
+
+    const packets = [];
+    for (let i = 0; i < packetCount; i++) {
+      const ti = i % traces.length;
+      const tr = traces[ti];
+      // Opposing traffic directions on alternating multi-lane highways (true night map-traffic feel!)
+      const dir = (tr.busLane + i) % 2 === 0 ? 1 : -1;
+      packets.push({
+        traceIdx: ti,
+        dir,
+        dist: rand() * tr.totalLen,
+        speed: (1.55 + rand() * 2.15) * tr.speedBias,
+        tailLen: 1.55 + rand() * 1.95,
+        tone: i % 3, // 0 = key-gold, 1 = rim-cyan, 2 = accent-warm
+        bright: 0.72 + rand() * 0.28,
+      });
+    }
+
+    // 7. Instanced Soft Radial Glow Halos for Reactive Components, IC Hubs, Packet Heads & Spark Flashes
+    const maxGlows = ics.length + components.length + packetCount + 6;
+    const glowQuadGeo = new THREE.PlaneGeometry(1.0, 1.0);
+    this.circuitryGlowMat = new THREE.MeshBasicMaterial({
+      map: circGlowTex,
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.circuitryGlowMesh = new THREE.InstancedMesh(glowQuadGeo, this.circuitryGlowMat, maxGlows);
+    this.circuitryGlowMesh.frustumCulled = false;
+    const zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+    const whiteCol = new THREE.Color(1, 1, 1);
+    for (let i = 0; i < maxGlows; i++) {
+      this.circuitryGlowMesh.setMatrixAt(i, zeroMat);
+      this.circuitryGlowMesh.setColorAt(i, whiteCol);
+    }
+    this.circuitryGlowMesh.instanceMatrix.needsUpdate = true;
+    this.circuitryGlowMesh.instanceColor.needsUpdate = true;
+    this.circuitryGroup.add(this.circuitryGlowMesh);
+
+    // 8. Occasional Subtle Micro-Sparks Pool (6 delicate burst slots, 5 jagged electric filaments each)
+    const sparkPoolCount = 6;
+    const raysPerSpark = 5;
+    const segsPerRay = 3; // 3 jagged micro-segments per ray
+    const sparkVertCount = sparkPoolCount * raysPerSpark * segsPerRay * 2;
+    const sparkPos = new Float32Array(sparkVertCount * 3);
+    const sparkCol = new Float32Array(sparkVertCount * 3);
+    const sparkGeo = new THREE.BufferGeometry();
+    sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
+    sparkGeo.setAttribute('color', new THREE.BufferAttribute(sparkCol, 3));
+    this.circuitrySparkMat = new THREE.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.circuitrySparkLines = new THREE.LineSegments(sparkGeo, this.circuitrySparkMat);
+    this.circuitrySparkLines.frustumCulled = false;
+    this.circuitryGroup.add(this.circuitrySparkLines);
+
+    const sparks = [];
+    for (let s = 0; s < sparkPoolCount; s++) {
+      sparks.push({
+        active: false,
+        x: 0,
+        y: 0,
+        age: 0,
+        life: 0.34,
+        rays: [],
+      });
+    }
+
+    // Map each IC hub to all traces connected to it so packets seamlessly route across the board at hubs
+    const icTraces = ics.map(() => []);
+    for (let ti = 0; ti < traces.length; ti++) {
+      const tr = traces[ti];
+      if (tr.startIc >= 0) icTraces[tr.startIc].push({ traceIdx: ti, startAtZero: true });
+      if (tr.endIc >= 0) icTraces[tr.endIc].push({ traceIdx: ti, startAtZero: false });
+    }
+
+    this.circuitryState = {
+      ics,
+      traces,
+      icTraces,
+      components,
+      packets,
+      sparks,
+      segsPerPacket,
+      pktPos,
+      pktCol,
+      pktGeo,
+      sparkPos,
+      sparkCol,
+      sparkGeo,
+      raysPerSpark,
+      segsPerRay,
+      sampleTrace,
+      edgeFade,
+      sparkCooldown: 1.6,
+      dummyObj: new THREE.Object3D(),
+      tmpColA: new THREE.Color(),
+      tmpColB: new THREE.Color(),
+      tmpColC: new THREE.Color(),
+      tmpWorkCol: new THREE.Color(),
+      tmpCopper: new THREE.Color('#e6b87c'),
+      tmpSample: { x: 0, y: 0, tx: 1, ty: 0 },
+      spinePts: Array.from({ length: segsPerPacket + 1 }, () => ({ x: 0, y: 0, tx: 1, ty: 0 })),
+    };
+
+    this.circuitryGroup.visible = false;
+    this.scene.add(this.circuitryGroup);
+  }
+
   // ============================================================
   // LAYER 3: TOP INTERCHANGEABLE 3D SUBJECTS (0..22)
   // ============================================================
@@ -6834,33 +7466,55 @@ export class DreamscapeEngine {
       },
     });
 
+    // 6 evenly spaced bioluminescent mushrooms fanning gracefully outward (~30° tilt)
     const configs = [
-      { pos: [-3.4, -3.2, -3.5], scale: 1.35, tilt: 0.14, phase: 0.0, bend: 0.55 },
-      { pos: [-0.2, -3.8, -5.8], scale: 1.05, tilt: -0.18, phase: 1.7, bend: -0.45 },
-      { pos: [-6.0, -2.9, -6.5], scale: 0.92, tilt: 0.22, phase: 3.1, bend: 0.62 },
-      { pos: [2.2, -4.1, -8.2], scale: 0.85, tilt: -0.12, phase: 4.5, bend: -0.38 },
-      { pos: [-1.8, -4.4, -1.8], scale: 0.72, tilt: 0.16, phase: 2.4, bend: 0.32 },
+      {
+        pos: [-10.6, -1.0, -5.2], scale: 0.96, capTilt: 0.10, baseTiltZ: 0.54, baseTiltX: 0.18, baseYaw: 0.25,
+        phase: 0.0, bend: 0.56, capScaleXZ: 1.04, capScaleY: 0.94, driftFreqX: 0.10, driftFreqY: 0.17, driftFreqZ: 0.065,
+      },
+      {
+        pos: [-6.6, -2.1, -3.2], scale: 1.22, capTilt: 0.08, baseTiltZ: 0.49, baseTiltX: -0.20, baseYaw: -0.22,
+        phase: 1.15, bend: 0.48, capScaleXZ: 1.08, capScaleY: 1.02, driftFreqX: 0.085, driftFreqY: 0.15, driftFreqZ: 0.055,
+      },
+      {
+        pos: [-2.6, -0.5, -6.2], scale: 0.92, capTilt: 0.12, baseTiltZ: 0.51, baseTiltX: 0.16, baseYaw: 0.18,
+        phase: 2.35, bend: 0.52, capScaleXZ: 0.94, capScaleY: 1.12, driftFreqX: 0.11, driftFreqY: 0.19, driftFreqZ: 0.072,
+      },
+      {
+        pos: [1.4, -2.3, -2.6], scale: 0.86, capTilt: -0.10, baseTiltZ: -0.51, baseTiltX: -0.22, baseYaw: -0.30,
+        phase: 3.45, bend: -0.44, capScaleXZ: 0.96, capScaleY: 1.08, driftFreqX: 0.095, driftFreqY: 0.18, driftFreqZ: 0.068,
+      },
+      {
+        pos: [5.4, -1.2, -4.8], scale: 1.10, capTilt: -0.09, baseTiltZ: -0.52, baseTiltX: 0.17, baseYaw: 0.24,
+        phase: 4.65, bend: -0.50, capScaleXZ: 1.06, capScaleY: 0.96, driftFreqX: 0.088, driftFreqY: 0.16, driftFreqZ: 0.058,
+      },
+      {
+        pos: [9.4, -1.9, -6.6], scale: 0.94, capTilt: -0.11, baseTiltZ: -0.54, baseTiltX: -0.18, baseYaw: -0.20,
+        phase: 5.75, bend: -0.54, capScaleXZ: 1.00, capScaleY: 1.06, driftFreqX: 0.105, driftFreqY: 0.175, driftFreqZ: 0.062,
+      },
     ];
 
     configs.forEach((cfg) => {
       const shroom = new THREE.Group();
 
-      // Organic curving stem rising from base up into cap underside
+      // Organic curving stem pivoted around mid-stem so a 30° tilt feels weightless and balanced
       const stemCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, 0, 0),
-        new THREE.Vector3(cfg.bend * 0.45, 1.2, cfg.bend * 0.2),
-        new THREE.Vector3(cfg.bend * 0.25, 2.5, -cfg.bend * 0.15),
-        new THREE.Vector3(0, 3.6, 0),
+        new THREE.Vector3(0, -1.6, 0),
+        new THREE.Vector3(cfg.bend * 0.45, -0.4, cfg.bend * 0.2),
+        new THREE.Vector3(cfg.bend * 0.25, 0.9, -cfg.bend * 0.15),
+        new THREE.Vector3(0, 2.0, 0),
       ]);
       const stemGeo = new THREE.TubeGeometry(stemCurve, 20, 0.14, 10, false);
       const stem = new THREE.Mesh(stemGeo, this.mushroomStemMat);
 
       const cap = new THREE.Mesh(capGeo, this.mushroomCapMat);
-      cap.position.set(0, 3.52, 0);
-      cap.rotation.z = cfg.tilt;
+      cap.position.set(0, 1.92, 0);
+      cap.rotation.z = cfg.capTilt;
+      cap.scale.set(cfg.capScaleXZ, cfg.capScaleY, cfg.capScaleXZ);
 
       shroom.add(stem, cap);
       shroom.position.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
+      shroom.rotation.set(cfg.baseTiltX, cfg.baseYaw, cfg.baseTiltZ);
       shroom.scale.setScalar(cfg.scale);
       shroom.userData = { ...cfg, basePos: new THREE.Vector3(...cfg.pos) };
       this.mushroomGroup.add(shroom);
@@ -17769,6 +18423,7 @@ export class DreamscapeEngine {
     const wPondRipples = this.atmosWeights.pondRipples;
     const wGlobeGrid = this.atmosWeights.globeGrid;
     const wGlyphCascade = this.atmosWeights.glyphCascade;
+    const wCircuitry = this.atmosWeights.circuitry;
 
     // 2. Update Layer 1 GLSL Canvas Backdrop Uniforms (Clock 1 + 3 Asynchronous Off-Center Breathing Focals)
     const aspectX = THREE.MathUtils.clamp(
@@ -18353,6 +19008,300 @@ export class DreamscapeEngine {
       gcU.uColorAccent.value.copy(this._curAccent).lerp(this._curRim, 0.25);
     }
 
+    // 4P. ATMOS: Circuitry — Subtle Substrate-Free Top-Down PCB Traces, Map-Traffic Pulses & Reactive Components
+    this.circuitryGroup.visible = wCircuitry > 0.012;
+    if (this.circuitryGroup.visible && this.circuitryState) {
+      const cs = this.circuitryState;
+      const vis = wCircuitry;
+      // Scale board gracefully to widescreen aspect so traces stay centered & balanced across phones/tablets/TVs
+      this.circuitryGroup.scale.set(stageScaleX, 1.0, 1.0);
+
+      // Palette-harmonic metallic copper-gold trace tint + luminous traffic colors
+      const colTrace = cs.tmpColA.copy(this._curRim).lerp(cs.tmpCopper, 0.46);
+      const colKey   = cs.tmpColB.copy(this._curKey).lerp(this._whiteColor, 0.24);
+      const colAcc   = cs.tmpColC.copy(this._curAccent).lerp(this._curRim, 0.35);
+
+      this.circuitryTraceMat.opacity = vis * 0.19;
+      this.circuitryTraceMat.color.copy(colTrace);
+      this.circuitryUnderMat.opacity = vis * 0.085;
+      this.circuitryUnderMat.color.copy(this._curRim);
+      this.circuitryPacketMat.opacity = vis * 0.72;
+      this.circuitryGlowMat.opacity = vis * 0.66;
+      this.circuitrySparkMat.opacity = vis * 0.85;
+
+      // Decay IC hub & inline component reactive energies smoothly
+      for (let i = 0; i < cs.ics.length; i++) {
+        cs.ics[i].energy = Math.max(0.0, cs.ics[i].energy - safeDt * 1.35);
+      }
+      for (let c = 0; c < cs.components.length; c++) {
+        const cp = cs.components[c];
+        cp.energy = Math.max(0.0, cp.energy - safeDt * cp.decayRate);
+      }
+
+      // Advance electrical traffic packets along 45° routed traces & update corner-hugging tapered ribbons
+      const segs = cs.segsPerPacket;
+      const spine = cs.spinePts;
+      const pktPos = cs.pktPos;
+      const pktCol = cs.pktCol;
+      let vIdx = 0;
+      let glowIdx = 0;
+      const dummy = cs.dummyObj;
+
+      for (let p = 0; p < cs.packets.length; p++) {
+        const pk = cs.packets[p];
+        let tr = cs.traces[pk.traceIdx];
+        const prevDist = pk.dist;
+        pk.dist += pk.dir * pk.speed * safeDt;
+
+        // Trigger reactive component glows the exact moment a charge packet crosses them!
+        for (let ci = 0; ci < tr.compIndices.length; ci++) {
+          const cp = cs.components[tr.compIndices[ci]];
+          const crossed = pk.dir > 0
+            ? (prevDist <= cp.dist && pk.dist >= cp.dist)
+            : (prevDist >= cp.dist && pk.dist <= cp.dist);
+          if (crossed) {
+            cp.energy = Math.min(1.0, cp.energy + 0.92);
+          }
+        }
+
+        // Seamless routing at trace endpoints: excite connected IC hub & dispatch down a connected outgoing bus
+        if (pk.dist > tr.totalLen + pk.tailLen || pk.dist < -pk.tailLen) {
+          const arrivedIc = pk.dir > 0 ? tr.endIc : tr.startIc;
+          if (arrivedIc >= 0) {
+            cs.ics[arrivedIc].energy = Math.min(1.0, cs.ics[arrivedIc].energy + 0.78);
+            const links = cs.icTraces[arrivedIc];
+            if (links && links.length > 0) {
+              const pick = links[Math.floor(Math.random() * links.length)];
+              pk.traceIdx = pick.traceIdx;
+              tr = cs.traces[pk.traceIdx];
+              pk.dir = pick.startAtZero ? 1 : -1;
+              pk.dist = pick.startAtZero ? 0 : tr.totalLen;
+            } else {
+              pk.dir = -pk.dir;
+              pk.dist = pk.dir > 0 ? 0 : tr.totalLen;
+            }
+          } else {
+            // Re-enter cleanly from board margin or another feeder
+            const nextIdx = (pk.traceIdx + 7 + Math.floor(Math.random() * 11)) % cs.traces.length;
+            pk.traceIdx = nextIdx;
+            tr = cs.traces[nextIdx];
+            pk.dir = Math.random() < 0.5 ? 1 : -1;
+            pk.dist = pk.dir > 0 ? 0 : tr.totalLen;
+          }
+        }
+
+        // Pick subtle palette-harmonic packet color
+        const pCol = pk.tone === 0 ? colKey : pk.tone === 1 ? colTrace : colAcc;
+        const pR = pCol.r * pk.bright;
+        const pG = pCol.g * pk.bright;
+        const pB = pCol.b * pk.bright;
+
+        // Sample 14 spine points backward along the exact 45° polyline for the comet tail
+        for (let s = 0; s <= segs; s++) {
+          const frac = s / segs; // 0 = bright head, 1 = faded tail
+          const sd = pk.dist - pk.dir * frac * pk.tailLen;
+          cs.sampleTrace(tr, sd, spine[s]);
+        }
+
+        // Write thin camera-facing quad strip along the corner-hugging spine
+        for (let s = 0; s < segs; s++) {
+          const f0 = s / segs;
+          const f1 = (s + 1) / segs;
+          const d0 = pk.dist - pk.dir * f0 * pk.tailLen;
+          const d1 = pk.dist - pk.dir * f1 * pk.tailLen;
+          const inBounds0 = (d0 >= 0 && d0 <= tr.totalLen) ? 1.0 : 0.0;
+          const inBounds1 = (d1 >= 0 && d1 <= tr.totalLen) ? 1.0 : 0.0;
+
+          const p0 = spine[s];
+          const p1 = spine[s + 1];
+          const ef0 = cs.edgeFade(p0.x, p0.y) * inBounds0;
+          const ef1 = cs.edgeFade(p1.x, p1.y) * inBounds1;
+
+          const w0 = (0.068 * (1.0 - f0 * 0.72)) * (ef0 > 0.01 ? 1.0 : 0.0);
+          const w1 = (0.068 * (1.0 - f1 * 0.72)) * (ef1 > 0.01 ? 1.0 : 0.0);
+
+          const nx0 = -p0.ty * w0;
+          const ny0 =  p0.tx * w0;
+          const nx1 = -p1.ty * w1;
+          const ny1 =  p1.tx * w1;
+
+          const a0 = Math.pow(1.0 - f0, 1.75) * ef0;
+          const a1 = Math.pow(1.0 - f1, 1.75) * ef1;
+          // Hot pearlescent highlight right at the leading head tip
+          const headBoost0 = s === 0 ? 0.35 : 0.0;
+          const r0 = Math.min(1.0, (pR + headBoost0) * a0);
+          const g0 = Math.min(1.0, (pG + headBoost0) * a0);
+          const b0 = Math.min(1.0, (pB + headBoost0) * a0);
+          const r1 = pR * a1;
+          const g1 = pG * a1;
+          const b1 = pB * a1;
+
+          const z = 0.04;
+          const base = vIdx * 3;
+          // Tri 1
+          pktPos[base]      = p0.x - nx0; pktPos[base + 1]  = p0.y - ny0; pktPos[base + 2]  = z;
+          pktPos[base + 3]  = p0.x + nx0; pktPos[base + 4]  = p0.y + ny0; pktPos[base + 5]  = z;
+          pktPos[base + 6]  = p1.x + nx1; pktPos[base + 7]  = p1.y + ny1; pktPos[base + 8]  = z;
+          // Tri 2
+          pktPos[base + 9]  = p0.x - nx0; pktPos[base + 10] = p0.y - ny0; pktPos[base + 11] = z;
+          pktPos[base + 12] = p1.x + nx1; pktPos[base + 13] = p1.y + ny1; pktPos[base + 14] = z;
+          pktPos[base + 15] = p1.x - nx1; pktPos[base + 16] = p1.y - ny1; pktPos[base + 17] = z;
+
+          pktCol[base]      = r0; pktCol[base + 1]  = g0; pktCol[base + 2]  = b0;
+          pktCol[base + 3]  = r0; pktCol[base + 4]  = g0; pktCol[base + 5]  = b0;
+          pktCol[base + 6]  = r1; pktCol[base + 7]  = g1; pktCol[base + 8]  = b1;
+          pktCol[base + 9]  = r0; pktCol[base + 10] = g0; pktCol[base + 11] = b0;
+          pktCol[base + 12] = r1; pktCol[base + 13] = g1; pktCol[base + 14] = b1;
+          pktCol[base + 15] = r1; pktCol[base + 16] = g1; pktCol[base + 17] = b1;
+
+          vIdx += 6;
+        }
+
+        // Tiny bright pinpoint halo at the packet's leading head
+        const headIn = pk.dist >= 0 && pk.dist <= tr.totalLen;
+        const headEf = headIn ? cs.edgeFade(spine[0].x, spine[0].y) : 0.0;
+        const hSize = headEf > 0.04 ? (0.34 + 0.14 * pk.bright) * headEf : 0.0;
+        dummy.position.set(spine[0].x, spine[0].y, 0.05);
+        dummy.scale.set(hSize, hSize, 1.0);
+        dummy.updateMatrix();
+        this.circuitryGlowMesh.setMatrixAt(glowIdx, dummy.matrix);
+        this.circuitryGlowMesh.setColorAt(glowIdx, pCol);
+        glowIdx++;
+      }
+      cs.pktGeo.attributes.position.needsUpdate = true;
+      cs.pktGeo.attributes.color.needsUpdate = true;
+
+      // Reactive IC Hub Blooms
+      for (let i = 0; i < cs.ics.length; i++) {
+        const ic = cs.ics[i];
+        const pulse = ic.energy * 0.72 + (0.08 + 0.06 * Math.sin(t * 0.9 + i * 1.7));
+        const sz = (ic.w * 0.72) * Math.min(1.0, pulse + 0.25);
+        dummy.position.set(ic.x, ic.y, 0.03);
+        dummy.scale.set(sz, sz, 1.0);
+        dummy.updateMatrix();
+        this.circuitryGlowMesh.setMatrixAt(glowIdx, dummy.matrix);
+        cs.tmpWorkCol.copy(cs.tmpCopper).lerp(colKey, 0.55).multiplyScalar(pulse * 0.85);
+        this.circuitryGlowMesh.setColorAt(glowIdx, cs.tmpWorkCol);
+        glowIdx++;
+      }
+
+      // Reactive Discrete Component Glows (Capacitor charge bloom, Diode blink, Resistor warm shimmer)
+      for (let c = 0; c < cs.components.length; c++) {
+        const cp = cs.components[c];
+        const e = cp.energy;
+        const sz = e > 0.02 ? cp.glowSize * (0.45 + 0.65 * e) : 0.0;
+        dummy.position.set(cp.x, cp.y, 0.05);
+        dummy.scale.set(sz, sz, 1.0);
+        dummy.updateMatrix();
+        this.circuitryGlowMesh.setMatrixAt(glowIdx, dummy.matrix);
+        const baseC = cp.kind === 'capacitor' ? colAcc : cp.kind === 'diode' ? colKey : colTrace;
+        cs.tmpWorkCol.copy(baseC).multiplyScalar(e * 0.95);
+        this.circuitryGlowMesh.setColorAt(glowIdx, cs.tmpWorkCol);
+        glowIdx++;
+      }
+
+      // Occasional Delicate Micro-Sparks (fires every ~2.0-4.2s at a recently energized via or capacitor)
+      cs.sparkCooldown -= safeDt;
+      if (cs.sparkCooldown <= 0) {
+        cs.sparkCooldown = 2.0 + Math.random() * 2.2;
+        // Prefer an energized spark site, else any sparkable component
+        let site = null;
+        for (let c = 0; c < cs.components.length; c++) {
+          const cand = cs.components[c];
+          if (cand.isSparkSite && cand.energy > 0.25 && Math.random() < 0.55) {
+            site = cand;
+            break;
+          }
+        }
+        if (!site && cs.components.length > 0) {
+          site = cs.components[Math.floor(Math.random() * cs.components.length)];
+        }
+        if (site) {
+          for (let s = 0; s < cs.sparks.length; s++) {
+            const sp = cs.sparks[s];
+            if (!sp.active) {
+              sp.active = true;
+              sp.x = site.x;
+              sp.y = site.y;
+              sp.age = 0.0;
+              sp.life = 0.28 + Math.random() * 0.16;
+              sp.rays = [];
+              for (let r = 0; r < cs.raysPerSpark; r++) {
+                const ang = (r / cs.raysPerSpark) * Math.PI * 2 + (Math.random() - 0.5) * 0.65;
+                const len = 0.30 + Math.random() * 0.34;
+                const j1 = (Math.random() - 0.5) * 0.18;
+                const j2 = (Math.random() - 0.5) * 0.22;
+                sp.rays.push({ ang, len, j1, j2 });
+              }
+              break;
+            }
+          }
+        }
+      }
+
+      // Update Micro-Spark jagged hairline filaments & tiny spark-pad flash
+      const spPos = cs.sparkPos;
+      const spCol = cs.sparkCol;
+      let sv = 0;
+      for (let s = 0; s < cs.sparks.length; s++) {
+        const sp = cs.sparks[s];
+        if (sp.active) {
+          sp.age += safeDt;
+          if (sp.age >= sp.life) {
+            sp.active = false;
+          }
+        }
+        const spFade = sp.active ? Math.pow(1.0 - sp.age / sp.life, 1.55) : 0.0;
+        const grow = sp.active ? Math.min(1.0, (sp.age / sp.life) * 3.2) : 0.0;
+        const flashSz = spFade > 0.02 ? 0.68 * spFade : 0.0;
+        dummy.position.set(sp.x, sp.y, 0.07);
+        dummy.scale.set(flashSz, flashSz, 1.0);
+        dummy.updateMatrix();
+        this.circuitryGlowMesh.setMatrixAt(glowIdx, dummy.matrix);
+        cs.tmpWorkCol.copy(this._whiteColor).lerp(colKey, 0.35).multiplyScalar(spFade);
+        this.circuitryGlowMesh.setColorAt(glowIdx, cs.tmpWorkCol);
+        glowIdx++;
+
+        for (let r = 0; r < cs.raysPerSpark; r++) {
+          const ray = sp.rays[r];
+          for (let seg = 0; seg < cs.segsPerRay; seg++) {
+            const b = sv * 3;
+            if (!sp.active || !ray) {
+              spPos[b] = spPos[b + 1] = spPos[b + 2] = 0;
+              spPos[b + 3] = spPos[b + 4] = spPos[b + 5] = 0;
+              spCol[b] = spCol[b + 1] = spCol[b + 2] = 0;
+              spCol[b + 3] = spCol[b + 4] = spCol[b + 5] = 0;
+            } else {
+              const t0 = (seg / cs.segsPerRay) * grow;
+              const t1 = ((seg + 1) / cs.segsPerRay) * grow;
+              const ca = Math.cos(ray.ang);
+              const sa = Math.sin(ray.ang);
+              const px = -sa;
+              const py = ca;
+              const off0 = seg === 0 ? 0 : seg === 1 ? ray.j1 : ray.j2;
+              const off1 = seg === 0 ? ray.j1 : seg === 1 ? ray.j2 : ray.j2 * 0.5;
+              const x0 = sp.x + ca * ray.len * t0 + px * off0;
+              const y0 = sp.y + sa * ray.len * t0 + py * off0;
+              const x1 = sp.x + ca * ray.len * t1 + px * off1;
+              const y1 = sp.y + sa * ray.len * t1 + py * off1;
+              const br0 = spFade * (1.0 - (seg / cs.segsPerRay) * 0.45);
+              const br1 = spFade * (1.0 - ((seg + 1) / cs.segsPerRay) * 0.65);
+
+              spPos[b]     = x0; spPos[b + 1] = y0; spPos[b + 2] = 0.08;
+              spPos[b + 3] = x1; spPos[b + 4] = y1; spPos[b + 5] = 0.08;
+              spCol[b]     = br0; spCol[b + 1] = br0 * 0.96; spCol[b + 2] = br0 * 0.86;
+              spCol[b + 3] = br1 * colKey.r; spCol[b + 4] = br1 * colKey.g; spCol[b + 5] = br1 * colKey.b;
+            }
+            sv += 2;
+          }
+        }
+      }
+      cs.sparkGeo.attributes.position.needsUpdate = true;
+      cs.sparkGeo.attributes.color.needsUpdate = true;
+      this.circuitryGlowMesh.instanceMatrix.needsUpdate = true;
+      this.circuitryGlowMesh.instanceColor.needsUpdate = true;
+    }
+
     const subjProgA = THREE.MathUtils.clamp(this.subjectClock.elapsed / Math.max(this.subjectClock.duration, 1.0), 0, 1);
     const subjProgB = smoothSubject * 0.18;
     this._evalSubjectAnchor(this.subjectClock.current, subjProgA, stageScaleX, this._subjAnchorA);
@@ -18659,7 +19608,7 @@ export class DreamscapeEngine {
       this.orreryGroup.scale.setScalar(0.75 + 0.28 * wOrrery);
     }
 
-    // World 6: Psychedelic Bioluminescent Mushroom Grove (wide horizontal glide along the lower horizon)
+    // World 6: Psychedelic Bioluminescent Mushroom Grove (evenly spaced wide drift + ~30° outward tilt)
     const wMush = this.worldWeights[6];
     this.mushroomGroup.visible = wMush > 0.008;
     if (this.mushroomGroup.visible) {
@@ -18674,20 +19623,46 @@ export class DreamscapeEngine {
       this.mushroomStemMat.uniforms.uColorA.value.copy(this._curAccent);
       this.mushroomStemMat.uniforms.uColorB.value.copy(this._curRim);
 
-      // Gentle forest floor breathing & off-center horizontal glide
-      const groveZ = Math.sin(t * 0.048) * 3.8;
-      const mushShiftX = (anch.x + 1.8) * 0.65;
-      const mushShiftY = anch.y * 0.22;
+      // Equal outward breathing separation from grove center + gentle wide drift
+      const groveZ = Math.sin(t * 0.048) * 2.4;
+      const groveCenterX = -0.6;
+      const spreadBreath = 1.0 + Math.sin(t * 0.085) * 0.14;
+      const mushShiftX = anch.x * 0.28;
+      const mushShiftY = anch.y * 0.18;
       for (let i = 0; i < this.mushrooms.length; i++) {
         const sh = this.mushrooms[i];
         const ud = sh.userData;
+        const spreadX = (groveCenterX + (ud.basePos.x - groveCenterX) * spreadBreath) * stageScaleX;
+        const driftX = Math.sin(t * ud.driftFreqX + ud.phase) * 0.92 * stageScaleX;
+        const driftY = Math.sin(t * ud.driftFreqY + ud.phase * 1.3) * 0.82;
+        const driftZ = Math.cos(t * ud.driftFreqZ + ud.phase * 0.8) * 1.45;
         sh.position.set(
-          ud.basePos.x + mushShiftX + Math.sin(t * 0.09 + ud.phase) * 0.35,
-          ud.basePos.y + mushShiftY + Math.sin(t * 0.18 + ud.phase) * 0.25,
-          ud.basePos.z + groveZ + Math.cos(t * 0.06 + ud.phase) * 1.4
+          spreadX + mushShiftX + driftX,
+          ud.basePos.y + mushShiftY + driftY,
+          ud.basePos.z + groveZ + driftZ
         );
-        sh.rotation.z = Math.sin(t * 0.22 + ud.phase) * 0.07;
-        sh.rotation.y = Math.sin(t * 0.12 + ud.phase) * 0.22;
+        // ~30° natural lean with slow dreamy sway and subtle gill-revealing pitch
+        sh.rotation.z = ud.baseTiltZ + Math.sin(t * 0.24 + ud.phase) * 0.09;
+        sh.rotation.x = ud.baseTiltX + Math.cos(t * 0.19 + ud.phase * 1.1) * 0.08;
+        sh.rotation.y = ud.baseYaw + Math.sin(t * 0.14 + ud.phase) * 0.30;
+      }
+
+      // Soft pairwise spacing cushion so drifting mushrooms never crowd or overlap
+      const minSepX = 3.25 * stageScaleX;
+      for (let i = 0; i < this.mushrooms.length; i++) {
+        const a = this.mushrooms[i];
+        for (let j = i + 1; j < this.mushrooms.length; j++) {
+          const b = this.mushrooms[j];
+          const dx = b.position.x - a.position.x;
+          const dy = b.position.y - a.position.y;
+          const dist = Math.hypot(dx, dy * 1.15) || 0.001;
+          if (dist < minSepX) {
+            const push = (minSepX - dist) * 0.5;
+            const nx = dx / dist;
+            a.position.x -= nx * push;
+            b.position.x += nx * push;
+          }
+        }
       }
     }
 
