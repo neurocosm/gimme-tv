@@ -181,7 +181,7 @@ syncUnitToggleAria();
  * Current Application Build Version (Updated with every release & feature update)
  * Format: v1.MMDDYYYY.HHmm (Eastern Time — America/New_York)
  */
-export const APP_BUILD_VERSION = 'v1.12252026.0933';
+export const APP_BUILD_VERSION = 'v1.12252026.1015';
 
 function formatBuildStamp() {
   return APP_BUILD_VERSION;

@@ -15195,13 +15195,13 @@ export class DreamscapeEngine {
       depthWrite: false,
     }), 0.86);
 
-    // 5 Grounded Classic Sunflowers (staggered heights & depth across lower-left & lower-center, clear of HUD)
+    // 5 Grounded Classic Sunflowers (widely spaced across the full meadow with zero overlap, clear of top-right HUD)
     const flowerSpecs = [
-      { baseX: -5.4, baseY: -6.9, baseZ: -6.6, height: 9.2, leanX: 0.65,  leanZ: 0.45, headR: 1.06, yaw: 0.24,  pitch: -0.10, petalCup: 0.0,  swayAmp: 0.048, swayFreq: 0.24, phase: 0.0 },
-      { baseX: -1.8, baseY: -7.1, baseZ: -5.6, height: 8.1, leanX: -0.35, leanZ: 0.55, headR: 0.98, yaw: -0.14, pitch: -0.06, petalCup: 0.0,  swayAmp: 0.042, swayFreq: 0.29, phase: 1.6 },
-      { baseX: -8.3, baseY: -6.8, baseZ: -7.8, height: 7.4, leanX: 0.95,  leanZ: 0.30, headR: 0.86, yaw: 0.38,  pitch: -0.14, petalCup: 0.08, swayAmp: 0.052, swayFreq: 0.22, phase: 3.1 },
-      { baseX:  1.4, baseY: -7.2, baseZ: -7.4, height: 7.1, leanX: -0.55, leanZ: 0.40, headR: 0.84, yaw: -0.30, pitch: -0.08, petalCup: 0.04, swayAmp: 0.045, swayFreq: 0.27, phase: 4.5 },
-      { baseX: -3.7, baseY: -7.2, baseZ: -8.6, height: 6.2, leanX: 0.20,  leanZ: 0.35, headR: 0.68, yaw: 0.12,  pitch: -0.18, petalCup: 0.32, swayAmp: 0.038, swayFreq: 0.33, phase: 2.3 }, // Young opening bud!
+      { baseX: -10.4, baseY: -6.9, baseZ: -7.2, height: 7.6, leanX: -0.35, leanZ: 0.35, headR: 0.88, yaw:  0.32, pitch: -0.10, petalCup: 0.06, swayAmp: 0.050, swayFreq: 0.22, phase: 3.1 },
+      { baseX:  -6.2, baseY: -6.9, baseZ: -6.0, height: 9.4, leanX:  0.28, leanZ: 0.48, headR: 1.06, yaw:  0.18, pitch: -0.09, petalCup: 0.0,  swayAmp: 0.046, swayFreq: 0.24, phase: 0.0 },
+      { baseX:  -2.0, baseY: -7.2, baseZ: -7.6, height: 6.5, leanX: -0.18, leanZ: 0.38, headR: 0.72, yaw:  0.08, pitch: -0.14, petalCup: 0.28, swayAmp: 0.038, swayFreq: 0.33, phase: 2.3 }, // Young opening bud in its own clear pocket!
+      { baseX:   2.3, baseY: -7.0, baseZ: -5.8, height: 8.4, leanX:  0.22, leanZ: 0.52, headR: 0.98, yaw: -0.16, pitch: -0.07, petalCup: 0.0,  swayAmp: 0.042, swayFreq: 0.28, phase: 1.6 },
+      { baseX:   6.5, baseY: -7.2, baseZ: -7.0, height: 6.9, leanX: -0.25, leanZ: 0.42, headR: 0.85, yaw: -0.28, pitch: -0.09, petalCup: 0.04, swayAmp: 0.044, swayFreq: 0.26, phase: 4.5 },
     ];
 
     this.sunflowerPlants = [];
@@ -15347,6 +15347,7 @@ export class DreamscapeEngine {
         nodCurrent: 0.0,
         nodTarget: 0.0,
         visitorId: -1,
+        beeVisitorId: -1,
       });
     }
 
@@ -15391,9 +15392,9 @@ export class DreamscapeEngine {
     }), 0.94);
 
     const humSpecies = [
-      { key: 'rubyThroat',    backHex: '#10b981', gorgetHex: '#e11d48', gorgetEm: '#9f1239', bellyHex: '#ecfdf5', tailHex: '#065f46', scale: 0.96, startFlower: 0 },
-      { key: 'sapphireJewel', backHex: '#0d9488', gorgetHex: '#2563eb', gorgetEm: '#1d4ed8', bellyHex: '#e0f2fe', tailHex: '#1e3a8a', scale: 0.92, startFlower: 1 },
-      { key: 'annasRose',     backHex: '#65a30d', gorgetHex: '#db2777', gorgetEm: '#9d174d', bellyHex: '#fef3c7', tailHex: '#3f6212', scale: 0.90, startFlower: 3 },
+      { key: 'rubyThroat',    backHex: '#10b981', gorgetHex: '#e11d48', gorgetEm: '#9f1239', bellyHex: '#ecfdf5', tailHex: '#065f46', scale: 0.96, startFlower: 1 },
+      { key: 'sapphireJewel', backHex: '#0d9488', gorgetHex: '#2563eb', gorgetEm: '#1d4ed8', bellyHex: '#e0f2fe', tailHex: '#1e3a8a', scale: 0.92, startFlower: 3 },
+      { key: 'annasRose',     backHex: '#65a30d', gorgetHex: '#db2777', gorgetEm: '#9d174d', bellyHex: '#fef3c7', tailHex: '#3f6212', scale: 0.90, startFlower: 0 },
     ];
 
     this.hummingbirds = [];
@@ -15516,6 +15517,315 @@ export class DreamscapeEngine {
         curRoll: 0,
         wingRate: 19.5 + h * 2.2,
         phase: h * 2.1,
+      });
+    }
+
+    // ---- 3 SCULPTED 3D HONEY BEES FORAGING ALONGSIDE THE HUMMINGBIRDS ----
+    const createBeeAbdomenTexture = () => {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      // Rich sunlit honey-gold base
+      const baseGrad = ctx.createLinearGradient(0, 0, 0, 128);
+      baseGrad.addColorStop(0.0, '#f59e0b');
+      baseGrad.addColorStop(0.35, '#fbbf24');
+      baseGrad.addColorStop(0.75, '#d97706');
+      baseGrad.addColorStop(1.0, '#1c1208');
+      ctx.fillStyle = baseGrad;
+      ctx.fillRect(0, 0, 256, 128);
+
+      // Authentic velvety dark espresso-black honeybee abdominal bands + dark tapered tail tip
+      const bands = [
+        { y: 14, h: 15 },
+        { y: 42, h: 17 },
+        { y: 72, h: 18 },
+        { y: 100, h: 28 },
+      ];
+      for (const b of bands) {
+        const bg = ctx.createLinearGradient(0, b.y - 3, 0, b.y + b.h + 3);
+        bg.addColorStop(0.0, 'rgba(32, 20, 10, 0.0)');
+        bg.addColorStop(0.18, 'rgba(24, 15, 7, 0.94)');
+        bg.addColorStop(0.82, 'rgba(18, 11, 5, 0.96)');
+        bg.addColorStop(1.0, 'rgba(32, 20, 10, 0.0)');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, b.y - 3, 256, b.h + 6);
+      }
+
+      // Delicate golden fuzz striations across segments so the abdomen feels plush
+      for (let i = 0; i < 220; i++) {
+        const fx = (i * 53) % 256;
+        const fy = (i * 29) % 102;
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(254, 240, 138, 0.34)' : 'rgba(245, 158, 11, 0.22)';
+        ctx.fillRect(fx, fy, 2.2, 4.5);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      return tex;
+    };
+
+    const createBeeWingTexture = () => {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 128, 128);
+
+      // Translucent pearlescent amber-tinted membrane
+      const mg = ctx.createRadialGradient(54, 112, 8, 64, 58, 72);
+      mg.addColorStop(0.0, 'rgba(255, 250, 232, 0.78)');
+      mg.addColorStop(0.55, 'rgba(235, 246, 255, 0.44)');
+      mg.addColorStop(0.85, 'rgba(254, 243, 199, 0.36)');
+      mg.addColorStop(1.0, 'rgba(255, 255, 255, 0.08)');
+      ctx.fillStyle = mg;
+      ctx.fillRect(0, 0, 128, 128);
+
+      // Delicate amber-brown insect venation
+      ctx.strokeStyle = 'rgba(180, 120, 48, 0.52)';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(56, 122);
+      ctx.quadraticCurveTo(82, 74, 72, 16);
+      ctx.stroke();
+
+      ctx.lineWidth = 1.25;
+      ctx.strokeStyle = 'rgba(160, 110, 52, 0.40)';
+      for (const [cx, cy, ex, ey] of [
+        [68, 88, 36, 56],
+        [72, 66, 38, 34],
+        [74, 48, 52, 18],
+        [66, 92, 92, 62],
+        [72, 62, 94, 34],
+      ]) {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+
+    const buildBeeWingGeo = () => {
+      const sh = new THREE.Shape();
+      sh.moveTo(0.02, 0.0);
+      sh.bezierCurveTo(0.11, 0.08, 0.12, 0.27, 0.02, 0.38);
+      sh.bezierCurveTo(-0.08, 0.35, -0.12, 0.16, -0.03, 0.0);
+      sh.closePath();
+      const geo = new THREE.ShapeGeometry(sh, 10);
+      normalizeShapeUVs(geo);
+      geo.rotateX(Math.PI * 0.5);
+      geo.computeVertexNormals();
+      return geo;
+    };
+
+    // Tapered honeybee abdomen (Lathe along Y rotated so +X = waist, -X = pointed stinger tip)
+    const beeAbdPts = [
+      new THREE.Vector2(0.004, -0.165),
+      new THREE.Vector2(0.038, -0.135),
+      new THREE.Vector2(0.074, -0.075),
+      new THREE.Vector2(0.092, -0.005),
+      new THREE.Vector2(0.084,  0.068),
+      new THREE.Vector2(0.048,  0.118),
+      new THREE.Vector2(0.014,  0.132),
+    ];
+    const beeAbdomenGeo = new THREE.LatheGeometry(beeAbdPts, 18);
+    beeAbdomenGeo.rotateZ(-Math.PI * 0.5);
+
+    const beeThoraxGeo = new THREE.SphereGeometry(0.084, 12, 10);
+    beeThoraxGeo.scale(1.12, 0.98, 0.94);
+    const beeHeadGeo = new THREE.SphereGeometry(0.062, 12, 10);
+    beeHeadGeo.scale(0.84, 0.96, 1.04);
+    const beeEyeGeo = new THREE.SphereGeometry(0.026, 8, 6);
+    beeEyeGeo.scale(0.68, 1.35, 0.65);
+    const beeWingGeo = buildBeeWingGeo();
+    const beeLegGeo = new THREE.CylinderGeometry(0.007, 0.005, 0.10, 5);
+    const beePollenSacGeo = new THREE.SphereGeometry(0.025, 8, 6);
+    const beeAntCurveR = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.0, 0.0, 0.0),
+      new THREE.Vector3(0.045, 0.028, 0.024),
+      new THREE.Vector3(0.085, 0.012, 0.048),
+    ]);
+    const beeAntGeoR = new THREE.TubeGeometry(beeAntCurveR, 7, 0.0055, 5, false);
+    const beeAntCurveL = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.0, 0.0, 0.0),
+      new THREE.Vector3(0.045, 0.028, -0.024),
+      new THREE.Vector3(0.085, 0.012, -0.048),
+    ]);
+    const beeAntGeoL = new THREE.TubeGeometry(beeAntCurveL, 7, 0.0055, 5, false);
+
+    const beeAbdomenTex = createBeeAbdomenTexture();
+    const beeWingTex = createBeeWingTexture();
+
+    const beeAbdomenMat = registerSfMat(new THREE.MeshPhysicalMaterial({
+      map: beeAbdomenTex,
+      color: 0xffffff,
+      emissive: new THREE.Color('#92400e'),
+      emissiveIntensity: 0.34,
+      roughness: 0.62,
+      metalness: 0.05,
+      sheen: 0.68,
+      sheenColor: new THREE.Color('#fef08a'),
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    }), 0.96);
+
+    const beeThoraxMat = registerSfMat(new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color('#e29a1e'),
+      emissive: new THREE.Color('#92400e'),
+      emissiveIntensity: 0.36,
+      roughness: 0.72,
+      metalness: 0.04,
+      sheen: 0.85,
+      sheenColor: new THREE.Color('#fde68a'),
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    }), 0.96);
+
+    const beeChitinMat = registerSfMat(new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color('#1c140e'),
+      emissive: new THREE.Color('#271a0c'),
+      emissiveIntensity: 0.20,
+      roughness: 0.24,
+      metalness: 0.22,
+      clearcoat: 0.75,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    }), 0.96);
+
+    const beeWingMat = registerSfMat(new THREE.MeshPhysicalMaterial({
+      map: beeWingTex,
+      color: new THREE.Color('#fffbeb'),
+      emissive: new THREE.Color('#fef3c7'),
+      emissiveIntensity: 0.38,
+      roughness: 0.18,
+      metalness: 0.12,
+      iridescence: 0.90,
+      iridescenceIOR: 1.38,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    }), 0.66);
+
+    const beeSpecs = [
+      { scale: 0.96, startFlower: 2, startMode: 'forage',   wingRate: 30.0, phase: 0.5 },
+      { scale: 0.88, startFlower: 4, startMode: 'forage',   wingRate: 33.5, phase: 2.6 },
+      { scale: 0.92, startFlower: 0, startMode: 'bobDrift', wingRate: 31.8, phase: 4.7 },
+    ];
+
+    this.honeyBees = [];
+    for (let b = 0; b < beeSpecs.length; b++) {
+      const bs = beeSpecs[b];
+      const root = new THREE.Group();
+      root.rotation.order = 'YXZ';
+      const bodyGroup = new THREE.Group();
+      root.add(bodyGroup);
+
+      // Composite honey bee: striped abdomen + fuzzy amber thorax + dark head + eyes + antennae + pollen legs + coupled wings
+      const abdomen = new THREE.Mesh(beeAbdomenGeo, beeAbdomenMat);
+      abdomen.position.set(-0.145, -0.012, 0);
+      abdomen.rotation.z = 0.12; // Classic gently tucked honeybee posture
+
+      const thorax = new THREE.Mesh(beeThoraxGeo, beeThoraxMat);
+      thorax.position.set(0.035, 0.010, 0);
+
+      const head = new THREE.Mesh(beeHeadGeo, beeChitinMat);
+      head.position.set(0.145, 0.002, 0);
+
+      const eyeR = new THREE.Mesh(beeEyeGeo, beeChitinMat);
+      eyeR.position.set(0.155, 0.012, 0.052);
+      const eyeL = new THREE.Mesh(beeEyeGeo, beeChitinMat);
+      eyeL.position.set(0.155, 0.012, -0.052);
+
+      const antR = new THREE.Mesh(beeAntGeoR, beeChitinMat);
+      antR.position.set(0.182, 0.025, 0.018);
+      const antL = new THREE.Mesh(beeAntGeoL, beeChitinMat);
+      antL.position.set(0.182, 0.025, -0.018);
+
+      // Dangling hind legs with golden pollen baskets (corbiculae)
+      const legR = new THREE.Mesh(beeLegGeo, beeChitinMat);
+      legR.position.set(-0.025, -0.082, 0.042);
+      legR.rotation.set(0.28, 0, -0.42);
+      const legL = new THREE.Mesh(beeLegGeo, beeChitinMat);
+      legL.position.set(-0.025, -0.082, -0.042);
+      legL.rotation.set(-0.28, 0, -0.42);
+      const pollenR = new THREE.Mesh(beePollenSacGeo, pollenMat);
+      pollenR.position.set(-0.045, -0.105, 0.050);
+      const pollenL = new THREE.Mesh(beePollenSacGeo, pollenMat);
+      pollenL.position.set(-0.045, -0.105, -0.050);
+
+      // Articulated coupled forewing + hindwing pivots
+      const rightWingPivot = new THREE.Group();
+      rightWingPivot.position.set(0.030, 0.075, 0.042);
+      const rFore = new THREE.Mesh(beeWingGeo, beeWingMat);
+      rFore.rotation.y = -0.22;
+      const rHind = new THREE.Mesh(beeWingGeo, beeWingMat);
+      rHind.position.set(-0.045, -0.004, 0.0);
+      rHind.scale.setScalar(0.68);
+      rHind.rotation.y = -0.45;
+      rightWingPivot.add(rFore, rHind);
+
+      const leftWingPivot = new THREE.Group();
+      leftWingPivot.position.set(0.030, 0.075, -0.042);
+      const lFore = new THREE.Mesh(beeWingGeo, beeWingMat);
+      lFore.scale.z = -1;
+      lFore.rotation.y = 0.22;
+      const lHind = new THREE.Mesh(beeWingGeo, beeWingMat);
+      lHind.position.set(-0.045, -0.004, 0.0);
+      lHind.scale.set(0.68, 0.68, -0.68);
+      lHind.rotation.y = 0.45;
+      leftWingPivot.add(lFore, lHind);
+
+      bodyGroup.add(
+        abdomen, thorax, head, eyeR, eyeL, antR, antL,
+        legR, legL, pollenR, pollenL, rightWingPivot, leftWingPivot
+      );
+      root.scale.setScalar(bs.scale);
+      this.sunflowersGroup.add(root);
+
+      const startFl = this.sunflowerPlants[bs.startFlower];
+      if (bs.startMode === 'forage') {
+        startFl.beeVisitorId = b;
+      }
+      const initPos = new THREE.Vector3(
+        startFl.worldHead.x + (b % 2 === 0 ? -0.35 : 0.35),
+        startFl.worldHead.y + (bs.startMode === 'bobDrift' ? 1.35 : 0.15),
+        startFl.worldHead.z + 0.55
+      );
+      const initTarget = bs.startMode === 'bobDrift'
+        ? new THREE.Vector3(-4.0 + b * 2.5, 0.85, -5.8)
+        : initPos.clone();
+      const initCtrl = initPos.clone().lerp(initTarget, 0.5).add(new THREE.Vector3(0, 0.95, 0.85));
+
+      this.honeyBees.push({
+        id: b,
+        root,
+        bodyGroup,
+        rightWingPivot,
+        leftWingPivot,
+        pos: initPos.clone(),
+        startPos: initPos.clone(),
+        ctrlPos: initCtrl,
+        targetPos: initTarget,
+        mode: bs.startMode,
+        modeTime: b * 1.4,
+        modeDur: bs.startMode === 'forage' ? (5.4 + b * 1.1) : 4.6,
+        targetFlowerIdx: bs.startFlower,
+        forageAngle: b * 2.1,
+        forageDir: b % 2 === 0 ? 1 : -1,
+        curYaw: b % 2 === 0 ? 0.4 : -2.6,
+        curPitch: 0.08,
+        curRoll: 0.0,
+        wingRate: bs.wingRate,
+        phase: bs.phase,
       });
     }
 
@@ -21067,7 +21377,7 @@ export class DreamscapeEngine {
             hb.modeTime = 0;
             hb.modeDur = 4.6 + Math.random() * 2.8;
             hb.startPos.copy(hb.pos);
-            const destX = (-7.2 + Math.random() * 9.5) * stageScaleX;
+            const destX = (-10.2 + Math.random() * 16.5) * stageScaleX;
             const destY = 1.6 + Math.random() * 2.5;
             const destZ = -5.4 - Math.random() * 2.6;
             hb.targetPos.set(destX, destY, destZ);
@@ -21145,6 +21455,157 @@ export class DreamscapeEngine {
         hb.rightWingPivot.rotation.set(-wingSweep, wingTwist, 0.12);
         hb.leftWingPivot.rotation.set(wingSweep, -wingTwist, 0.12);
         hb.tailPivot.rotation.z = -0.22 + Math.sin(t * 4.5 + hb.phase) * 0.12;
+      }
+
+      // 3. Living Honey Bee Pollen-Foraging Choreography (forage -> bobDrift -> transit -> forage)
+      const pickNextBeeFlower = (bee) => {
+        const completelyFree = [];
+        const beeFree = [];
+        for (let f = 0; f < this.sunflowerPlants.length; f++) {
+          const fl = this.sunflowerPlants[f];
+          if (f !== bee.targetFlowerIdx && fl.beeVisitorId === -1) {
+            beeFree.push(f);
+            if (fl.visitorId === -1) completelyFree.push(f);
+          }
+        }
+        const pool = completelyFree.length > 0 ? completelyFree : beeFree;
+        const chosenIdx = pool.length > 0
+          ? pool[Math.floor(Math.random() * pool.length)]
+          : (bee.targetFlowerIdx + 1) % this.sunflowerPlants.length;
+        if (bee.targetFlowerIdx >= 0 && this.sunflowerPlants[bee.targetFlowerIdx].beeVisitorId === bee.id) {
+          this.sunflowerPlants[bee.targetFlowerIdx].beeVisitorId = -1;
+        }
+        bee.targetFlowerIdx = chosenIdx;
+        this.sunflowerPlants[chosenIdx].beeVisitorId = bee.id;
+        return chosenIdx;
+      };
+
+      for (let b = 0; b < this.honeyBees.length; b++) {
+        const bee = this.honeyBees[b];
+        bee.modeTime += safeDt;
+        const fl = this.sunflowerPlants[bee.targetFlowerIdx];
+        const discRingR = fl.spec.headR * 0.44;
+        const forageX = fl.worldHead.x + Math.cos(bee.forageAngle) * discRingR;
+        const forageY = fl.worldHead.y + Math.sin(bee.forageAngle) * discRingR;
+        const forageZ = fl.worldHead.z + fl.spec.headR * 0.34 + 0.28;
+
+        if (bee.mode === 'forage') {
+          const frac = THREE.MathUtils.clamp(bee.modeTime / bee.modeDur, 0.0, 1.0);
+          // Busy stop-and-go pollen gathering circling around the golden Fibonacci floret ring
+          const pausePulse = 0.5 + 0.5 * Math.sin(t * 2.4 + bee.phase);
+          bee.forageAngle += bee.forageDir * (0.28 + 0.65 * pausePulse) * safeDt;
+          const dipIn = Math.max(0.0, Math.sin(t * 3.2 + bee.phase)) * Math.sin(frac * Math.PI);
+          const tx = fl.worldHead.x + Math.cos(bee.forageAngle) * discRingR;
+          const ty = fl.worldHead.y + Math.sin(bee.forageAngle) * discRingR + Math.sin(t * 5.2 + bee.phase) * 0.04;
+          const tz = forageZ - dipIn * 0.14;
+
+          bee.pos.x = THREE.MathUtils.damp(bee.pos.x, tx, 4.6, safeDt);
+          bee.pos.y = THREE.MathUtils.damp(bee.pos.y, ty, 4.6, safeDt);
+          bee.pos.z = THREE.MathUtils.damp(bee.pos.z, tz, 4.6, safeDt);
+
+          if (dipIn > 0.45) {
+            fl.nodTarget = Math.max(fl.nodTarget, dipIn * 0.055);
+          }
+
+          // Aim gently inward/tangent across the pollen ring as the bee gathers nectar
+          const dx = fl.worldHead.x - bee.pos.x + Math.cos(bee.forageAngle + bee.forageDir * 1.1) * 0.35;
+          const dz = (fl.worldHead.z - 0.15) - bee.pos.z;
+          const targetYaw = Math.atan2(-dz, dx);
+          let yd = targetYaw - bee.curYaw;
+          while (yd > Math.PI) yd -= Math.PI * 2;
+          while (yd < -Math.PI) yd += Math.PI * 2;
+          bee.curYaw += yd * (1.0 - Math.exp(-5.2 * safeDt));
+          bee.curPitch = THREE.MathUtils.damp(bee.curPitch, 0.14 - dipIn * 0.24, 4.5, safeDt);
+          bee.curRoll = THREE.MathUtils.damp(bee.curRoll, Math.sin(t * 3.8 + bee.phase) * 0.12, 4.2, safeDt);
+
+          if (bee.modeTime >= bee.modeDur) {
+            // Drift off on a meandering, lazy bee-line arc to another bloom
+            bee.mode = 'bobDrift';
+            bee.modeTime = 0;
+            bee.modeDur = 4.2 + Math.random() * 2.4;
+            bee.startPos.copy(bee.pos);
+            const destX = (-9.6 + Math.random() * 15.8) * stageScaleX;
+            const destY = -0.8 + Math.random() * 3.4;
+            const destZ = -5.2 - Math.random() * 2.4;
+            bee.targetPos.set(destX, destY, destZ);
+            bee.ctrlPos.set(
+              (bee.startPos.x + destX) * 0.5 + (Math.random() - 0.5) * 2.4,
+              (bee.startPos.y + destY) * 0.5 + 0.85 + Math.random() * 0.6,
+              (bee.startPos.z + destZ) * 0.5 + 0.9
+            );
+            if (fl.beeVisitorId === bee.id) fl.beeVisitorId = -1;
+          }
+        } else if (bee.mode === 'bobDrift' || bee.mode === 'transit') {
+          const frac = THREE.MathUtils.clamp(bee.modeTime / bee.modeDur, 0.0, 1.0);
+          const u = THREE.MathUtils.smootherstep(frac, 0.0, 1.0);
+          if (bee.mode === 'transit') {
+            bee.targetPos.set(forageX, forageY, forageZ);
+          }
+          const inv = 1.0 - u;
+          // Playful weaving buzz-wobble layered over the smooth quadratic Bézier flight path
+          const weaveEnv = Math.sin(frac * Math.PI);
+          const weaveX = Math.sin(t * 2.6 + bee.phase) * 0.22 * weaveEnv;
+          const weaveY = Math.cos(t * 3.4 + bee.phase * 1.3) * 0.18 * weaveEnv;
+          const nx = inv * inv * bee.startPos.x + 2 * inv * u * bee.ctrlPos.x + u * u * bee.targetPos.x + weaveX;
+          const ny = inv * inv * bee.startPos.y + 2 * inv * u * bee.ctrlPos.y + u * u * bee.targetPos.y + weaveY;
+          const nz = inv * inv * bee.startPos.z + 2 * inv * u * bee.ctrlPos.z + u * u * bee.targetPos.z;
+
+          const vx = (nx - bee.pos.x) / Math.max(safeDt, 0.008);
+          const vy = (ny - bee.pos.y) / Math.max(safeDt, 0.008);
+          const vz = (nz - bee.pos.z) / Math.max(safeDt, 0.008);
+          bee.pos.set(nx, ny, nz);
+
+          const horizSpd = Math.hypot(vx, vz);
+          if (horizSpd > 0.08) {
+            const targetYaw = Math.atan2(-vz, vx);
+            let yd = targetYaw - bee.curYaw;
+            while (yd > Math.PI) yd -= Math.PI * 2;
+            while (yd < -Math.PI) yd += Math.PI * 2;
+            bee.curYaw += yd * (1.0 - Math.exp(-5.0 * safeDt));
+            const targetPitch = THREE.MathUtils.clamp(Math.atan2(vy, horizSpd) * 0.45, -0.35, 0.42);
+            bee.curPitch = THREE.MathUtils.damp(bee.curPitch, targetPitch, 4.4, safeDt);
+            bee.curRoll = THREE.MathUtils.damp(bee.curRoll, THREE.MathUtils.clamp(yd * 0.42, -0.32, 0.32), 4.0, safeDt);
+          }
+
+          if (bee.modeTime >= bee.modeDur) {
+            if (bee.mode === 'bobDrift') {
+              const nextIdx = pickNextBeeFlower(bee);
+              const nFl = this.sunflowerPlants[nextIdx];
+              bee.forageAngle = Math.random() * Math.PI * 2;
+              bee.forageDir = Math.random() < 0.5 ? 1 : -1;
+              const nRingR = nFl.spec.headR * 0.44;
+              bee.mode = 'transit';
+              bee.modeTime = 0;
+              bee.modeDur = 3.4 + Math.random() * 1.8;
+              bee.startPos.copy(bee.pos);
+              bee.targetPos.set(
+                nFl.worldHead.x + Math.cos(bee.forageAngle) * nRingR,
+                nFl.worldHead.y + Math.sin(bee.forageAngle) * nRingR,
+                nFl.worldHead.z + nFl.spec.headR * 0.34 + 0.28
+              );
+              bee.ctrlPos.set(
+                (bee.startPos.x + bee.targetPos.x) * 0.5 + (Math.random() - 0.5) * 1.4,
+                Math.max(bee.startPos.y, bee.targetPos.y) + 0.85,
+                Math.max(bee.startPos.z, bee.targetPos.z) + 0.72
+              );
+            } else {
+              bee.mode = 'forage';
+              bee.modeTime = 0;
+              bee.modeDur = 5.2 + Math.random() * 3.0;
+            }
+          }
+        }
+
+        bee.root.position.copy(bee.pos);
+        bee.root.rotation.set(0, bee.curYaw, bee.curPitch);
+        bee.bodyGroup.rotation.x = bee.curRoll;
+
+        // High-frequency buzzing translucent bee wing blur
+        const bPhase = t * bee.wingRate * Math.PI * 2 + bee.phase;
+        const bSweep = Math.sin(bPhase) * 0.78;
+        const bTwist = Math.cos(bPhase) * 0.22;
+        bee.rightWingPivot.rotation.set(-bSweep, bTwist, 0.16);
+        bee.leftWingPivot.rotation.set(bSweep, -bTwist, 0.16);
       }
     }
 
