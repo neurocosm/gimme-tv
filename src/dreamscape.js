@@ -7466,38 +7466,41 @@ export class DreamscapeEngine {
       },
     });
 
-    // 6 evenly spaced bioluminescent mushrooms fanning gracefully outward (~30° tilt)
+    // 5 organically scattered bioluminescent mushrooms arranged across varied radii & angles
+    // (never a row, never a rigid ring) revolving slowly like a glowing constellation wheel
+    const DEG = Math.PI / 180;
     const configs = [
       {
-        pos: [-10.6, -1.0, -5.2], scale: 0.96, capTilt: 0.10, baseTiltZ: 0.54, baseTiltX: 0.18, baseYaw: 0.25,
-        phase: 0.0, bend: 0.56, capScaleXZ: 1.04, capScaleY: 0.94, driftFreqX: 0.10, driftFreqY: 0.17, driftFreqZ: 0.065,
+        orbitRx: 2.4, orbitRy: 1.55, orbitAngle: 148 * DEG, zBase: -4.2,
+        scale: 1.16, capTilt: 0.10, baseTiltZ: 0.52, baseTiltX: -0.18, baseYaw: 0.24,
+        phase: 0.0, bend: 0.54, capScaleXZ: 1.06, capScaleY: 0.98,
       },
       {
-        pos: [-6.6, -2.1, -3.2], scale: 1.22, capTilt: 0.08, baseTiltZ: 0.49, baseTiltX: -0.20, baseYaw: -0.22,
-        phase: 1.15, bend: 0.48, capScaleXZ: 1.08, capScaleY: 1.02, driftFreqX: 0.085, driftFreqY: 0.15, driftFreqZ: 0.055,
+        orbitRx: 8.0, orbitRy: 4.40, orbitAngle: 22 * DEG, zBase: -5.6,
+        scale: 0.96, capTilt: -0.09, baseTiltZ: -0.52, baseTiltX: 0.18, baseYaw: -0.22,
+        phase: 1.35, bend: -0.48, capScaleXZ: 1.04, capScaleY: 0.96,
       },
       {
-        pos: [-2.6, -0.5, -6.2], scale: 0.92, capTilt: 0.12, baseTiltZ: 0.51, baseTiltX: 0.16, baseYaw: 0.18,
-        phase: 2.35, bend: 0.52, capScaleXZ: 0.94, capScaleY: 1.12, driftFreqX: 0.11, driftFreqY: 0.19, driftFreqZ: 0.072,
+        orbitRx: 7.2, orbitRy: 4.30, orbitAngle: 216 * DEG, zBase: -3.5,
+        scale: 1.05, capTilt: 0.11, baseTiltZ: 0.50, baseTiltX: 0.16, baseYaw: 0.18,
+        phase: 2.65, bend: 0.50, capScaleXZ: 0.96, capScaleY: 1.10,
       },
       {
-        pos: [1.4, -2.3, -2.6], scale: 0.86, capTilt: -0.10, baseTiltZ: -0.51, baseTiltX: -0.22, baseYaw: -0.30,
-        phase: 3.45, bend: -0.44, capScaleXZ: 0.96, capScaleY: 1.08, driftFreqX: 0.095, driftFreqY: 0.18, driftFreqZ: 0.068,
+        orbitRx: 6.2, orbitRy: 4.40, orbitAngle: 310 * DEG, zBase: -4.8,
+        scale: 0.88, capTilt: -0.10, baseTiltZ: -0.54, baseTiltX: -0.21, baseYaw: -0.28,
+        phase: 3.90, bend: -0.44, capScaleXZ: 0.98, capScaleY: 1.06,
       },
       {
-        pos: [5.4, -1.2, -4.8], scale: 1.10, capTilt: -0.09, baseTiltZ: -0.52, baseTiltX: 0.17, baseYaw: 0.24,
-        phase: 4.65, bend: -0.50, capScaleXZ: 1.06, capScaleY: 0.96, driftFreqX: 0.088, driftFreqY: 0.16, driftFreqZ: 0.058,
-      },
-      {
-        pos: [9.4, -1.9, -6.6], scale: 0.94, capTilt: -0.11, baseTiltZ: -0.54, baseTiltX: -0.18, baseYaw: -0.20,
-        phase: 5.75, bend: -0.54, capScaleXZ: 1.00, capScaleY: 1.06, driftFreqX: 0.105, driftFreqY: 0.175, driftFreqZ: 0.062,
+        orbitRx: 7.0, orbitRy: 4.50, orbitAngle: 88 * DEG, zBase: -6.2,
+        scale: 0.84, capTilt: 0.11, baseTiltZ: 0.53, baseTiltX: -0.16, baseYaw: 0.20,
+        phase: 5.15, bend: 0.46, capScaleXZ: 1.02, capScaleY: 1.04,
       },
     ];
 
     configs.forEach((cfg) => {
       const shroom = new THREE.Group();
 
-      // Organic curving stem pivoted around mid-stem so a 30° tilt feels weightless and balanced
+      // Organic curving stem pivoted around mid-stem so a ~30° tilt feels weightless and balanced
       const stemCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(0, -1.6, 0),
         new THREE.Vector3(cfg.bend * 0.45, -0.4, cfg.bend * 0.2),
@@ -7513,10 +7516,12 @@ export class DreamscapeEngine {
       cap.scale.set(cfg.capScaleXZ, cfg.capScaleY, cfg.capScaleXZ);
 
       shroom.add(stem, cap);
-      shroom.position.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
+      const startX = -0.9 + Math.cos(cfg.orbitAngle) * cfg.orbitRx;
+      const startY = 0.15 + Math.sin(cfg.orbitAngle) * cfg.orbitRy;
+      shroom.position.set(startX, startY, cfg.zBase);
       shroom.rotation.set(cfg.baseTiltX, cfg.baseYaw, cfg.baseTiltZ);
       shroom.scale.setScalar(cfg.scale);
-      shroom.userData = { ...cfg, basePos: new THREE.Vector3(...cfg.pos) };
+      shroom.userData = { ...cfg };
       this.mushroomGroup.add(shroom);
       this.mushrooms.push(shroom);
     });
@@ -19608,7 +19613,8 @@ export class DreamscapeEngine {
       this.orreryGroup.scale.setScalar(0.75 + 0.28 * wOrrery);
     }
 
-    // World 6: Psychedelic Bioluminescent Mushroom Grove (evenly spaced wide drift + ~30° outward tilt)
+    // World 6: Psychedelic Bioluminescent Mushroom Grove (5 scattered mushrooms revolving slowly
+    // counter-clockwise like a celestial constellation wheel, with ~30° natural tilts)
     const wMush = this.worldWeights[6];
     this.mushroomGroup.visible = wMush > 0.008;
     if (this.mushroomGroup.visible) {
@@ -19623,46 +19629,27 @@ export class DreamscapeEngine {
       this.mushroomStemMat.uniforms.uColorA.value.copy(this._curAccent);
       this.mushroomStemMat.uniforms.uColorB.value.copy(this._curRim);
 
-      // Equal outward breathing separation from grove center + gentle wide drift
-      const groveZ = Math.sin(t * 0.048) * 2.4;
-      const groveCenterX = -0.6;
-      const spreadBreath = 1.0 + Math.sin(t * 0.085) * 0.14;
-      const mushShiftX = anch.x * 0.28;
-      const mushShiftY = anch.y * 0.18;
+      // Serene counter-clockwise constellation-style wheel hub gently breathing across the frame
+      const hubX = -0.9 * stageScaleX + anch.x * 0.18;
+      const hubY = 0.15 + anch.y * 0.14;
+      const wheelAngle = t * 0.032;
+      const groveZ = Math.sin(t * 0.044) * 1.6;
+
       for (let i = 0; i < this.mushrooms.length; i++) {
         const sh = this.mushrooms[i];
         const ud = sh.userData;
-        const spreadX = (groveCenterX + (ud.basePos.x - groveCenterX) * spreadBreath) * stageScaleX;
-        const driftX = Math.sin(t * ud.driftFreqX + ud.phase) * 0.92 * stageScaleX;
-        const driftY = Math.sin(t * ud.driftFreqY + ud.phase * 1.3) * 0.82;
-        const driftZ = Math.cos(t * ud.driftFreqZ + ud.phase * 0.8) * 1.45;
-        sh.position.set(
-          spreadX + mushShiftX + driftX,
-          ud.basePos.y + mushShiftY + driftY,
-          ud.basePos.z + groveZ + driftZ
-        );
-        // ~30° natural lean with slow dreamy sway and subtle gill-revealing pitch
-        sh.rotation.z = ud.baseTiltZ + Math.sin(t * 0.24 + ud.phase) * 0.09;
-        sh.rotation.x = ud.baseTiltX + Math.cos(t * 0.19 + ud.phase * 1.1) * 0.08;
-        sh.rotation.y = ud.baseYaw + Math.sin(t * 0.14 + ud.phase) * 0.30;
-      }
+        const ang = ud.orbitAngle + wheelAngle;
+        // Subtle organic radial & vertical breathing around each mushroom's wide elliptical sky-wheel path
+        const radBreath = 1.0 + Math.sin(t * 0.075 + ud.phase) * 0.07;
+        const px = hubX + Math.cos(ang) * ud.orbitRx * radBreath * stageScaleX;
+        const py = hubY + Math.sin(ang) * ud.orbitRy * radBreath + Math.sin(t * 0.16 + ud.phase) * 0.32;
+        const pz = ud.zBase + groveZ + Math.cos(t * 0.055 + ud.phase * 0.9) * 1.15;
 
-      // Soft pairwise spacing cushion so drifting mushrooms never crowd or overlap
-      const minSepX = 3.25 * stageScaleX;
-      for (let i = 0; i < this.mushrooms.length; i++) {
-        const a = this.mushrooms[i];
-        for (let j = i + 1; j < this.mushrooms.length; j++) {
-          const b = this.mushrooms[j];
-          const dx = b.position.x - a.position.x;
-          const dy = b.position.y - a.position.y;
-          const dist = Math.hypot(dx, dy * 1.15) || 0.001;
-          if (dist < minSepX) {
-            const push = (minSepX - dist) * 0.5;
-            const nx = dx / dist;
-            a.position.x -= nx * push;
-            b.position.x += nx * push;
-          }
-        }
+        sh.position.set(px, py, pz);
+        // ~30° natural lean with slow dreamy sway and subtle gill-revealing pitch
+        sh.rotation.z = ud.baseTiltZ + Math.sin(t * 0.22 + ud.phase) * 0.10;
+        sh.rotation.x = ud.baseTiltX + Math.cos(t * 0.17 + ud.phase * 1.1) * 0.09;
+        sh.rotation.y = ud.baseYaw + Math.sin(t * 0.13 + ud.phase) * 0.34;
       }
     }
 
