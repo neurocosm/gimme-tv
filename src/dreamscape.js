@@ -272,6 +272,8 @@ const THREE_WORLDS = [
   { id: 29, key: 'dolphins', noun: 'Dolphins', realm: 'sea', aquatic: true },
   { id: 30, key: 'sharks', noun: 'Sharks', realm: 'sea', aquatic: true },
   { id: 31, key: 'cephalopods', noun: 'Deep Drift', realm: 'sea', aquatic: true },
+  { id: 32, key: 'skywardAscent', noun: 'Skyward Ascent', realm: 'sky', aquatic: false },
+  { id: 33, key: 'silkArchitect', noun: 'Silk Architect', realm: 'earth', aquatic: false },
 ];
 
 // 4-Clock Asynchronous Polyrhythmic Timings (prime-offset durations + +/-7..9s jitter per transition)
@@ -3988,6 +3990,8 @@ export class DreamscapeEngine {
     this._initDolphins();
     this._initSharks();
     this._initCephalopods();
+    this._initSkywardAscent();
+    this._initSilkArchitect();
 
     this._onResize = this._handleResize.bind(this);
     window.addEventListener('resize', this._onResize);
@@ -18184,6 +18188,2560 @@ export class DreamscapeEngine {
     this.scene.add(this.cephGroup);
   }
 
+  // ============================================================
+  // 3D WORLD 32: "Skyward Ascent" — 6-Stage Rising Sequence
+  // Stage 1: Paper Airplanes, Frisbee & Boomerang
+  // Stage 2: Steered Delta-Wing Hang Gliders
+  // Stage 3: Serene Floating Airships / Blimps
+  // Stage 4: Revolving, Floating & Falling Satellites
+  // Stage 5: Classic Rocket Ships Ascending Toward the Moon
+  // Stage 6: Classic Chrome Flying Saucer Sailing Past the Moon Toward Neptune (Grand Fade-Out)
+  // ============================================================
+  _initSkywardAscent() {
+    this.skywardGroup = new THREE.Group();
+    this._skywardAge = 0;
+
+    // Reusable scratch math objects (zero GC in render loop)
+    this._skyPos = new THREE.Vector3();
+    this._skyNextPos = new THREE.Vector3();
+    this._skyVel = new THREE.Vector3();
+    this._skyMoonTarget = new THREE.Vector3();
+    this._skyUp = new THREE.Vector3(0, 1, 0);
+    this._skyLookMat = new THREE.Matrix4();
+    this._skyQuat = new THREE.Quaternion();
+    this._skyRollQuat = new THREE.Quaternion();
+    this._skyFwdAxis = new THREE.Vector3(0, 0, 1);
+
+    // Stage groups (0..5) + per-craft material registries for silky stage & edge fades
+    this.skywardStages = [];
+    for (let s = 0; s < 6; s++) {
+      const g = new THREE.Group();
+      g.visible = false;
+      this.skywardGroup.add(g);
+      this.skywardStages.push(g);
+    }
+
+    const trackMat = (list, mat, maxOp = 0.96) => {
+      mat.transparent = true;
+      mat.opacity = 0.0;
+      mat.depthWrite = false;
+      mat.userData.maxOp = maxOp;
+      list.push(mat);
+      return mat;
+    };
+
+    // ------------------------------------------------------------
+    // STAGE 1: BREEZE LEVEL — 3 Paper Airplanes, 1 Frisbee, 1 Boomerang
+    // ------------------------------------------------------------
+    const createPaperTex = (baseHex, ruled, accentHex) => {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, 256, 256);
+
+      // Subtle paper fiber grain
+      for (let i = 0; i < 650; i++) {
+        const px = (i * 73) % 256;
+        const py = (i * 41) % 256;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(0,0,0,0.025)' : 'rgba(255,255,255,0.18)';
+        ctx.fillRect(px, py, 3, 1.5);
+      }
+      if (ruled) {
+        ctx.strokeStyle = 'rgba(96, 165, 250, 0.34)';
+        ctx.lineWidth = 1.4;
+        for (let y = 20; y < 256; y += 18) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(256, y);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(244, 114, 182, 0.40)';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(38, 0);
+        ctx.lineTo(38, 256);
+        ctx.stroke();
+      } else if (accentHex) {
+        ctx.fillStyle = accentHex;
+        ctx.fillRect(0, 206, 256, 16);
+      }
+      // Crisp center origami crease shadow
+      const crease = ctx.createLinearGradient(118, 0, 138, 0);
+      crease.addColorStop(0.0, 'rgba(0,0,0,0)');
+      crease.addColorStop(0.5, 'rgba(30,41,59,0.16)');
+      crease.addColorStop(1.0, 'rgba(0,0,0,0)');
+      ctx.fillStyle = crease;
+      ctx.fillRect(118, 0, 20, 256);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+
+    // Sculpted 3D Origami Dart Paper Airplane (+Z nose forward, +Y up, ±X wings)
+    const buildPaperPlaneGeo = () => {
+      // Crisp multi-panel origami dart: nose=(0,0,0.95), tail=-0.75, swept wings + folded central ventral keel + upturned tips
+      const pos = new Float32Array([
+        // Left upper wing panel
+         0.00,  0.02,  0.95,  -0.06,  0.03, -0.70,  -0.78,  0.10, -0.68,
+        // Left wingtip fold
+         0.00,  0.02,  0.95,  -0.78,  0.10, -0.68,  -0.86,  0.22, -0.74,
+        // Right upper wing panel
+         0.00,  0.02,  0.95,   0.78,  0.10, -0.68,   0.06,  0.03, -0.70,
+        // Right wingtip fold
+         0.00,  0.02,  0.95,   0.86,  0.22, -0.74,   0.78,  0.10, -0.68,
+        // Left ventral fuselage fold (keel side)
+         0.00,  0.02,  0.95,   0.00, -0.24, -0.66,  -0.06,  0.03, -0.70,
+        // Right ventral fuselage fold (keel side)
+         0.00,  0.02,  0.95,   0.06,  0.03, -0.70,   0.00, -0.24, -0.66,
+      ]);
+      const uvs = new Float32Array([
+        0.5, 0.98,  0.46, 0.08,  0.08, 0.08,
+        0.5, 0.98,  0.08, 0.08,  0.02, 0.02,
+        0.5, 0.98,  0.92, 0.08,  0.54, 0.08,
+        0.5, 0.98,  0.98, 0.02,  0.92, 0.08,
+        0.5, 0.98,  0.50, 0.06,  0.46, 0.08,
+        0.5, 0.98,  0.54, 0.08,  0.50, 0.06,
+      ]);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      geo.computeVertexNormals();
+      return geo;
+    };
+
+    const paperPlaneGeo = buildPaperPlaneGeo();
+    const planePalette = [
+      { base: '#f8fafc', ruled: true,  accent: null,      emissive: '#475569', scale: 1.05, rx: 7.4, ry: 2.9, z: -4.4, freq: 0.24, phase: 0.2 },
+      { base: '#fef9c3', ruled: false, accent: '#f59e0b', emissive: '#78350f', scale: 0.92, rx: 6.8, ry: 2.6, z: -5.8, freq: 0.21, phase: 2.4 },
+      { base: '#e0f2fe', ruled: false, accent: '#0284c7', emissive: '#0c4a6e', scale: 0.86, rx: 7.8, ry: 2.4, z: -6.9, freq: 0.27, phase: 4.5 },
+    ];
+
+    this.skyPaperPlanes = [];
+    for (let i = 0; i < planePalette.length; i++) {
+      const pp = planePalette[i];
+      const mats = [];
+      const tex = createPaperTex(pp.base, pp.ruled, pp.accent);
+      const mat = trackMat(mats, new THREE.MeshStandardMaterial({
+        map: tex,
+        color: 0xffffff,
+        emissive: new THREE.Color(pp.emissive),
+        emissiveIntensity: 0.22,
+        roughness: 0.68,
+        metalness: 0.04,
+        side: THREE.DoubleSide,
+      }), 0.96);
+
+      const root = new THREE.Group();
+      const body = new THREE.Mesh(paperPlaneGeo, mat);
+      root.add(body);
+      root.scale.setScalar(pp.scale);
+      this.skywardStages[0].add(root);
+      this.skyPaperPlanes.push({ root, mats, ...pp });
+    }
+
+    // Classic Molded Flying Frisbee (Cobalt Blue & Sunset Coral radial racing stripes + Headrick grip rings)
+    const createFrisbeeTex = () => {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#1d4ed8';
+      ctx.fillRect(0, 0, 256, 256);
+
+      // Bold radial sunburst wedges so the spin is unmistakable and joyful
+      ctx.save();
+      ctx.translate(128, 128);
+      for (let w = 0; w < 6; w++) {
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, 126, (w * Math.PI) / 3, (w * Math.PI) / 3 + 0.36);
+        ctx.closePath();
+        ctx.fillStyle = w % 2 === 0 ? '#f97316' : '#fef08a';
+        ctx.fill();
+      }
+      // Crisp white flight rings & center emblem
+      ctx.strokeStyle = 'rgba(255,255,255,0.88)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 102, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = 'rgba(255,255,255,0.52)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 88, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 24, 0, Math.PI * 2);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fill();
+      ctx.restore();
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+
+    const frisbeePts = [
+      new THREE.Vector2(0.002,  0.115),
+      new THREE.Vector2(0.32,   0.110),
+      new THREE.Vector2(0.62,   0.092),
+      new THREE.Vector2(0.76,   0.048),
+      new THREE.Vector2(0.80,  -0.025),
+      new THREE.Vector2(0.76,  -0.095),
+      new THREE.Vector2(0.69,  -0.092),
+      new THREE.Vector2(0.68,   0.020),
+      new THREE.Vector2(0.42,   0.068),
+      new THREE.Vector2(0.002,  0.075),
+    ];
+    const frisbeeGeo = new THREE.LatheGeometry(frisbeePts, 36);
+    // Planar top-down UVs so concentric rings & radial stripes map cleanly across the disc face
+    const fPos = frisbeeGeo.attributes.position;
+    const fUv = frisbeeGeo.attributes.uv;
+    for (let i = 0; i < fPos.count; i++) {
+      fUv.setXY(
+        i,
+        THREE.MathUtils.clamp(0.5 + fPos.getX(i) / 1.65, 0.01, 0.99),
+        THREE.MathUtils.clamp(0.5 + fPos.getZ(i) / 1.65, 0.01, 0.99)
+      );
+    }
+    fUv.needsUpdate = true;
+
+    const frisbeeMats = [];
+    const frisbeeMat = trackMat(frisbeeMats, new THREE.MeshPhysicalMaterial({
+      map: createFrisbeeTex(),
+      color: 0xffffff,
+      emissive: new THREE.Color('#1e3a8a'),
+      emissiveIntensity: 0.24,
+      roughness: 0.22,
+      metalness: 0.06,
+      clearcoat: 0.90,
+      clearcoatRoughness: 0.14,
+      side: THREE.DoubleSide,
+    }), 0.97);
+    const frisbeeRoot = new THREE.Group();
+    const frisbeeSpin = new THREE.Mesh(frisbeeGeo, frisbeeMat);
+    frisbeeRoot.add(frisbeeSpin);
+    frisbeeRoot.scale.setScalar(0.95);
+    this.skywardStages[0].add(frisbeeRoot);
+    this.skyFrisbee = { root: frisbeeRoot, spinMesh: frisbeeSpin, mats: frisbeeMats };
+
+    // Traditional Carved Eucalyptus Wood Boomerang with Classic Ochre/Cream/Terracotta Bands
+    const createBoomerangTex = () => {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 256, 128);
+      g.addColorStop(0.0, '#7c2d12');
+      g.addColorStop(0.45, '#b45309');
+      g.addColorStop(0.85, '#9a3412');
+      g.addColorStop(1.0, '#6c2710');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 256, 128);
+
+      // Rich wood-grain streaks
+      ctx.strokeStyle = 'rgba(45, 18, 6, 0.30)';
+      ctx.lineWidth = 1.6;
+      for (let y = 4; y < 128; y += 7) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.bezierCurveTo(80, y + Math.sin(y) * 5, 170, y - Math.cos(y) * 5, 256, y);
+        ctx.stroke();
+      }
+      // Classic painted tip & elbow bands
+      ctx.fillStyle = '#fef3c7';
+      ctx.fillRect(28, 0, 12, 128);
+      ctx.fillRect(214, 0, 12, 128);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(46, 0, 14, 128);
+      ctx.fillRect(194, 0, 14, 128);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(118, 0, 20, 128);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+
+    const boomShape = new THREE.Shape();
+    boomShape.moveTo(-0.78, -0.34);
+    boomShape.quadraticCurveTo(-0.22,  0.34,  0.00,  0.36);
+    boomShape.quadraticCurveTo( 0.22,  0.34,  0.78, -0.34);
+    boomShape.quadraticCurveTo( 0.86, -0.44,  0.74, -0.50);
+    boomShape.quadraticCurveTo( 0.64, -0.53,  0.54, -0.44);
+    boomShape.quadraticCurveTo( 0.14,  0.06,  0.00,  0.08);
+    boomShape.quadraticCurveTo(-0.14,  0.06, -0.54, -0.44);
+    boomShape.quadraticCurveTo(-0.64, -0.53, -0.74, -0.50);
+    boomShape.quadraticCurveTo(-0.86, -0.44, -0.78, -0.34);
+    boomShape.closePath();
+
+    const boomGeo = new THREE.ExtrudeGeometry(boomShape, {
+      depth: 0.045,
+      bevelEnabled: true,
+      bevelThickness: 0.022,
+      bevelSize: 0.022,
+      bevelSegments: 3,
+      curveSegments: 16,
+    });
+    boomGeo.center();
+    const bPos = boomGeo.attributes.position;
+    const bUv = boomGeo.attributes.uv;
+    for (let i = 0; i < bPos.count; i++) {
+      bUv.setXY(
+        i,
+        THREE.MathUtils.clamp((bPos.getX(i) + 0.86) / 1.72, 0.01, 0.99),
+        THREE.MathUtils.clamp((bPos.getY(i) + 0.52) / 1.04, 0.01, 0.99)
+      );
+    }
+    bUv.needsUpdate = true;
+
+    const boomMats = [];
+    const boomMat = trackMat(boomMats, new THREE.MeshPhysicalMaterial({
+      map: createBoomerangTex(),
+      color: 0xffffff,
+      emissive: new THREE.Color('#7c2d12'),
+      emissiveIntensity: 0.26,
+      roughness: 0.36,
+      metalness: 0.05,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.24,
+    }), 0.97);
+    const boomRoot = new THREE.Group();
+    const boomSpin = new THREE.Mesh(boomGeo, boomMat);
+    boomRoot.add(boomSpin);
+    boomRoot.scale.setScalar(0.95);
+    this.skywardStages[0].add(boomRoot);
+    this.skyBoomerang = { root: boomRoot, spinMesh: boomSpin, mats: boomMats };
+
+    // ------------------------------------------------------------
+    // STAGE 2: THERMAL AIR — 3 Steered Delta-Wing Hang Gliders
+    // ------------------------------------------------------------
+    const createSailTex = (colA, colB, colC) => {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = colA;
+      ctx.fillRect(0, 0, 256, 256);
+
+      // Classic vivid chevron ripstop-nylon panels
+      ctx.fillStyle = colB;
+      ctx.beginPath();
+      ctx.moveTo(128, 22);
+      ctx.lineTo(256, 150);
+      ctx.lineTo(256, 206);
+      ctx.lineTo(128, 78);
+      ctx.lineTo(0, 206);
+      ctx.lineTo(0, 150);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = colC;
+      ctx.beginPath();
+      ctx.moveTo(128, 86);
+      ctx.lineTo(256, 214);
+      ctx.lineTo(256, 256);
+      ctx.lineTo(128, 134);
+      ctx.lineTo(0, 256);
+      ctx.lineTo(0, 214);
+      ctx.closePath();
+      ctx.fill();
+
+      // Subtle aerodynamic batten ribs
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.24)';
+      ctx.lineWidth = 2;
+      for (const bx of [48, 82, 114, 142, 174, 208]) {
+        ctx.beginPath();
+        ctx.moveTo(bx, 10);
+        ctx.lineTo(bx, 256);
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+
+    // Sculpted Cambered Rogallo Delta Wing (+Z nose forward, ±X wingspan = 3.2, trailing edge scalloped)
+    const buildDeltaSailGeo = () => {
+      const segU = 18;
+      const segV = 10;
+      const verts = [];
+      const uvs = [];
+      const indices = [];
+      for (let iv = 0; iv <= segV; iv++) {
+        const v = iv / segV; // 0 = nose, 1 = trailing edge
+        for (let iu = 0; iu <= segU; iu++) {
+          const u = iu / segU; // 0 = left tip, 0.5 = center keel, 1 = right tip
+          const s = (u - 0.5) * 2.0; // -1..+1
+          const absS = Math.abs(s);
+          const halfSpan = 1.68;
+          const x = s * halfSpan * (0.04 + 0.96 * v);
+          // Swept leading edge + gentle curved swallow-tail trailing edge
+          const zLead = 0.88 - absS * 1.48;
+          const zTrail = -0.32 - absS * 0.62 + Math.sin(absS * Math.PI) * 0.20;
+          const z = THREE.MathUtils.lerp(zLead, zTrail, v);
+          // Natural Rogallo twin-lobe billow camber & slight anhedral wingtip droop
+          const billow = Math.sin(absS * Math.PI) * Math.sin(v * Math.PI) * 0.20;
+          const anhedral = -absS * absS * 0.14;
+          const y = billow + anhedral;
+          verts.push(x, y, z);
+          uvs.push(u, 1.0 - v);
+        }
+      }
+      const row = segU + 1;
+      for (let iv = 0; iv < segV; iv++) {
+        for (let iu = 0; iu < segU; iu++) {
+          const a = iv * row + iu;
+          const b = a + 1;
+          const c = a + row;
+          const d = c + 1;
+          indices.push(a, c, b, b, c, d);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    };
+
+    const deltaSailGeo = buildDeltaSailGeo();
+    const frameTubeGeo = (p1, p2, r = 0.018) => {
+      const curve = new THREE.LineCurve3(p1, p2);
+      return new THREE.TubeGeometry(curve, 2, r, 6, false);
+    };
+    const hgKeelGeo = frameTubeGeo(new THREE.Vector3(0, 0.02, 0.86), new THREE.Vector3(0, -0.02, -0.35), 0.020);
+    const hgLeadLGeo = frameTubeGeo(new THREE.Vector3(0, 0.02, 0.86), new THREE.Vector3(-1.66, -0.14, -0.82), 0.020);
+    const hgLeadRGeo = frameTubeGeo(new THREE.Vector3(0, 0.02, 0.86), new THREE.Vector3( 1.66, -0.14, -0.82), 0.020);
+    const hgKingpostGeo = frameTubeGeo(new THREE.Vector3(0, 0.04, 0.18), new THREE.Vector3(0, 0.52, 0.12), 0.015);
+    const hgDownLGeo = frameTubeGeo(new THREE.Vector3(0, 0.02, 0.22), new THREE.Vector3(-0.34, -0.56, 0.28), 0.014);
+    const hgDownRGeo = frameTubeGeo(new THREE.Vector3(0, 0.02, 0.22), new THREE.Vector3( 0.34, -0.56, 0.28), 0.014);
+    const hgBaseBarGeo = frameTubeGeo(new THREE.Vector3(-0.35, -0.56, 0.28), new THREE.Vector3(0.35, -0.56, 0.28), 0.015);
+    const hgHarnessGeo = new THREE.CapsuleGeometry(0.082, 0.56, 6, 10);
+    hgHarnessGeo.rotateX(Math.PI * 0.5);
+    const hgHelmetGeo = new THREE.SphereGeometry(0.072, 10, 8);
+    const hgVisorGeo = new THREE.SphereGeometry(0.062, 8, 6, 0, Math.PI, 0, Math.PI * 0.55);
+    const hgArmGeo = new THREE.CylinderGeometry(0.018, 0.016, 0.34, 6);
+
+    const gliderConfigs = [
+      { colA: '#dc2626', colB: '#facc15', colC: '#f8fafc', suit: '#1e293b', helmet: '#f8fafc', dir:  1, baseY:  1.45, z: -4.8, speed: 1.55, scale: 1.04, phase: 0.0 },
+      { colA: '#1d4ed8', colB: '#38bdf8', colC: '#fbbf24', suit: '#0f172a', helmet: '#f97316', dir: -1, baseY: -0.75, z: -6.2, speed: 1.38, scale: 0.94, phase: 2.2 },
+      { colA: '#059669', colB: '#f97316', colC: '#fef3c7', suit: '#1e1b4b', helmet: '#fde047', dir:  1, baseY:  2.75, z: -7.6, speed: 1.25, scale: 0.86, phase: 4.1 },
+    ];
+
+    this.skyHangGliders = [];
+    for (let i = 0; i < gliderConfigs.length; i++) {
+      const gc = gliderConfigs[i];
+      const mats = [];
+      const sailMat = trackMat(mats, new THREE.MeshPhysicalMaterial({
+        map: createSailTex(gc.colA, gc.colB, gc.colC),
+        color: 0xffffff,
+        emissive: new THREE.Color(gc.colA),
+        emissiveIntensity: 0.24,
+        roughness: 0.42,
+        metalness: 0.05,
+        sheen: 0.45,
+        sheenColor: new THREE.Color('#ffffff'),
+        side: THREE.DoubleSide,
+      }), 0.94);
+
+      const aluMat = trackMat(mats, new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#cbd5e1'),
+        emissive: new THREE.Color('#334155'),
+        emissiveIntensity: 0.22,
+        roughness: 0.28,
+        metalness: 0.84,
+      }), 0.96);
+
+      const suitMat = trackMat(mats, new THREE.MeshStandardMaterial({
+        color: new THREE.Color(gc.suit),
+        emissive: new THREE.Color('#0f172a'),
+        emissiveIntensity: 0.18,
+        roughness: 0.65,
+        metalness: 0.12,
+      }), 0.96);
+
+      const helmetMat = trackMat(mats, new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color(gc.helmet),
+        emissive: new THREE.Color(gc.helmet),
+        emissiveIntensity: 0.20,
+        roughness: 0.18,
+        metalness: 0.12,
+        clearcoat: 0.95,
+      }), 0.97);
+
+      const visorMat = trackMat(mats, new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#0f172a'),
+        roughness: 0.08,
+        metalness: 0.85,
+        clearcoat: 1.0,
+      }), 0.97);
+
+      const root = new THREE.Group();
+      const wingGroup = new THREE.Group();
+      wingGroup.add(
+        new THREE.Mesh(deltaSailGeo, sailMat),
+        new THREE.Mesh(hgKeelGeo, aluMat),
+        new THREE.Mesh(hgLeadLGeo, aluMat),
+        new THREE.Mesh(hgLeadRGeo, aluMat),
+        new THREE.Mesh(hgKingpostGeo, aluMat),
+        new THREE.Mesh(hgDownLGeo, aluMat),
+        new THREE.Mesh(hgDownRGeo, aluMat),
+        new THREE.Mesh(hgBaseBarGeo, aluMat)
+      );
+
+      // Steered prone pilot suspended in cocoon harness gripping the triangular control bar
+      const pilotGroup = new THREE.Group();
+      pilotGroup.position.set(0, -0.54, -0.02);
+      const harness = new THREE.Mesh(hgHarnessGeo, suitMat);
+      harness.position.set(0, -0.02, -0.14);
+      harness.rotation.x = 0.08;
+      const helmet = new THREE.Mesh(hgHelmetGeo, helmetMat);
+      helmet.position.set(0, 0.02, 0.23);
+      const visor = new THREE.Mesh(hgVisorGeo, visorMat);
+      visor.position.set(0, 0.02, 0.25);
+      visor.rotation.y = Math.PI * 0.5;
+      const armL = new THREE.Mesh(hgArmGeo, suitMat);
+      armL.position.set(-0.14, -0.02, 0.20);
+      armL.rotation.set(Math.PI * 0.48, 0, -0.45);
+      const armR = new THREE.Mesh(hgArmGeo, suitMat);
+      armR.position.set(0.14, -0.02, 0.20);
+      armR.rotation.set(Math.PI * 0.48, 0, 0.45);
+      const hangStrap = new THREE.Mesh(
+        frameTubeGeo(new THREE.Vector3(0, 0.54, 0.14), new THREE.Vector3(0, 0.06, 0.02), 0.010),
+        suitMat
+      );
+      pilotGroup.add(harness, helmet, visor, armL, armR, hangStrap);
+
+      root.add(wingGroup, pilotGroup);
+      root.scale.setScalar(gc.scale);
+      this.skywardStages[1].add(root);
+      this.skyHangGliders.push({ root, pilotGroup, mats, ...gc });
+    }
+
+    // ------------------------------------------------------------
+    // STAGE 3: HIGH SKY — 2 Classic Floating Airships / Blimps
+    // ------------------------------------------------------------
+    const createBlimpTex = (hullHex, stripeA, stripeB) => {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 0, 256);
+      g.addColorStop(0.0, '#f8fafc');
+      g.addColorStop(0.45, hullHex);
+      g.addColorStop(1.0, '#94a3b8');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 512, 256);
+
+      // Longitudinal fabric gore seam lines
+      ctx.strokeStyle = 'rgba(30, 41, 59, 0.14)';
+      ctx.lineWidth = 1.5;
+      for (let x = 0; x < 512; x += 32) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, 256);
+        ctx.stroke();
+      }
+      // Classic racing chevron/cheatline bands around the airship belly & nose
+      ctx.fillStyle = stripeA;
+      ctx.fillRect(0, 104, 512, 26);
+      ctx.fillStyle = stripeB;
+      ctx.fillRect(0, 96, 512, 7);
+      ctx.fillRect(0, 131, 512, 7);
+      // Nosecone accent cap
+      ctx.fillStyle = stripeA;
+      ctx.fillRect(0, 0, 512, 24);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      return tex;
+    };
+
+    // Classic Tear-Drop Airship Envelope (Lathe along Y rotated so +Z = rounded nose, -Z = tapered tail)
+    const blimpPts = [];
+    for (let i = 0; i <= 24; i++) {
+      const u = i / 24; // 0 = tail (-2.1), 1 = nose (+1.7)
+      const y = THREE.MathUtils.lerp(-2.05, 1.75, u);
+      const r = Math.sin(Math.pow(u, 0.72) * Math.PI) * 0.78;
+      blimpPts.push(new THREE.Vector2(Math.max(0.004, r), y));
+    }
+    const blimpHullGeo = new THREE.LatheGeometry(blimpPts, 32);
+    blimpHullGeo.rotateX(Math.PI * 0.5);
+
+    // Swept Airship Tail Fin
+    const finShape = new THREE.Shape();
+    finShape.moveTo(0.0, 0.0);
+    finShape.lineTo(-0.78, 0.12);
+    finShape.lineTo(-0.88, 0.64);
+    finShape.lineTo(-0.22, 0.58);
+    finShape.lineTo(0.18, 0.08);
+    finShape.closePath();
+    const blimpFinGeo = new THREE.ExtrudeGeometry(finShape, {
+      depth: 0.032,
+      bevelEnabled: true,
+      bevelThickness: 0.012,
+      bevelSize: 0.012,
+      bevelSegments: 2,
+    });
+    blimpFinGeo.translate(0, 0, -0.016);
+    blimpFinGeo.rotateY(Math.PI * 0.5); // Align fin length along -Z
+
+    const gondolaGeo = new THREE.CapsuleGeometry(0.145, 0.62, 6, 12);
+    gondolaGeo.rotateX(Math.PI * 0.5);
+    gondolaGeo.scale(0.85, 0.92, 1.0);
+    const windowStripGeo = new THREE.BoxGeometry(0.26, 0.075, 0.50);
+    const nacelleGeo = new THREE.CylinderGeometry(0.042, 0.052, 0.22, 8);
+    nacelleGeo.rotateX(Math.PI * 0.5);
+    const propBladeGeo = new THREE.BoxGeometry(0.20, 0.024, 0.008);
+
+    const blimpConfigs = [
+      { hullHex: '#e2e8f0', stripeA: '#1d4ed8', stripeB: '#facc15', finHex: '#1e40af', dir:  1, baseY:  1.25, z: -5.4, scale: 1.18, speed: 0.82, phase: 0.4 },
+      { hullHex: '#f1f5f9', stripeA: '#b91c1c', stripeB: '#fde68a', finHex: '#991b1b', dir: -1, baseY: -1.10, z: -7.2, scale: 0.96, speed: 0.70, phase: 3.1 },
+    ];
+
+    this.skyBlimps = [];
+    for (let i = 0; i < blimpConfigs.length; i++) {
+      const bc = blimpConfigs[i];
+      const mats = [];
+      const hullMat = trackMat(mats, new THREE.MeshPhysicalMaterial({
+        map: createBlimpTex(bc.hullHex, bc.stripeA, bc.stripeB),
+        color: 0xffffff,
+        emissive: new THREE.Color('#334155'),
+        emissiveIntensity: 0.22,
+        roughness: 0.34,
+        metalness: 0.30,
+        clearcoat: 0.55,
+        clearcoatRoughness: 0.26,
+      }), 0.96);
+
+      const finMat = trackMat(mats, new THREE.MeshStandardMaterial({
+        color: new THREE.Color(bc.finHex),
+        emissive: new THREE.Color(bc.finHex),
+        emissiveIntensity: 0.24,
+        roughness: 0.44,
+        metalness: 0.22,
+      }), 0.96);
+
+      const gondMat = trackMat(mats, new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#334155'),
+        emissive: new THREE.Color('#1e293b'),
+        emissiveIntensity: 0.22,
+        roughness: 0.36,
+        metalness: 0.52,
+      }), 0.96);
+
+      const cabinGlowMat = trackMat(mats, new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#fef08a'),
+        emissive: new THREE.Color('#f59e0b'),
+        emissiveIntensity: 1.35,
+        roughness: 0.15,
+        metalness: 0.10,
+      }), 0.96);
+
+      const root = new THREE.Group();
+      const hull = new THREE.Mesh(blimpHullGeo, hullMat);
+      root.add(hull);
+
+      // 4 Cruciform tail stabilizer fins (top, bottom, left, right)
+      for (let f = 0; f < 4; f++) {
+        const finHolder = new THREE.Group();
+        finHolder.position.set(0, 0, -1.12);
+        finHolder.rotation.z = (f * Math.PI) / 2;
+        const fin = new THREE.Mesh(blimpFinGeo, finMat);
+        fin.position.set(0, 0.22, 0);
+        finHolder.add(fin);
+        root.add(finHolder);
+      }
+
+      // Suspended passenger gondola with warm glowing panoramic windows + twin side props
+      const gondola = new THREE.Mesh(gondolaGeo, gondMat);
+      gondola.position.set(0, -0.78, 0.18);
+      const winStrip = new THREE.Mesh(windowStripGeo, cabinGlowMat);
+      winStrip.position.set(0, -0.75, 0.22);
+      root.add(gondola, winStrip);
+
+      const props = [];
+      for (const sx of [-0.22, 0.22]) {
+        const nac = new THREE.Mesh(nacelleGeo, gondMat);
+        nac.position.set(sx, -0.76, -0.02);
+        const propPivot = new THREE.Group();
+        propPivot.position.set(sx, -0.76, -0.15);
+        const b1 = new THREE.Mesh(propBladeGeo, hullMat);
+        const b2 = new THREE.Mesh(propBladeGeo, hullMat);
+        b2.rotation.z = Math.PI * 0.5;
+        propPivot.add(b1, b2);
+        root.add(nac, propPivot);
+        props.push(propPivot);
+      }
+
+      root.scale.setScalar(bc.scale);
+      this.skywardStages[2].add(root);
+      this.skyBlimps.push({ root, props, mats, ...bc });
+    }
+
+    // ------------------------------------------------------------
+    // STAGE 4: LOW ORBIT — 3 Satellites (Revolving, Floating, Falling)
+    // ------------------------------------------------------------
+    const createKaptonFoilTex = () => {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(0, 0, 256, 256);
+      // Crinkled metallic gold-foil facets
+      for (let i = 0; i < 320; i++) {
+        const x = (i * 67) % 256;
+        const y = (i * 43) % 256;
+        const s = 12 + (i % 18);
+        ctx.fillStyle = i % 3 === 0
+          ? 'rgba(254, 240, 138, 0.48)'
+          : (i % 3 === 1 ? 'rgba(180, 83, 9, 0.42)' : 'rgba(245, 158, 11, 0.45)');
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + s, y + (i % 9) - 4);
+        ctx.lineTo(x + s * 0.4, y + s);
+        ctx.closePath();
+        ctx.fill();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+
+    const createSolarArrayTex = () => {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 256, 128);
+      g.addColorStop(0.0, '#0f172a');
+      g.addColorStop(0.35, '#1d4ed8');
+      g.addColorStop(0.7, '#1e3a8a');
+      g.addColorStop(1.0, '#2563eb');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 256, 128);
+
+      // Photovoltaic silicon cell grid + bright silver busbars
+      ctx.strokeStyle = 'rgba(147, 197, 253, 0.62)';
+      ctx.lineWidth = 2.0;
+      for (let x = 0; x <= 256; x += 32) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, 128);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+      ctx.lineWidth = 1.6;
+      for (let y = 0; y <= 128; y += 21.3) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(256, y);
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+
+    const kaptonTex = createKaptonFoilTex();
+    const solarTex = createSolarArrayTex();
+
+    // Shared satellite geometries
+    const satDishPts = [
+      new THREE.Vector2(0.005, 0.0),
+      new THREE.Vector2(0.14,  0.025),
+      new THREE.Vector2(0.28,  0.095),
+      new THREE.Vector2(0.38,  0.195),
+    ];
+    const satDishGeo = new THREE.LatheGeometry(satDishPts, 20);
+    const satFeedGeo = new THREE.CylinderGeometry(0.012, 0.016, 0.24, 6);
+    const satPanelGeo = new THREE.BoxGeometry(1.18, 0.026, 0.44);
+    const satBoomGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.52, 6);
+    satBoomGeo.rotateZ(Math.PI * 0.5);
+    const satBusOctGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.52, 8);
+    const satTubeGeo = new THREE.CylinderGeometry(0.24, 0.27, 0.96, 18);
+    satTubeGeo.rotateZ(Math.PI * 0.5);
+    const satCubeGeo = new THREE.BoxGeometry(0.38, 0.38, 0.38);
+
+    const satConfigs = [
+      { kind: 'revolving', scale: 1.06, baseZ: -5.2, phase: 0.0 },
+      { kind: 'floating',  scale: 1.00, baseZ: -6.4, phase: 2.1 },
+      { kind: 'falling',   scale: 0.88, baseZ: -4.8, phase: 4.0 },
+    ];
+
+    this.skySatellites = [];
+    for (let i = 0; i < satConfigs.length; i++) {
+      const sc = satConfigs[i];
+      const mats = [];
+
+      const goldFoilMat = trackMat(mats, new THREE.MeshPhysicalMaterial({
+        map: kaptonTex,
+        color: 0xffffff,
+        emissive: new THREE.Color('#92400e'),
+        emissiveIntensity: 0.30,
+        roughness: 0.28,
+        metalness: 0.86,
+        clearcoat: 0.45,
+      }), 0.97);
+
+      const solarMat = trackMat(mats, new THREE.MeshPhysicalMaterial({
+        map: solarTex,
+        color: 0xffffff,
+        emissive: new THREE.Color('#1e40af'),
+        emissiveIntensity: 0.34,
+        roughness: 0.16,
+        metalness: 0.55,
+        clearcoat: 0.92,
+      }), 0.96);
+
+      const silverMat = trackMat(mats, new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#e2e8f0'),
+        emissive: new THREE.Color('#334155'),
+        emissiveIntensity: 0.22,
+        roughness: 0.26,
+        metalness: 0.84,
+      }), 0.97);
+
+      const dishMat = trackMat(mats, new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#f8fafc'),
+        emissive: new THREE.Color('#475569'),
+        emissiveIntensity: 0.24,
+        roughness: 0.34,
+        metalness: 0.18,
+        side: THREE.DoubleSide,
+      }), 0.96);
+
+      const lensGlowMat = trackMat(mats, new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#38bdf8'),
+        emissive: new THREE.Color('#0284c7'),
+        emissiveIntensity: 1.25,
+        roughness: 0.12,
+        metalness: 0.40,
+      }), 0.96);
+
+      const root = new THREE.Group();
+      const spinGroup = new THREE.Group();
+      root.add(spinGroup);
+
+      if (sc.kind === 'revolving') {
+        // Communications Satellite: gold octagonal bus + twin long blue solar arrays + white parabolic dish
+        const bus = new THREE.Mesh(satBusOctGeo, goldFoilMat);
+        const boomL = new THREE.Mesh(satBoomGeo, silverMat);
+        boomL.position.set(-0.52, 0, 0);
+        const boomR = new THREE.Mesh(satBoomGeo, silverMat);
+        boomR.position.set( 0.52, 0, 0);
+        const panelL = new THREE.Mesh(satPanelGeo, solarMat);
+        panelL.position.set(-1.12, 0, 0);
+        const panelR = new THREE.Mesh(satPanelGeo, solarMat);
+        panelR.position.set( 1.12, 0, 0);
+        const dish = new THREE.Mesh(satDishGeo, dishMat);
+        dish.position.set(0, 0.26, 0);
+        const feed = new THREE.Mesh(satFeedGeo, silverMat);
+        feed.position.set(0, 0.39, 0);
+        const sensor = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), lensGlowMat);
+        sensor.position.set(0, -0.28, 0.16);
+        spinGroup.add(bus, boomL, boomR, panelL, panelR, dish, feed, sensor);
+      } else if (sc.kind === 'floating') {
+        // Orbital Space Telescope (Hubble-inspired silver & gold cylinder + open aperture + twin solar wings)
+        const barrel = new THREE.Mesh(satTubeGeo, silverMat);
+        const goldCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.36, 16), goldFoilMat);
+        goldCollar.rotation.z = Math.PI * 0.5;
+        goldCollar.position.set(-0.22, 0, 0);
+        const apertureDoor = new THREE.Mesh(new THREE.CircleGeometry(0.23, 18), silverMat);
+        apertureDoor.position.set(0.54, 0.22, 0);
+        apertureDoor.rotation.set(0, Math.PI * 0.5, 0.55);
+        const lens = new THREE.Mesh(new THREE.CircleGeometry(0.19, 16), lensGlowMat);
+        lens.position.set(0.49, 0, 0);
+        lens.rotation.y = Math.PI * 0.5;
+        const p1 = new THREE.Mesh(satPanelGeo, solarMat);
+        p1.position.set(0.04, 0, 0.78);
+        p1.rotation.y = Math.PI * 0.5;
+        p1.scale.set(0.88, 1, 0.72);
+        const p2 = new THREE.Mesh(satPanelGeo, solarMat);
+        p2.position.set(0.04, 0, -0.78);
+        p2.rotation.y = Math.PI * 0.5;
+        p2.scale.set(0.88, 1, 0.72);
+        spinGroup.add(barrel, goldCollar, apertureDoor, lens, p1, p2);
+      } else {
+        // Gently Tumbling / Falling Reentry CubeSat with angled solar paddles & warm atmospheric glow
+        const core = new THREE.Mesh(satCubeGeo, goldFoilMat);
+        const pL = new THREE.Mesh(satPanelGeo, solarMat);
+        pL.position.set(-0.74, 0.04, 0);
+        pL.scale.set(0.68, 1, 0.72);
+        pL.rotation.x = 0.35;
+        const pR = new THREE.Mesh(satPanelGeo, solarMat);
+        pR.position.set( 0.74, -0.04, 0);
+        pR.scale.set(0.68, 1, 0.72);
+        pR.rotation.x = -0.35;
+        const dish = new THREE.Mesh(satDishGeo, dishMat);
+        dish.position.set(0, 0.19, 0);
+        dish.scale.setScalar(0.62);
+        const glowMat = trackMat(mats, new THREE.SpriteMaterial({
+          map: this.glowTex,
+          color: new THREE.Color('#fb923c'),
+          blending: THREE.AdditiveBlending,
+        }), 0.45);
+        const reentryHalo = new THREE.Sprite(glowMat);
+        reentryHalo.scale.set(1.6, 1.6, 1);
+        spinGroup.add(core, pL, pR, dish);
+        root.add(reentryHalo);
+        sc.reentryHalo = reentryHalo;
+        sc.reentryMat = glowMat;
+      }
+
+      root.scale.setScalar(sc.scale);
+      this.skywardStages[3].add(root);
+      this.skySatellites.push({ root, spinGroup, mats, ...sc });
+    }
+
+    // ------------------------------------------------------------
+    // STAGE 5: LUNAR ASCENT — Glowing 3D Moon + 3 Classic Rocket Ships
+    // ------------------------------------------------------------
+    const createLunarTex = () => {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      // Soft silver-ivory lunar regolith base
+      const bg = ctx.createLinearGradient(0, 0, 0, 256);
+      bg.addColorStop(0.0, '#e5e7eb');
+      bg.addColorStop(0.5, '#f3f4f6');
+      bg.addColorStop(1.0, '#d1d5db');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 512, 256);
+
+      // Authentic dark basaltic lunar maria (Sea of Tranquility, Imbrium, Serenitatis, Procellarum)
+      const maria = [
+        [170, 96, 54, 42], [238, 112, 46, 36], [282, 134, 40, 32],
+        [124, 132, 48, 52], [216, 76, 34, 24], [335, 116, 26, 22],
+      ];
+      for (const [mx, my, rx, ry] of maria) {
+        const mg = ctx.createRadialGradient(mx, my, 4, mx, my, Math.max(rx, ry));
+        mg.addColorStop(0.0, 'rgba(100, 116, 139, 0.56)');
+        mg.addColorStop(0.65, 'rgba(107, 114, 128, 0.36)');
+        mg.addColorStop(1.0, 'rgba(148, 163, 184, 0.0)');
+        ctx.fillStyle = mg;
+        ctx.beginPath();
+        ctx.ellipse(mx, my, rx, ry, 0.25, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Sculpted lunar craters with sunlit rims & shadowed bowls
+      for (let i = 0; i < 95; i++) {
+        const cx = (i * 97 + 23) % 512;
+        const cy = 20 + ((i * 59) % 216);
+        const r = 2.5 + (i % 7) * 2.2;
+        ctx.fillStyle = 'rgba(71, 85, 105, 0.24)';
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.arc(cx - r * 0.14, cy - r * 0.14, r * 0.92, -0.8, 2.2);
+        ctx.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+
+    const moonMats = [];
+    const moonMat = trackMat(moonMats, new THREE.MeshStandardMaterial({
+      map: createLunarTex(),
+      color: new THREE.Color('#fffbeb'),
+      emissive: new THREE.Color('#fef3c7'),
+      emissiveIntensity: 0.44,
+      roughness: 0.86,
+      metalness: 0.02,
+    }), 0.96);
+    const moonHaloMat = trackMat(moonMats, new THREE.SpriteMaterial({
+      map: this.glowTex,
+      color: new THREE.Color('#fef3c7'),
+      blending: THREE.AdditiveBlending,
+    }), 0.52);
+
+    this.skywardMoonGroup = new THREE.Group();
+    const moonSphere = new THREE.Mesh(new THREE.SphereGeometry(1.58, 32, 24), moonMat);
+    const moonHalo = new THREE.Sprite(moonHaloMat);
+    moonHalo.scale.set(6.4, 6.4, 1);
+    moonHalo.position.z = -0.4;
+    this.skywardMoonGroup.add(moonHalo, moonSphere);
+    this.skywardMoonGroup.visible = false;
+    this.skywardGroup.add(this.skywardMoonGroup);
+    this.skyMoon = { group: this.skywardMoonGroup, sphere: moonSphere, mats: moonMats };
+
+    // Classic-Modern Gleaming Ivory & Crimson Rocket Ships (+Z nose forward for clean tangent alignment!)
+    const createRocketHullTex = (accentHex, stripeHex) => {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, 256, 256);
+
+      // Glossy crimson nosecone cap (top of canvas = v=1 = nose tip)
+      ctx.fillStyle = accentHex;
+      ctx.fillRect(0, 0, 256, 56);
+      // Classic Saturn/Apollo interstage racing stripe + black/white roll-check band
+      ctx.fillStyle = stripeHex;
+      ctx.fillRect(0, 142, 256, 18);
+      for (let x = 0; x < 256; x += 32) {
+        ctx.fillStyle = (x / 32) % 2 === 0 ? '#0f172a' : '#f8fafc';
+        ctx.fillRect(x, 160, 32, 16);
+      }
+      // Aft skirt trim band
+      ctx.fillStyle = accentHex;
+      ctx.fillRect(0, 224, 256, 32);
+
+      // Subtle vertical fuselage panel lines
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.14)';
+      ctx.lineWidth = 1.2;
+      for (let x = 0; x < 256; x += 64) {
+        ctx.beginPath();
+        ctx.moveTo(x, 56);
+        ctx.lineTo(x, 224);
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      return tex;
+    };
+
+    // Sculpted Ogive Rocket Body (Lathe along Y rotated +PI/2 around X so +Z = pointed nose!)
+    const rocketPts = [
+      new THREE.Vector2(0.14,  -0.82), // aft engine skirt
+      new THREE.Vector2(0.22,  -0.68),
+      new THREE.Vector2(0.26,  -0.25),
+      new THREE.Vector2(0.25,   0.28),
+      new THREE.Vector2(0.20,   0.64),
+      new THREE.Vector2(0.11,   0.92),
+      new THREE.Vector2(0.004,  1.12), // pointed nosecone
+    ];
+    const rocketBodyGeo = new THREE.LatheGeometry(rocketPts, 24);
+    rocketBodyGeo.rotateX(Math.PI * 0.5);
+
+    const rocketNozzleGeo = new THREE.CylinderGeometry(0.10, 0.17, 0.22, 14, 1, true);
+    rocketNozzleGeo.rotateX(Math.PI * 0.5);
+
+    const rFinShape = new THREE.Shape();
+    rFinShape.moveTo(0.0,  0.18);
+    rFinShape.lineTo(0.32, -0.26);
+    rFinShape.lineTo(0.28, -0.44);
+    rFinShape.lineTo(0.0,  -0.26);
+    rFinShape.closePath();
+    const rocketFinGeo = new THREE.ExtrudeGeometry(rFinShape, {
+      depth: 0.024,
+      bevelEnabled: true,
+      bevelThickness: 0.008,
+      bevelSize: 0.008,
+      bevelSegments: 2,
+    });
+    rocketFinGeo.translate(0, 0, -0.012);
+    rocketFinGeo.rotateX(Math.PI * 0.5); // Align fin sweep backward along -Z, extending outward along +X
+
+    const portholeRimGeo = new THREE.TorusGeometry(0.082, 0.018, 8, 18);
+    const portholeGlassGeo = new THREE.SphereGeometry(0.078, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
+    const plumeOuterGeo = new THREE.ConeGeometry(0.22, 1.35, 14, 1, true);
+    plumeOuterGeo.rotateX(-Math.PI * 0.5);
+    plumeOuterGeo.translate(0, 0, -0.68);
+    const plumeCoreGeo = new THREE.ConeGeometry(0.11, 0.85, 12, 1, true);
+    plumeCoreGeo.rotateX(-Math.PI * 0.5);
+    plumeCoreGeo.translate(0, 0, -0.44);
+
+    const rocketConfigs = [
+      { accent: '#dc2626', stripe: '#f59e0b', startX:  5.8, startY: -5.4, ctrlX:  1.4, ctrlY: -0.6, startZ: -3.6, scale: 1.04, offset: 0.00 },
+      { accent: '#2563eb', stripe: '#facc15', startX:  1.8, startY: -5.8, ctrlX: -1.8, ctrlY: -1.4, startZ: -4.8, scale: 0.92, offset: 0.34 },
+      { accent: '#ea580c', stripe: '#38bdf8', startX: -3.4, startY: -5.6, ctrlX: -6.8, ctrlY: -0.8, startZ: -5.6, scale: 0.88, offset: 0.67 },
+    ];
+
+    this.skyRockets = [];
+    for (let i = 0; i < rocketConfigs.length; i++) {
+      const rc = rocketConfigs[i];
+      const mats = [];
+
+      const hullMat = trackMat(mats, new THREE.MeshPhysicalMaterial({
+        map: createRocketHullTex(rc.accent, rc.stripe),
+        color: 0xffffff,
+        emissive: new THREE.Color('#334155'),
+        emissiveIntensity: 0.24,
+        roughness: 0.24,
+        metalness: 0.18,
+        clearcoat: 0.90,
+        clearcoatRoughness: 0.14,
+      }), 0.98);
+
+      const finMat = trackMat(mats, new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color(rc.accent),
+        emissive: new THREE.Color(rc.accent),
+        emissiveIntensity: 0.28,
+        roughness: 0.28,
+        metalness: 0.22,
+        clearcoat: 0.82,
+      }), 0.98);
+
+      const nozzleMat = trackMat(mats, new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#334155'),
+        emissive: new THREE.Color('#7c2d12'),
+        emissiveIntensity: 0.35,
+        roughness: 0.34,
+        metalness: 0.85,
+        side: THREE.DoubleSide,
+      }), 0.98);
+
+      const brassMat = trackMat(mats, new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#fbbf24'),
+        roughness: 0.24,
+        metalness: 0.90,
+      }), 0.98);
+
+      const glassMat = trackMat(mats, new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#7dd3fc'),
+        emissive: new THREE.Color('#0284c7'),
+        emissiveIntensity: 0.85,
+        roughness: 0.08,
+        metalness: 0.15,
+        clearcoat: 1.0,
+      }), 0.96);
+
+      const plumeOuterMat = trackMat(mats, new THREE.MeshBasicMaterial({
+        color: new THREE.Color('#f97316'),
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      }), 0.72);
+
+      const plumeCoreMat = trackMat(mats, new THREE.MeshBasicMaterial({
+        color: new THREE.Color('#fef9c3'),
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      }), 0.92);
+
+      const plumeSpriteMat = trackMat(mats, new THREE.SpriteMaterial({
+        map: this.glowTex,
+        color: new THREE.Color('#fb923c'),
+        blending: THREE.AdditiveBlending,
+      }), 0.78);
+
+      const root = new THREE.Group();
+      const spinGroup = new THREE.Group();
+      root.add(spinGroup);
+
+      const body = new THREE.Mesh(rocketBodyGeo, hullMat);
+      const nozzle = new THREE.Mesh(rocketNozzleGeo, nozzleMat);
+      nozzle.position.set(0, 0, -0.91);
+
+      // 3 Swept aerodynamic tail fins spaced 120° around the aft hull
+      for (let f = 0; f < 3; f++) {
+        const finHolder = new THREE.Group();
+        finHolder.position.set(0, 0, -0.52);
+        finHolder.rotation.z = (f * Math.PI * 2) / 3;
+        const fin = new THREE.Mesh(rocketFinGeo, finMat);
+        fin.position.set(0.20, 0, 0);
+        finHolder.add(fin);
+        spinGroup.add(finHolder);
+      }
+
+      // Recessed brass-rimmed crew cabin porthole
+      const rim = new THREE.Mesh(portholeRimGeo, brassMat);
+      rim.position.set(0, 0.245, 0.24);
+      rim.rotation.x = Math.PI * 0.5;
+      const glass = new THREE.Mesh(portholeGlassGeo, glassMat);
+      glass.position.set(0, 0.235, 0.24);
+
+      // Flickering layered exhaust thruster plume
+      const plumeGroup = new THREE.Group();
+      plumeGroup.position.set(0, 0, -0.96);
+      const plumeOuter = new THREE.Mesh(plumeOuterGeo, plumeOuterMat);
+      const plumeCore = new THREE.Mesh(plumeCoreGeo, plumeCoreMat);
+      const plumeGlow = new THREE.Sprite(plumeSpriteMat);
+      plumeGlow.position.set(0, 0, -0.45);
+      plumeGlow.scale.set(1.35, 1.35, 1);
+      plumeGroup.add(plumeOuter, plumeCore, plumeGlow);
+
+      spinGroup.add(body, nozzle, rim, glass, plumeGroup);
+      root.scale.setScalar(rc.scale);
+      this.skywardStages[4].add(root);
+      this.skyRockets.push({ root, spinGroup, plumeGroup, mats, ...rc });
+    }
+
+    // ------------------------------------------------------------
+    // STAGE 6 (GRAND FADE-OUT): Iconic Classic Chrome Flying Saucer
+    // Sailing Past the Moon Toward Deep-Space Sapphire Neptune
+    // ------------------------------------------------------------
+    const createNeptuneTex = () => {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+
+      // Deep sapphire & royal-cobalt atmospheric base gradient
+      const bg = ctx.createLinearGradient(0, 0, 0, 256);
+      bg.addColorStop(0.00, '#0f172a');
+      bg.addColorStop(0.14, '#172554');
+      bg.addColorStop(0.32, '#1d4ed8');
+      bg.addColorStop(0.50, '#2563eb');
+      bg.addColorStop(0.68, '#1e40af');
+      bg.addColorStop(0.84, '#172554');
+      bg.addColorStop(1.00, '#0f172a');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 512, 256);
+
+      // Zonal cobalt & cerulean jetstream bands
+      const bands = [
+        [24, 18, 'rgba(56, 189, 248, 0.22)'],
+        [52, 22, 'rgba(30, 58, 138, 0.34)'],
+        [82, 26, 'rgba(96, 165, 250, 0.24)'],
+        [114, 16, 'rgba(14, 165, 233, 0.26)'],
+        [138, 28, 'rgba(23, 37, 84, 0.32)'],
+        [174, 20, 'rgba(59, 130, 246, 0.28)'],
+        [204, 18, 'rgba(125, 211, 252, 0.20)'],
+      ];
+      for (const [by, bh, col] of bands) {
+        const g = ctx.createLinearGradient(0, by, 0, by + bh);
+        g.addColorStop(0, 'rgba(0,0,0,0)');
+        g.addColorStop(0.5, col);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, by, 512, bh);
+      }
+
+      // Southern-hemisphere Great Dark Spot storm vortex + bright white companion cirrus
+      ctx.save();
+      ctx.translate(218, 152);
+      ctx.scale(1.65, 1.0);
+      const spotGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, 28);
+      spotGrad.addColorStop(0.0, 'rgba(11, 21, 56, 0.88)');
+      spotGrad.addColorStop(0.62, 'rgba(23, 37, 84, 0.68)');
+      spotGrad.addColorStop(1.0, 'rgba(30, 64, 175, 0.0)');
+      ctx.fillStyle = spotGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, 28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Wispy high-altitude white & pale-cyan methane cirrus streaks ("Scooter" & jet bands)
+      const wisps = [
+        [218, 174, 52, 5, 'rgba(240, 249, 255, 0.78)'],
+        [115, 96, 94, 4, 'rgba(224, 242, 254, 0.56)'],
+        [340, 118, 110, 4, 'rgba(186, 230, 253, 0.50)'],
+        [72, 166, 82, 3.5, 'rgba(224, 242, 254, 0.45)'],
+        [390, 162, 74, 3.5, 'rgba(240, 249, 255, 0.52)'],
+        [265, 68, 88, 3, 'rgba(186, 230, 253, 0.42)'],
+        [152, 202, 76, 3, 'rgba(125, 211, 252, 0.38)'],
+      ];
+      for (const [wx, wy, ww, wh, col] of wisps) {
+        const wg = ctx.createLinearGradient(wx - ww * 0.5, wy, wx + ww * 0.5, wy);
+        wg.addColorStop(0, 'rgba(255,255,255,0)');
+        wg.addColorStop(0.35, col);
+        wg.addColorStop(0.65, col);
+        wg.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = wg;
+        ctx.beginPath();
+        ctx.ellipse(wx, wy, ww * 0.5, wh, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      return tex;
+    };
+
+    const createNeptuneRingTex = () => {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 16;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 256, 16);
+      // Faint delicate Neptune Adams & Le Verrier dusty ice rings
+      const g = ctx.createLinearGradient(0, 0, 256, 0);
+      g.addColorStop(0.00, 'rgba(147, 197, 253, 0.00)');
+      g.addColorStop(0.14, 'rgba(147, 197, 253, 0.22)');
+      g.addColorStop(0.24, 'rgba(186, 230, 253, 0.08)');
+      g.addColorStop(0.48, 'rgba(125, 211, 252, 0.34)');
+      g.addColorStop(0.56, 'rgba(224, 242, 254, 0.14)');
+      g.addColorStop(0.76, 'rgba(186, 230, 253, 0.46)');
+      g.addColorStop(0.84, 'rgba(224, 242, 254, 0.56)');
+      g.addColorStop(0.92, 'rgba(147, 197, 253, 0.20)');
+      g.addColorStop(1.00, 'rgba(147, 197, 253, 0.00)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 256, 16);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+
+    const neptuneMats = [];
+    const neptuneMat = trackMat(neptuneMats, new THREE.MeshStandardMaterial({
+      map: createNeptuneTex(),
+      color: new THREE.Color('#ffffff'),
+      emissive: new THREE.Color('#1d4ed8'),
+      emissiveIntensity: 0.38,
+      roughness: 0.62,
+      metalness: 0.06,
+    }), 0.98);
+
+    const neptuneRingGeo = new THREE.RingGeometry(2.22, 3.12, 72, 1);
+    // Remap planar ring UVs to radial (u = inner..outer, v = 0.5) for crisp concentric bands
+    const nrPos = neptuneRingGeo.attributes.position;
+    const nrUv = neptuneRingGeo.attributes.uv;
+    for (let k = 0; k < nrPos.count; k++) {
+      const rx = nrPos.getX(k);
+      const ry = nrPos.getY(k);
+      const rad = Math.hypot(rx, ry);
+      nrUv.setXY(k, THREE.MathUtils.clamp((rad - 2.22) / (3.12 - 2.22), 0, 1), 0.5);
+    }
+    nrUv.needsUpdate = true;
+
+    const neptuneRingMat = trackMat(neptuneMats, new THREE.MeshBasicMaterial({
+      map: createNeptuneRingTex(),
+      color: new THREE.Color('#bae6fd'),
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    }), 0.48);
+
+    const neptuneHaloMat = trackMat(neptuneMats, new THREE.SpriteMaterial({
+      map: this.glowTex,
+      color: new THREE.Color('#38bdf8'),
+      blending: THREE.AdditiveBlending,
+    }), 0.56);
+
+    const neptuneGroup = new THREE.Group();
+    const neptuneSphere = new THREE.Mesh(new THREE.SphereGeometry(1.78, 36, 24), neptuneMat);
+    const neptuneRings = new THREE.Mesh(neptuneRingGeo, neptuneRingMat);
+    neptuneRings.rotation.set(Math.PI * 0.42, -0.22, 0.14);
+    const neptuneHalo = new THREE.Sprite(neptuneHaloMat);
+    neptuneHalo.scale.set(7.4, 7.4, 1);
+    neptuneHalo.position.z = -0.5;
+    neptuneGroup.add(neptuneHalo, neptuneSphere, neptuneRings);
+    this.skywardStages[5].add(neptuneGroup);
+    this.skyNeptune = { group: neptuneGroup, sphere: neptuneSphere, mats: neptuneMats };
+
+    // Iconic Classic Chrome Disk Alien Spacecraft (Hero Flying Saucer)
+    const createSaucerHullTex = () => {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 0, 256);
+      g.addColorStop(0.00, '#cbd5e1');
+      g.addColorStop(0.28, '#f8fafc');
+      g.addColorStop(0.48, '#e2e8f0');
+      g.addColorStop(0.55, '#94a3b8');
+      g.addColorStop(0.76, '#cbd5e1');
+      g.addColorStop(1.00, '#64748b');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 512, 256);
+
+      // Radial machined-metal hull panel seams & fine circumferential rings
+      ctx.strokeStyle = 'rgba(30, 41, 59, 0.24)';
+      ctx.lineWidth = 1.4;
+      for (let x = 0; x < 512; x += 32) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, 256);
+        ctx.stroke();
+      }
+      for (const y of [56, 118, 146, 198]) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(512, y);
+        ctx.stroke();
+      }
+      // Subtle cyan-tinted recessed equatorial trim band
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.20)';
+      ctx.fillRect(0, 122, 512, 16);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      return tex;
+    };
+
+    const saucerMats = [];
+    const saucerHullMat = trackMat(saucerMats, new THREE.MeshPhysicalMaterial({
+      map: createSaucerHullTex(),
+      color: new THREE.Color('#f1f5f9'),
+      emissive: new THREE.Color('#334155'),
+      emissiveIntensity: 0.42,
+      roughness: 0.18,
+      metalness: 0.88,
+      clearcoat: 0.98,
+      clearcoatRoughness: 0.08,
+    }), 0.98);
+
+    const saucerTrimMat = trackMat(saucerMats, new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#94a3b8'),
+      emissive: new THREE.Color('#1e293b'),
+      emissiveIntensity: 0.35,
+      roughness: 0.22,
+      metalness: 0.92,
+    }), 0.98);
+
+    const saucerDomeMat = trackMat(saucerMats, new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color('#a5f3fc'),
+      emissive: new THREE.Color('#0891b2'),
+      emissiveIntensity: 0.48,
+      roughness: 0.06,
+      metalness: 0.10,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+    }), 0.68);
+
+    const saucerCoreMat = trackMat(saucerMats, new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#67e8f9'),
+      emissive: new THREE.Color('#10b981'),
+      emissiveIntensity: 1.45,
+      roughness: 0.20,
+      metalness: 0.15,
+    }), 0.92);
+
+    const saucerDriveMat = trackMat(saucerMats, new THREE.MeshBasicMaterial({
+      color: new THREE.Color('#22d3ee'),
+      blending: THREE.AdditiveBlending,
+    }), 0.88);
+
+    const saucerGlowMat = trackMat(saucerMats, new THREE.SpriteMaterial({
+      map: this.glowTex,
+      color: new THREE.Color('#2dd4bf'),
+      blending: THREE.AdditiveBlending,
+    }), 0.54);
+
+    // Classic lenticular double-beveled saucer profile
+    const saucerPts = [
+      new THREE.Vector2(0.005, -0.24),
+      new THREE.Vector2(0.46,  -0.23),
+      new THREE.Vector2(0.84,  -0.14),
+      new THREE.Vector2(1.16,  -0.05),
+      new THREE.Vector2(1.28,   0.00),
+      new THREE.Vector2(1.24,   0.055),
+      new THREE.Vector2(0.92,   0.14),
+      new THREE.Vector2(0.56,   0.23),
+      new THREE.Vector2(0.44,   0.26),
+      new THREE.Vector2(0.005,  0.26),
+    ];
+    const saucerHullGeo = new THREE.LatheGeometry(saucerPts, 40);
+    const saucerCollarGeo = new THREE.TorusGeometry(0.47, 0.032, 10, 32);
+    saucerCollarGeo.rotateX(Math.PI * 0.5);
+    const saucerDomeGeo = new THREE.SphereGeometry(0.46, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.52);
+    const saucerCoreGeo = new THREE.SphereGeometry(0.20, 16, 12);
+    const saucerPodGeo = new THREE.SphereGeometry(0.145, 14, 10);
+    const saucerDriveGeo = new THREE.TorusGeometry(0.42, 0.048, 10, 32);
+    saucerDriveGeo.rotateX(Math.PI * 0.5);
+    const saucerLightGeo = new THREE.SphereGeometry(0.064, 10, 8);
+
+    const saucerRoot = new THREE.Group();
+    const saucerSpinGroup = new THREE.Group();
+    saucerRoot.add(saucerSpinGroup);
+
+    const saucerHull = new THREE.Mesh(saucerHullGeo, saucerHullMat);
+    const saucerCollar = new THREE.Mesh(saucerCollarGeo, saucerTrimMat);
+    saucerCollar.position.y = 0.245;
+    const saucerDome = new THREE.Mesh(saucerDomeGeo, saucerDomeMat);
+    saucerDome.position.y = 0.21;
+    const saucerCore = new THREE.Mesh(saucerCoreGeo, saucerCoreMat);
+    saucerCore.position.y = 0.30;
+    const saucerDrive = new THREE.Mesh(saucerDriveGeo, saucerDriveMat);
+    saucerDrive.position.y = -0.22;
+
+    const saucerUnderGlow = new THREE.Sprite(saucerGlowMat);
+    saucerUnderGlow.position.set(0, -0.32, 0);
+    saucerUnderGlow.scale.set(3.2, 1.75, 1);
+
+    saucerSpinGroup.add(saucerHull, saucerCollar, saucerDome, saucerCore, saucerDrive, saucerUnderGlow);
+
+    // 3 classic chrome landing-pod hemispheres spaced 120° beneath the hull
+    for (let p = 0; p < 3; p++) {
+      const ang = (p * Math.PI * 2) / 3 + Math.PI / 6;
+      const pod = new THREE.Mesh(saucerPodGeo, saucerTrimMat);
+      pod.position.set(Math.cos(ang) * 0.62, -0.175, Math.sin(ang) * 0.62);
+      pod.scale.set(1.0, 0.72, 1.0);
+      saucerSpinGroup.add(pod);
+    }
+
+    // 12 classic sci-fi glowing cyan & emerald rim lights with individual chasing halos
+    const saucerRimLights = [];
+    const rimCount = 12;
+    for (let l = 0; l < rimCount; l++) {
+      const ang = (l / rimCount) * Math.PI * 2;
+      const isCyan = l % 2 === 0;
+      const hex = isCyan ? '#22d3ee' : '#34d399';
+      const bulbMat = trackMat(saucerMats, new THREE.MeshStandardMaterial({
+        color: new THREE.Color(isCyan ? '#ecfeff' : '#ecfdf5'),
+        emissive: new THREE.Color(hex),
+        emissiveIntensity: 1.85,
+        roughness: 0.14,
+        metalness: 0.08,
+      }), 0.98);
+      const bulb = new THREE.Mesh(saucerLightGeo, bulbMat);
+      const lx = Math.cos(ang) * 1.185;
+      const lz = Math.sin(ang) * 1.185;
+      bulb.position.set(lx, 0.025, lz);
+
+      const glowMat = trackMat(saucerMats, new THREE.SpriteMaterial({
+        map: this.glowTex,
+        color: new THREE.Color(hex),
+        blending: THREE.AdditiveBlending,
+      }), 0.62);
+      const glow = new THREE.Sprite(glowMat);
+      glow.position.set(lx * 1.04, 0.028, lz * 1.04);
+      glow.scale.set(0.42, 0.42, 1);
+
+      saucerSpinGroup.add(bulb, glow);
+      saucerRimLights.push({ bulbMat, glowMat, glow, idx: l });
+    }
+
+    this.skywardStages[5].add(saucerRoot);
+    this.skySaucer = {
+      root: saucerRoot,
+      spinGroup: saucerSpinGroup,
+      mats: saucerMats,
+      rimLights: saucerRimLights,
+      glowMat: saucerGlowMat,
+      coreMat: saucerCoreMat,
+    };
+
+    this.skywardGroup.visible = false;
+    this.scene.add(this.skywardGroup);
+  }
+
+  // ============================================================
+  // 3D WORLD 33: "Silk Architect" — Trio of Co-Weaving Velvet Midnight Weavers
+  // Pinned tightly to the exact top-left viewport corner and stretching cleanly
+  // across the full body of the theater with condensing morning dewdrops
+  // ============================================================
+  _initSilkArchitect() {
+    this.silkGroup = new THREE.Group();
+    this.silkWebGroup = new THREE.Group();
+    this.silkActorsGroup = new THREE.Group(); // Uniform 1:1 camera-space group for zero-shear spiders & round dewdrops
+    this.silkGroup.add(this.silkWebGroup, this.silkActorsGroup);
+    this._silkAge = 0;
+
+    // Reusable scratch objects (zero GC in render loop)
+    this._silkDewMat = new THREE.Matrix4();
+    this._silkDewPos = new THREE.Vector3();
+    this._silkDewQuat = new THREE.Quaternion();
+    this._silkDewScale = new THREE.Vector3();
+
+    // Canonical viewport-exact theater box (mapped 1:1 to exact screen edges every frame!)
+    // Top-left pixel corner = (LEFT_X, TOP_Y); Hub (0, 0) tucked super tight into the top-left corner (~5.5% in, ~7.5% down)
+    const SCREEN_W = 21.0;
+    const SCREEN_H = 13.0;
+    const LEFT_X = -1.15;
+    const TOP_Y = 0.98;
+    // Top-right anchor sits cleanly ON-SCREEN at 79% width (neatly left of the top-right HUD widget, never clipped!)
+    const T_ANCH_X = LEFT_X + SCREEN_W * 0.79; // +15.44
+    const T_ANCH_Y = TOP_Y;                    // +0.98
+    // Bottom-left anchor stretches all the way down the left edge to 97% of full theater height!
+    const B_ANCH_X = LEFT_X;                   // -1.15
+    const B_ANCH_Y = TOP_Y - SCREEN_H * 0.97;  // -11.63
+    // Cubic Bezier sweeping outer bridge: hugs cleanly beside the HUD then expands generously across the full lower-right theater body!
+    const C1_X = LEFT_X + SCREEN_W * 0.81;     // +15.86
+    const C1_Y = TOP_Y - SCREEN_H * 0.48;      // -5.26
+    const C2_X = LEFT_X + SCREEN_W * 0.90;     // +17.75 (open bottom-right theater below HUD!)
+    const C2_Y = TOP_Y - SCREEN_H * 0.98;      // -11.76
+    this._silkBounds = { leftX: LEFT_X, topY: TOP_Y, screenW: SCREEN_W, screenH: SCREEN_H };
+
+    const evalBridge = (s) => {
+      const inv = 1.0 - s;
+      const b0 = inv * inv * inv;
+      const b1 = 3 * inv * inv * s;
+      const b2 = 3 * inv * s * s;
+      const b3 = s * s * s;
+      return {
+        x: b0 * T_ANCH_X + b1 * C1_X + b2 * C2_X + b3 * B_ANCH_X,
+        y: b0 * T_ANCH_Y + b1 * C1_Y + b2 * C2_Y + b3 * B_ANCH_Y,
+      };
+    };
+
+    // Split outer bridge into 3 sweeping segments so all 3 spiders build & join the full-theater frame together!
+    const bridgeSamples = [];
+    const bridgeSteps = 48;
+    for (let i = 0; i <= bridgeSteps; i++) {
+      bridgeSamples.push(evalBridge(i / bridgeSteps));
+    }
+    const seg1End = 16; // s = 0.333
+    const seg2End = 32; // s = 0.667
+    const bridgeSegTop = bridgeSamples.slice(0, seg1End + 1);
+    const bridgeSegMid = bridgeSamples.slice(seg1End, seg2End + 1);
+    const bridgeSegBot = bridgeSamples.slice(seg2End).reverse();
+
+    const intersectRayFrame = (dx, dy) => {
+      let bestT = 1e9;
+      if (dy > 1e-4) {
+        const t = TOP_Y / dy;
+        const ix = dx * t;
+        if (t > 0 && ix >= LEFT_X - 0.08 && ix <= T_ANCH_X + 0.08 && t < bestT) {
+          bestT = t;
+        }
+      }
+      if (dx < -1e-4) {
+        const t = LEFT_X / dx;
+        const iy = dy * t;
+        if (t > 0 && iy >= B_ANCH_Y - 0.08 && iy <= TOP_Y + 0.08 && t < bestT) {
+          bestT = t;
+        }
+      }
+      for (let i = 0; i < bridgeSamples.length - 1; i++) {
+        const ax = bridgeSamples[i].x;
+        const ay = bridgeSamples[i].y;
+        const sx = bridgeSamples[i + 1].x - ax;
+        const sy = bridgeSamples[i + 1].y - ay;
+        const denom = dx * sy - dy * sx;
+        if (Math.abs(denom) < 1e-6) continue;
+        const t = (ax * sy - ay * sx) / denom;
+        const u = (ax * dy - ay * dx) / denom;
+        if (t > 0 && u >= -0.01 && u <= 1.01 && t < bestT) {
+          bestT = t;
+        }
+      }
+      return bestT < 1e8 ? bestT : 12.0;
+    };
+
+    // 21 organic radial spokes: 13 long sweeping theater spokes fanning across the entire body
+    // + 8 tight corner anchor spokes locking the hub cleanly into the top-left corner
+    const rawAnglesDeg = [
+      // Grand full-theater fan (spanning bottom-left -> center -> lower-right -> upper-right)
+      -95, -86, -77, -68, -59, -50, -41, -32, -23, -15, -7, 0, 4,
+      // Tight top-left corner anchor spokes (complete 360-deg corner orb hub!)
+      26, 58, 90, 120, 141, 168, 200, 234,
+    ];
+    const spokes = rawAnglesDeg.map((deg, idx) => {
+      const jitter = Math.sin(idx * 3.91 + 0.7) * 0.012;
+      let ang = THREE.MathUtils.degToRad(deg) + jitter;
+      while (ang < 0) ang += Math.PI * 2;
+      while (ang >= Math.PI * 2) ang -= Math.PI * 2;
+      return { ang };
+    });
+    spokes.sort((a, b) => a.ang - b.ang);
+    for (let i = 0; i < spokes.length; i++) {
+      const sp = spokes[i];
+      sp.idx = i;
+      sp.dx = Math.cos(sp.ang);
+      sp.dy = Math.sin(sp.ang);
+      sp.rMax = intersectRayFrame(sp.dx, sp.dy);
+    }
+    const numSpokes = spokes.length;
+
+    const makeLinePts = (x0, y0, x1, y1, subs) => {
+      const out = [];
+      for (let k = 0; k <= subs; k++) {
+        const f = k / subs;
+        out.push({ x: x0 + (x1 - x0) * f, y: y0 + (y1 - y0) * f });
+      }
+      return out;
+    };
+
+    const makeCatenaryPts = (x0, y0, x1, y1, sagFrac, subs) => {
+      const out = [];
+      const mx = (x0 + x1) * 0.5;
+      const my = (y0 + y1) * 0.5;
+      const mLen = Math.hypot(mx, my) || 1.0;
+      const chord = Math.hypot(x1 - x0, y1 - y0);
+      const cx = mx - (mx / mLen) * chord * sagFrac;
+      const cy = my - (my / mLen) * chord * sagFrac - chord * sagFrac * 0.24;
+      for (let k = 0; k <= subs; k++) {
+        const f = k / subs;
+        const inv = 1.0 - f;
+        out.push({
+          x: inv * inv * x0 + 2 * inv * f * cx + f * f * x1,
+          y: inv * inv * y0 + 2 * inv * f * cy + f * f * y1,
+        });
+      }
+      return out;
+    };
+
+    const createBuilder = (initDir) => {
+      const b = {
+        walkPoints: [],
+        strokes: [],
+        curTimeDist: 0,
+        curWalkDist: 0,
+        phase1EndDist: 0,
+        curSpokeIdx: 0,
+        curRadius: 0,
+        pendulumDir: initDir,
+        pushPt(x, y, speedMult = 1.0) {
+          if (b.walkPoints.length === 0) {
+            b.walkPoints.push({ x, y, dist: 0, walkDist: 0, tNorm: 0 });
+            return 0;
+          }
+          const prev = b.walkPoints[b.walkPoints.length - 1];
+          const seg = Math.hypot(x - prev.x, y - prev.y);
+          if (seg < 1e-4) return b.curTimeDist;
+          b.curWalkDist += seg;
+          b.curTimeDist += seg / speedMult;
+          b.walkPoints.push({ x, y, dist: b.curTimeDist, walkDist: b.curWalkDist, tNorm: 0 });
+          return b.curTimeDist;
+        },
+        walk(pts, drawSilk, halfWidth, speedMult = 1.0, isSpiral = false, ringIdx = 0) {
+          const strokePts = [];
+          for (let i = 0; i < pts.length; i++) {
+            const p = pts[i];
+            const d = b.pushPt(p.x, p.y, speedMult);
+            strokePts.push({ x: p.x, y: p.y, dist: d });
+          }
+          if (drawSilk && strokePts.length >= 2) {
+            b.strokes.push({ pts: strokePts, halfWidth, isSpiral, ringIdx });
+          }
+        },
+        lastPt() {
+          return b.walkPoints[b.walkPoints.length - 1];
+        },
+      };
+      return b;
+    };
+
+    // Trio of synchronized Velvet Midnight Weaver architects!
+    const builders = [
+      createBuilder(1),  // Spider 1: Crimson Sovereign (top frame + upper bridge + rings 0,3,6...)
+      createBuilder(-1), // Spider 2: Amber Weaver (left frame + bottom bridge + rings 1,4,7...)
+      createBuilder(1),  // Spider 3: Garnet Artisan (center belly bridge + rings 2,5,8...)
+    ];
+
+    // ---- PHASE 1: Synchronized 3-Way Foundation Frame & 21 Radial Spokes (tNorm 0.00 -> 0.25) ----
+    // Spider 1: top border -> upper third of outer bridge -> return to hub
+    builders[0].walk(makeLinePts(LEFT_X, TOP_Y, T_ANCH_X, T_ANCH_Y, 12), true, 0.025, 2.3);
+    builders[0].walk(bridgeSegTop, true, 0.027, 2.1);
+    builders[0].walk(makeLinePts(builders[0].lastPt().x, builders[0].lastPt().y, 0, 0, 6), false, 0, 3.2);
+
+    // Spider 2: left border -> bottom third of outer bridge -> return to hub
+    builders[1].walk(makeLinePts(LEFT_X, TOP_Y, B_ANCH_X, B_ANCH_Y, 12), true, 0.025, 2.1);
+    builders[1].walk(bridgeSegBot, true, 0.027, 2.1);
+    builders[1].walk(makeLinePts(builders[1].lastPt().x, builders[1].lastPt().y, 0, 0, 6), false, 0, 3.2);
+
+    // Spider 3: emerges from corner -> hub -> races out to bridgeSegMid start -> spins sweeping center belly -> hub
+    builders[2].walk(makeLinePts(LEFT_X, TOP_Y, 0, 0, 3), true, 0.022, 1.8);
+    builders[2].walk(makeLinePts(0, 0, bridgeSegMid[0].x, bridgeSegMid[0].y, 6), true, 0.022, 2.5);
+    builders[2].walk(bridgeSegMid, true, 0.027, 2.0);
+    builders[2].walk(makeLinePts(builders[2].lastPt().x, builders[2].lastPt().y, 0, 0, 6), false, 0, 3.2);
+
+    // Divide all 21 radial spokes evenly across the 3 friends (7 spokes each, interleaved!)
+    const spokeOrder = [];
+    for (let k = 0; k < numSpokes; k++) {
+      spokeOrder.push((k * 8) % numSpokes);
+    }
+    for (let k = 0; k < spokeOrder.length; k++) {
+      const sp = spokes[spokeOrder[k]];
+      const ex = sp.dx * sp.rMax;
+      const ey = sp.dy * sp.rMax;
+      const worker = builders[k % 3];
+      worker.walk(makeLinePts(0, 0, ex, ey, Math.max(4, Math.ceil(sp.rMax / 2.4))), true, 0.022, 2.35);
+      worker.walk(makeLinePts(ex, ey, 0, 0, 3), false, 0, 3.6);
+    }
+
+    for (let b = 0; b < builders.length; b++) {
+      builders[b].phase1EndDist = Math.max(builders[b].curTimeDist, 1e-4);
+    }
+
+    // ---- PHASE 2: Tight Corner Hub Rings + 17 Monumental Full-Theater Capture Spirals (0.25 -> 1.00) ----
+    const spiralRadii = [
+      0.20, 0.40, 0.64, 0.88, // crisp 360-deg corner hub tucked tight into the top-left!
+      1.24, 1.72, 2.30, 2.98, 3.76, 4.64, 5.62, 6.68, 7.82, 9.02, 10.28, 11.58, 12.92, 14.28, 15.66, 17.04, 18.40,
+    ];
+
+    let prevRingR = 0.12;
+    for (let rIdx = 0; rIdx < spiralRadii.length; rIdx++) {
+      const rTarget = spiralRadii[rIdx];
+      const margin = rIdx < 4 ? 0.08 : 0.26;
+      const valid = spokes.map((sp) => sp.rMax >= rTarget + margin);
+      const allValid = valid.every(Boolean);
+      const isCapture = rIdx >= 4;
+      const halfW = isCapture ? 0.0185 : 0.0135;
+      const sag = isCapture ? 0.068 : 0.038;
+      const speed = isCapture ? 1.60 : 1.15;
+
+      // Round-robin rings across all 3 spiders so all three weave sweeping parallel theater arcs simultaneously!
+      const worker = builders[rIdx % 3];
+
+      if (allValid) {
+        const startS = worker.curSpokeIdx;
+        const sp0 = spokes[startS];
+        const rStart = Math.max(worker.curRadius, prevRingR);
+        worker.walk(
+          makeLinePts(worker.lastPt().x, worker.lastPt().y, sp0.dx * rStart, sp0.dy * rStart, 2),
+          false,
+          0,
+          2.4
+        );
+        for (let step = 0; step < numSpokes; step++) {
+          const sA = (startS + step) % numSpokes;
+          const sB = (startS + step + 1) % numSpokes;
+          const rA = THREE.MathUtils.lerp(rStart, rTarget, step / numSpokes);
+          const rB = THREE.MathUtils.lerp(rStart, rTarget, (step + 1) / numSpokes);
+          worker.walk(
+            makeCatenaryPts(spokes[sA].dx * rA, spokes[sA].dy * rA, spokes[sB].dx * rB, spokes[sB].dy * rB, sag, 4),
+            true,
+            halfW,
+            speed,
+            isCapture,
+            rIdx
+          );
+        }
+        worker.curSpokeIdx = startS;
+        worker.curRadius = rTarget;
+      } else {
+        const arcs = [];
+        const visited = new Array(numSpokes).fill(false);
+        for (let i = 0; i < numSpokes; i++) {
+          if (!valid[i] || visited[i]) continue;
+          let s = i;
+          while (valid[(s - 1 + numSpokes) % numSpokes] && !visited[(s - 1 + numSpokes) % numSpokes]) {
+            s = (s - 1 + numSpokes) % numSpokes;
+            if (s === i) break;
+          }
+          const run = [];
+          let cur = s;
+          while (valid[cur] && !visited[cur]) {
+            visited[cur] = true;
+            run.push(cur);
+            cur = (cur + 1) % numSpokes;
+          }
+          if (run.length >= 2) arcs.push(run);
+        }
+        if (arcs.length === 0) break;
+
+        arcs.sort((a, b) => b.length - a.length);
+        const primaryArc = arcs[0].slice();
+        if (worker.pendulumDir < 0) primaryArc.reverse();
+        worker.pendulumDir *= -1;
+
+        const firstS = primaryArc[0];
+        const spFirst = spokes[firstS];
+        const targetStartX = spFirst.dx * rTarget;
+        const targetStartY = spFirst.dy * rTarget;
+
+        if (firstS === worker.curSpokeIdx) {
+          worker.walk(
+            makeLinePts(worker.lastPt().x, worker.lastPt().y, targetStartX, targetStartY, 2),
+            false,
+            0,
+            2.8
+          );
+        } else {
+          const angDiff = Math.min(
+            (firstS - worker.curSpokeIdx + numSpokes) % numSpokes,
+            (worker.curSpokeIdx - firstS + numSpokes) % numSpokes
+          );
+          if (angDiff <= 2) {
+            const bridgeR = Math.min(worker.curRadius, spFirst.rMax - 0.22);
+            worker.walk(
+              makeLinePts(worker.lastPt().x, worker.lastPt().y, spFirst.dx * bridgeR, spFirst.dy * bridgeR, 2),
+              false,
+              0,
+              2.8
+            );
+            worker.walk(
+              makeLinePts(spFirst.dx * bridgeR, spFirst.dy * bridgeR, targetStartX, targetStartY, 2),
+              false,
+              0,
+              2.8
+            );
+          } else {
+            worker.walk(makeLinePts(worker.lastPt().x, worker.lastPt().y, 0, 0, 4), false, 0, 3.4);
+            worker.walk(makeLinePts(0, 0, targetStartX, targetStartY, 5), false, 0, 3.2);
+          }
+        }
+
+        for (let a = 0; a < primaryArc.length - 1; a++) {
+          const sA = primaryArc[a];
+          const sB = primaryArc[a + 1];
+          const pA = { x: spokes[sA].dx * rTarget, y: spokes[sA].dy * rTarget };
+          const pB = { x: spokes[sB].dx * rTarget, y: spokes[sB].dy * rTarget };
+          worker.walk(makeCatenaryPts(pA.x, pA.y, pB.x, pB.y, sag * 1.06, 5), true, halfW, speed * 1.18, true, rIdx);
+        }
+
+        worker.curSpokeIdx = primaryArc[primaryArc.length - 1];
+        worker.curRadius = rTarget;
+      }
+      prevRingR = rTarget;
+    }
+
+    // ---- PHASE 3: Graceful 3-Way Return to Corner Perches ----
+    const restPerches = [
+      { x: 0.0, y: 0.0 },     // Spider 1: centered right at the tight top-left Hub
+      { x: 2.85, y: -1.15 },  // Spider 2: poised along an upper-right theater spoke
+      { x: 1.35, y: -2.85 },  // Spider 3: poised along a lower-center theater spoke
+    ];
+    for (let b = 0; b < builders.length; b++) {
+      const rp = restPerches[b];
+      builders[b].walk(
+        makeLinePts(builders[b].lastPt().x, builders[b].lastPt().y, rp.x, rp.y, 6),
+        false,
+        0,
+        2.6
+      );
+    }
+
+    // Normalize all 3 builders onto the exact same synchronized [0..1] timeline (Phase 1 = 0..0.25, Phase 2+3 = 0.25..1.00)
+    const phase1Split = 0.25;
+    for (let bIdx = 0; bIdx < builders.length; bIdx++) {
+      const b = builders[bIdx];
+      const p1End = b.phase1EndDist;
+      const p2Span = Math.max(b.curTimeDist - p1End, 1e-4);
+      const mapDist = (d) =>
+        d <= p1End
+          ? (d / p1End) * phase1Split
+          : phase1Split + ((d - p1End) / p2Span) * (1.0 - phase1Split);
+      for (let i = 0; i < b.walkPoints.length; i++) {
+        b.walkPoints[i].tNorm = mapDist(b.walkPoints[i].dist);
+      }
+      for (let s = 0; s < b.strokes.length; s++) {
+        const pts = b.strokes[s].pts;
+        for (let k = 0; k < pts.length; k++) {
+          pts[k].tNorm = mapDist(pts[k].dist);
+        }
+      }
+    }
+
+    const allStrokes = builders[0].strokes.concat(builders[1].strokes, builders[2].strokes);
+
+    // ---- PASS 2: Single-Draw-Call GPU-Revealed Gossamer Silk Ribbon Mesh ----
+    let totalQuads = 0;
+    for (let s = 0; s < allStrokes.length; s++) {
+      totalQuads += allStrokes[s].pts.length - 1;
+    }
+
+    const positions = new Float32Array(totalQuads * 4 * 3);
+    const uvs = new Float32Array(totalQuads * 4 * 2);
+    const reveals = new Float32Array(totalQuads * 4);
+    const indices = new Uint32Array(totalQuads * 6);
+
+    const dewdrops = [];
+    let qIdx = 0;
+    let seed = 23.7;
+    const nextRand = () => {
+      seed = (seed * 9301 + 49297) % 233280;
+      return seed / 233280;
+    };
+
+    for (let s = 0; s < allStrokes.length; s++) {
+      const st = allStrokes[s];
+      const pts = st.pts;
+      const hw = st.halfWidth;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p0 = pts[i];
+        const p1 = pts[i + 1];
+        const dx = p1.x - p0.x;
+        const dy = p1.y - p0.y;
+        const len = Math.hypot(dx, dy) || 1e-4;
+        const nx = (-dy / len) * hw;
+        const ny = (dx / len) * hw;
+
+        const r0 = p0.tNorm;
+        const r1 = p1.tNorm;
+        const vBase = qIdx * 4;
+
+        positions[(vBase + 0) * 3 + 0] = p0.x - nx;
+        positions[(vBase + 0) * 3 + 1] = p0.y - ny;
+        positions[(vBase + 0) * 3 + 2] = 0;
+
+        positions[(vBase + 1) * 3 + 0] = p0.x + nx;
+        positions[(vBase + 1) * 3 + 1] = p0.y + ny;
+        positions[(vBase + 1) * 3 + 2] = 0;
+
+        positions[(vBase + 2) * 3 + 0] = p1.x - nx;
+        positions[(vBase + 2) * 3 + 1] = p1.y - ny;
+        positions[(vBase + 2) * 3 + 2] = 0;
+
+        positions[(vBase + 3) * 3 + 0] = p1.x + nx;
+        positions[(vBase + 3) * 3 + 1] = p1.y + ny;
+        positions[(vBase + 3) * 3 + 2] = 0;
+
+        uvs[(vBase + 0) * 2 + 0] = 0;
+        uvs[(vBase + 0) * 2 + 1] = 0;
+        uvs[(vBase + 1) * 2 + 0] = 0;
+        uvs[(vBase + 1) * 2 + 1] = 1;
+        uvs[(vBase + 2) * 2 + 0] = 1;
+        uvs[(vBase + 2) * 2 + 1] = 0;
+        uvs[(vBase + 3) * 2 + 0] = 1;
+        uvs[(vBase + 3) * 2 + 1] = 1;
+
+        reveals[vBase + 0] = r0;
+        reveals[vBase + 1] = r0;
+        reveals[vBase + 2] = r1;
+        reveals[vBase + 3] = r1;
+
+        const iBase = qIdx * 6;
+        indices[iBase + 0] = vBase + 0;
+        indices[iBase + 1] = vBase + 1;
+        indices[iBase + 2] = vBase + 2;
+        indices[iBase + 3] = vBase + 2;
+        indices[iBase + 4] = vBase + 1;
+        indices[iBase + 5] = vBase + 3;
+        qIdx++;
+      }
+
+      if (st.isSpiral && pts.length >= 4 && nextRand() < 0.78) {
+        const dropCount = st.ringIdx >= 9 && nextRand() < 0.52 ? 2 : 1;
+        for (let d = 0; d < dropCount; d++) {
+          const idx = dropCount === 1
+            ? Math.floor(pts.length * (0.40 + nextRand() * 0.24))
+            : Math.floor(pts.length * (d === 0 ? 0.28 : 0.72));
+          const dp = pts[THREE.MathUtils.clamp(idx, 1, pts.length - 2)];
+          dewdrops.push({
+            x: dp.x,
+            y: dp.y,
+            revealT: dp.tNorm + 0.014 + nextRand() * 0.026,
+            radius: 0.032 + nextRand() * 0.028 + (st.ringIdx > 10 ? 0.012 : 0),
+            phase: nextRand() * Math.PI * 2,
+          });
+        }
+      }
+    }
+
+    const silkGeo = new THREE.BufferGeometry();
+    silkGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    silkGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    silkGeo.setAttribute('aReveal', new THREE.BufferAttribute(reveals, 1));
+    silkGeo.setIndex(new THREE.BufferAttribute(indices, 1));
+
+    this.silkWebMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uBuild: { value: 0 },
+        uOpacity: { value: 0 },
+        uLeftX: { value: LEFT_X },
+        uTopY: { value: TOP_Y },
+      },
+      vertexShader: /* glsl */ `
+        attribute float aReveal;
+        uniform float uTime;
+        uniform float uLeftX;
+        uniform float uTopY;
+        varying vec2 vUv;
+        varying float vReveal;
+        varying vec2 vWorldXY;
+
+        void main() {
+          vUv = uv;
+          vReveal = aReveal;
+          vec3 p = position;
+          float wallDist = min(abs(p.x - uLeftX), abs(p.y - uTopY));
+          float flex = smoothstep(0.0, 4.2, wallDist);
+          p.x += sin(uTime * 0.54 + p.y * 0.16) * 0.10 * flex;
+          p.y += cos(uTime * 0.42 + p.x * 0.14) * 0.075 * flex;
+          p.z += sin(uTime * 0.64 + p.x * 0.18 - p.y * 0.16) * 0.24 * flex;
+          vWorldXY = p.xy;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform float uBuild;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        varying float vReveal;
+        varying vec2 vWorldXY;
+
+        void main() {
+          float spun = smoothstep(vReveal - 0.0005, vReveal + 0.0009, uBuild);
+          if (spun < 0.01) discard;
+
+          float profile = sin(clamp(vUv.y, 0.0, 1.0) * 3.14159265);
+          float strand = pow(profile, 1.12);
+          float core = pow(profile, 3.4);
+
+          float shimmer = 0.78 + 0.22 * sin(vWorldXY.x * 0.72 - vWorldXY.y * 0.65 - uTime * 1.15);
+          float freshGlow = exp(-max(0.0, uBuild - vReveal) * 145.0) * 0.68;
+
+          vec3 pearlCol = mix(vec3(0.76, 0.85, 0.96), vec3(0.98, 0.99, 1.0), core);
+          pearlCol += vec3(0.20, 0.28, 0.36) * freshGlow;
+
+          float alpha = (strand * 0.64 + core * 0.36) * shimmer * spun * uOpacity;
+          gl_FragColor = vec4(pearlCol, clamp(alpha, 0.0, 0.95));
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+
+    this.silkWebMesh = new THREE.Mesh(silkGeo, this.silkWebMat);
+    this.silkWebMesh.frustumCulled = false;
+    this.silkWebGroup.add(this.silkWebMesh);
+
+    // ---- MORNING DEWDROPS (Zero-Shear Uniform Spheres in silkActorsGroup + Specular Glints in silkWebGroup) ----
+    this._silkDewdrops = dewdrops;
+    const dewCount = Math.max(dewdrops.length, 1);
+    const dewSphereGeo = new THREE.SphereGeometry(1.0, 10, 8);
+    this.silkDewMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color('#e0f2fe'),
+      emissive: new THREE.Color('#bae6fd'),
+      emissiveIntensity: 0.74,
+      roughness: 0.04,
+      metalness: 0.08,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.02,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    });
+    this.silkDewMesh = new THREE.InstancedMesh(dewSphereGeo, this.silkDewMat, dewCount);
+    this.silkDewMesh.frustumCulled = false;
+    this._silkDewScale.set(0, 0, 0);
+    this._silkDewMat.compose(this._silkDewPos, this._silkDewQuat, this._silkDewScale);
+    for (let i = 0; i < dewCount; i++) {
+      this.silkDewMesh.setMatrixAt(i, this._silkDewMat);
+    }
+    this.silkDewMesh.instanceMatrix.needsUpdate = true;
+    this.silkActorsGroup.add(this.silkDewMesh);
+
+    const glintPos = new Float32Array(dewCount * 3);
+    const glintReveal = new Float32Array(dewCount);
+    const glintPhase = new Float32Array(dewCount);
+    const glintSize = new Float32Array(dewCount);
+    for (let i = 0; i < dewdrops.length; i++) {
+      const dd = dewdrops[i];
+      glintPos[i * 3 + 0] = dd.x;
+      glintPos[i * 3 + 1] = dd.y;
+      glintPos[i * 3 + 2] = 0.04;
+      glintReveal[i] = dd.revealT;
+      glintPhase[i] = dd.phase;
+      glintSize[i] = dd.radius * 320.0;
+    }
+    const glintGeo = new THREE.BufferGeometry();
+    glintGeo.setAttribute('position', new THREE.BufferAttribute(glintPos, 3));
+    glintGeo.setAttribute('aReveal', new THREE.BufferAttribute(glintReveal, 1));
+    glintGeo.setAttribute('aPhase', new THREE.BufferAttribute(glintPhase, 1));
+    glintGeo.setAttribute('aSize', new THREE.BufferAttribute(glintSize, 1));
+
+    this.silkGlintMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uBuild: { value: 0 },
+        uOpacity: { value: 0 },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+        uLeftX: { value: LEFT_X },
+        uTopY: { value: TOP_Y },
+      },
+      vertexShader: /* glsl */ `
+        attribute float aReveal;
+        attribute float aPhase;
+        attribute float aSize;
+        uniform float uTime;
+        uniform float uBuild;
+        uniform float uPixelRatio;
+        uniform float uLeftX;
+        uniform float uTopY;
+        varying float vAlpha;
+        varying float vHue;
+
+        void main() {
+          float bead = smoothstep(aReveal, aReveal + 0.045, uBuild);
+          vec3 p = position;
+          float wallDist = min(abs(p.x - uLeftX), abs(p.y - uTopY));
+          float flex = smoothstep(0.0, 4.2, wallDist);
+          p.x += sin(uTime * 0.54 + p.y * 0.16) * 0.10 * flex;
+          p.y += cos(uTime * 0.42 + p.x * 0.14) * 0.075 * flex;
+          p.z += sin(uTime * 0.64 + p.x * 0.18 - p.y * 0.16) * 0.24 * flex;
+
+          float twinkle = 0.42 + 0.58 * pow(0.5 + 0.5 * sin(uTime * 2.1 + aPhase * 3.1), 2.4);
+          vAlpha = bead * twinkle;
+          vHue = 0.5 + 0.5 * sin(aPhase + uTime * 0.6);
+
+          vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mvPos;
+          gl_PointSize = max(0.0, aSize * bead * (0.78 + 0.35 * twinkle) * uPixelRatio / max(1.0, -mvPos.z));
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uOpacity;
+        varying float vAlpha;
+        varying float vHue;
+
+        void main() {
+          if (vAlpha < 0.01) discard;
+          vec2 uv = gl_PointCoord - 0.5;
+          float r = length(uv);
+          if (r > 0.5) discard;
+          float halo = exp(-r * 6.2);
+          float crossStar = exp(-abs(uv.x) * 24.0) * exp(-abs(uv.y) * 5.2)
+                          + exp(-abs(uv.y) * 24.0) * exp(-abs(uv.x) * 5.2);
+          float glow = clamp(halo * 0.85 + crossStar * 0.72, 0.0, 1.0);
+          vec3 col = mix(vec3(0.86, 0.96, 1.0), vec3(1.0, 0.95, 0.88), vHue * 0.45);
+          gl_FragColor = vec4(col, glow * vAlpha * uOpacity * 0.92);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.silkGlintPoints = new THREE.Points(glintGeo, this.silkGlintMat);
+    this.silkGlintPoints.frustumCulled = false;
+    this.silkWebGroup.add(this.silkGlintPoints);
+
+    // ---- SHARED VELVET MIDNIGHT WEAVER GEOMETRIES & FACTORY (3 Co-Weaving Friends!) ----
+    const createSpiderAbdomenTextures = (primaryHex, primarySoftHex, secondaryHex, secondarySoftHex, primaryEm, secondaryEm) => {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+
+      const ec = document.createElement('canvas');
+      ec.width = 512;
+      ec.height = 512;
+      const ectx = ec.getContext('2d');
+
+      const baseGrad = ctx.createLinearGradient(0, 0, 0, 512);
+      baseGrad.addColorStop(0.0, '#090b14');
+      baseGrad.addColorStop(0.45, '#121526');
+      baseGrad.addColorStop(0.75, '#0e101c');
+      baseGrad.addColorStop(1.0, '#07080f');
+      ctx.fillStyle = baseGrad;
+      ctx.fillRect(0, 0, 512, 512);
+
+      ectx.fillStyle = '#09070e';
+      ectx.fillRect(0, 0, 512, 512);
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
+      ctx.lineWidth = 1.5;
+      for (let y = 20; y < 492; y += 14) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(512, y);
+        ctx.stroke();
+      }
+
+      const drawMarkings = (targetCtx, isEmissive) => {
+        const colA = isEmissive ? primaryEm : primaryHex;
+        const colASoft = isEmissive ? primaryEm : primarySoftHex;
+        const colB = isEmissive ? secondaryEm : secondaryHex;
+        const colBSoft = isEmissive ? secondaryEm : secondarySoftHex;
+
+        targetCtx.fillStyle = colA;
+        targetCtx.beginPath();
+        targetCtx.moveTo(256, 118);
+        targetCtx.quadraticCurveTo(294, 178, 256, 246);
+        targetCtx.quadraticCurveTo(218, 178, 256, 118);
+        targetCtx.fill();
+
+        for (let row = 0; row < 4; row++) {
+          const cy = 258 + row * 46;
+          const span = 52 - row * 9;
+          targetCtx.strokeStyle = row % 2 === 0 ? colASoft : colBSoft;
+          targetCtx.lineWidth = 7 - row * 1.1;
+          targetCtx.lineCap = 'round';
+          targetCtx.beginPath();
+          targetCtx.moveTo(256 - span, cy + 14);
+          targetCtx.quadraticCurveTo(256, cy - 12, 256 + span, cy + 14);
+          targetCtx.stroke();
+        }
+
+        const flecks = [
+          [206, 152, 8, 16, -0.35],
+          [306, 152, 8, 16,  0.35],
+          [194, 214, 7, 13, -0.25],
+          [318, 214, 7, 13,  0.25],
+          [214, 276, 5.5, 10, -0.18],
+          [298, 276, 5.5, 10,  0.18],
+        ];
+        targetCtx.fillStyle = colB;
+        for (const [fx, fy, rx, ry, rot] of flecks) {
+          targetCtx.save();
+          targetCtx.translate(fx, fy);
+          targetCtx.rotate(rot);
+          targetCtx.beginPath();
+          targetCtx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+          targetCtx.fill();
+          targetCtx.restore();
+        }
+
+        targetCtx.fillStyle = colB;
+        targetCtx.beginPath();
+        targetCtx.ellipse(256, 178, 5.5, 22, 0, 0, Math.PI * 2);
+        targetCtx.fill();
+      };
+
+      drawMarkings(ctx, false);
+      drawMarkings(ectx, true);
+
+      const map = new THREE.CanvasTexture(c);
+      map.colorSpace = THREE.SRGBColorSpace;
+      const emissiveMap = new THREE.CanvasTexture(ec);
+      emissiveMap.colorSpace = THREE.SRGBColorSpace;
+      return { map, emissiveMap };
+    };
+
+    const abdPts = [
+      new THREE.Vector2(0.004, -0.34),
+      new THREE.Vector2(0.065, -0.31),
+      new THREE.Vector2(0.145, -0.22),
+      new THREE.Vector2(0.205, -0.10),
+      new THREE.Vector2(0.220,  0.02),
+      new THREE.Vector2(0.175,  0.12),
+      new THREE.Vector2(0.075,  0.17),
+      new THREE.Vector2(0.004,  0.18),
+    ];
+    const abdGeo = new THREE.LatheGeometry(abdPts, 28);
+    const spinTipGeo = new THREE.ConeGeometry(0.022, 0.065, 8);
+    spinTipGeo.rotateX(Math.PI);
+    const cephaloGeo = new THREE.SphereGeometry(0.132, 20, 14);
+    const collarGeo = new THREE.SphereGeometry(0.042, 12, 8);
+    const eyeGeo = new THREE.SphereGeometry(0.015, 8, 6);
+    const palpGeo = new THREE.CylinderGeometry(0.011, 0.018, 0.14, 8);
+    palpGeo.translate(0, 0.07, 0);
+    const kneeBandGeo = new THREE.SphereGeometry(0.024, 8, 6);
+
+    const makeLimbGeo = (rTop, rBot, len) => {
+      const g = new THREE.CylinderGeometry(rBot, rTop, len, 8);
+      g.rotateZ(-Math.PI * 0.5);
+      g.translate(len * 0.5, 0, 0);
+      return g;
+    };
+    const legSpecs = [
+      { yOff: 0.20, baseYaw:  0.86, femur: 0.33, tibia: 0.32, tarsus: 0.22, liftBase: 0.42 },
+      { yOff: 0.16, baseYaw:  0.34, femur: 0.30, tibia: 0.29, tarsus: 0.20, liftBase: 0.38 },
+      { yOff: 0.11, baseYaw: -0.26, femur: 0.23, tibia: 0.22, tarsus: 0.16, liftBase: 0.34 },
+      { yOff: 0.06, baseYaw: -0.94, femur: 0.32, tibia: 0.31, tarsus: 0.22, liftBase: 0.40 },
+    ].map((sp) => ({
+      ...sp,
+      femurGeo: makeLimbGeo(0.022, 0.017, sp.femur),
+      tibiaGeo: makeLimbGeo(0.016, 0.011, sp.tibia),
+      tarsusGeo: makeLimbGeo(0.010, 0.004, sp.tarsus),
+    }));
+
+    const eyeOffsets = [
+      [-0.026, 0.268, 0.115, 1.15],
+      [ 0.026, 0.268, 0.115, 1.15],
+      [-0.056, 0.254, 0.105, 0.80],
+      [ 0.056, 0.254, 0.105, 0.80],
+      [-0.022, 0.246, 0.132, 0.88],
+      [ 0.022, 0.246, 0.132, 0.88],
+      [-0.070, 0.236, 0.098, 0.68],
+      [ 0.070, 0.236, 0.098, 0.68],
+    ];
+
+    const buildVelvetSpider = (cfg) => {
+      const mats = [];
+      const trackM = (mat, maxOp = 0.98) => {
+        mat.transparent = true;
+        mat.opacity = 0.0;
+        mat.depthWrite = false;
+        mat.userData.maxOp = maxOp;
+        mats.push(mat);
+        return mat;
+      };
+
+      const abdTex = createSpiderAbdomenTextures(
+        cfg.primary, cfg.primarySoft, cfg.secondary, cfg.secondarySoft, cfg.primaryEm, cfg.secondaryEm
+      );
+      const abdMat = trackM(new THREE.MeshPhysicalMaterial({
+        map: abdTex.map,
+        emissiveMap: abdTex.emissiveMap,
+        emissive: new THREE.Color('#ffffff'),
+        emissiveIntensity: 0.66,
+        roughness: 0.25,
+        metalness: 0.16,
+        clearcoat: 0.90,
+        clearcoatRoughness: 0.15,
+      }), 0.99);
+
+      const obsidianMat = trackM(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#141726'),
+        emissive: new THREE.Color('#1f1a2e'),
+        emissiveIntensity: 0.44,
+        roughness: 0.16,
+        metalness: 0.34,
+        clearcoat: 0.96,
+        clearcoatRoughness: 0.08,
+      }), 0.99);
+
+      const jointAccentMat = trackM(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color(cfg.jointColor),
+        emissive: new THREE.Color(cfg.jointEmissive),
+        emissiveIntensity: 0.52,
+        roughness: 0.22,
+        metalness: 0.38,
+        clearcoat: 0.85,
+      }), 0.99);
+
+      const eyeMat = trackM(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#fef3c7'),
+        emissive: new THREE.Color(cfg.eyeEmissive),
+        emissiveIntensity: 0.95,
+        roughness: 0.04,
+        metalness: 0.12,
+        clearcoat: 1.0,
+      }), 0.99);
+
+      const haloMat = trackM(new THREE.SpriteMaterial({
+        map: this.glowTex,
+        color: new THREE.Color('#94a3b8'),
+        blending: THREE.AdditiveBlending,
+      }), 0.20);
+
+      const root = new THREE.Group();
+      const body = new THREE.Group();
+      root.add(body);
+
+      const halo = new THREE.Sprite(haloMat);
+      halo.position.set(0, 0.02, -0.08);
+      halo.scale.set(1.45, 1.45, 1);
+      body.add(halo);
+
+      const abdomen = new THREE.Mesh(abdGeo, abdMat);
+      abdomen.rotation.y = Math.PI * 0.5;
+      abdomen.scale.set(0.86, 1.04, 1.04);
+      abdomen.position.set(0, -0.16, 0.09);
+      body.add(abdomen);
+
+      for (const side of [-1, 1]) {
+        const tip = new THREE.Mesh(spinTipGeo, obsidianMat);
+        tip.position.set(side * 0.026, -0.49, 0.06);
+        tip.rotation.z = side * 0.22;
+        body.add(tip);
+      }
+
+      const cephalo = new THREE.Mesh(cephaloGeo, obsidianMat);
+      cephalo.scale.set(0.92, 1.15, 0.76);
+      cephalo.position.set(0, 0.14, 0.075);
+      body.add(cephalo);
+
+      const collar = new THREE.Mesh(collarGeo, jointAccentMat);
+      collar.scale.set(1.1, 1.4, 0.45);
+      collar.position.set(0, 0.11, 0.155);
+      body.add(collar);
+
+      for (const [ex, ey, ez, sc] of eyeOffsets) {
+        const eye = new THREE.Mesh(eyeGeo, eyeMat);
+        eye.position.set(ex, ey, ez);
+        eye.scale.setScalar(sc);
+        body.add(eye);
+      }
+
+      const pedipalps = [];
+      for (const side of [-1, 1]) {
+        const palp = new THREE.Mesh(palpGeo, obsidianMat);
+        palp.position.set(side * 0.055, 0.23, 0.065);
+        palp.rotation.set(-0.25, 0, -side * 0.34);
+        body.add(palp);
+        pedipalps.push({ mesh: palp, side });
+      }
+
+      const legs = [];
+      for (let pair = 0; pair < legSpecs.length; pair++) {
+        const sp = legSpecs[pair];
+        for (const side of [-1, 1]) {
+          const hipMount = new THREE.Group();
+          hipMount.position.set(side * 0.095, sp.yOff, 0.065);
+          if (side < 0) hipMount.rotation.z = Math.PI;
+          body.add(hipMount);
+
+          const swingPivot = new THREE.Group();
+          hipMount.add(swingPivot);
+          swingPivot.add(new THREE.Mesh(sp.femurGeo, obsidianMat));
+
+          const kneeJoint = new THREE.Group();
+          kneeJoint.position.set(sp.femur, 0, 0);
+          swingPivot.add(kneeJoint);
+          kneeJoint.add(new THREE.Mesh(kneeBandGeo, jointAccentMat));
+          kneeJoint.add(new THREE.Mesh(sp.tibiaGeo, obsidianMat));
+
+          const ankleJoint = new THREE.Group();
+          ankleJoint.position.set(sp.tibia, 0, 0);
+          kneeJoint.add(ankleJoint);
+          const ankleBead = new THREE.Mesh(kneeBandGeo, jointAccentMat);
+          ankleBead.scale.setScalar(0.68);
+          ankleJoint.add(ankleBead);
+          ankleJoint.add(new THREE.Mesh(sp.tarsusGeo, obsidianMat));
+
+          const gaitGroup = (pair + (side > 0 ? 0 : 1)) % 2;
+          legs.push({
+            swingPivot,
+            kneeJoint,
+            ankleJoint,
+            side,
+            pair,
+            gaitGroup,
+            baseYaw: side > 0 ? sp.baseYaw : -sp.baseYaw,
+            liftBase: sp.liftBase,
+          });
+        }
+      }
+
+      body.position.set(0, 0.38, 0.03);
+      this.silkActorsGroup.add(root);
+
+      return {
+        root,
+        body,
+        legs,
+        pedipalps,
+        mats,
+        abdomen,
+        baseScale: cfg.scale,
+        walkPoints: cfg.walkPoints,
+        angle: cfg.initAngle,
+        restAngle: cfg.restAngle,
+        phaseOffset: cfg.phaseOffset,
+      };
+    };
+
+    // Trio of Velvet Midnight Weavers: Crimson Sovereign, Amber Weaver & Garnet Artisan
+    this.silkSpiders = [
+      buildVelvetSpider({
+        primary: '#b91c1c',
+        primarySoft: '#991b1b',
+        secondary: '#f59e0b',
+        secondarySoft: '#d97706',
+        primaryEm: 'rgba(220, 38, 38, 0.65)',
+        secondaryEm: 'rgba(245, 158, 11, 0.72)',
+        jointColor: '#b45309',
+        jointEmissive: '#dc2626',
+        eyeEmissive: '#dc2626',
+        scale: 0.90,
+        walkPoints: builders[0].walkPoints,
+        initAngle: -Math.PI * 0.5,
+        restAngle: -Math.PI * 0.72,
+        phaseOffset: 0.0,
+      }),
+      buildVelvetSpider({
+        primary: '#d97706',
+        primarySoft: '#b45309',
+        secondary: '#ef4444',
+        secondarySoft: '#b91c1c',
+        primaryEm: 'rgba(245, 158, 11, 0.70)',
+        secondaryEm: 'rgba(220, 38, 38, 0.62)',
+        jointColor: '#dc2626',
+        jointEmissive: '#f59e0b',
+        eyeEmissive: '#f59e0b',
+        scale: 0.80,
+        walkPoints: builders[1].walkPoints,
+        initAngle: Math.PI,
+        restAngle: -Math.PI * 0.62,
+        phaseOffset: 1.9,
+      }),
+      buildVelvetSpider({
+        primary: '#9f1239',
+        primarySoft: '#881337',
+        secondary: '#fb923c',
+        secondarySoft: '#ea580c',
+        primaryEm: 'rgba(225, 29, 72, 0.68)',
+        secondaryEm: 'rgba(251, 146, 60, 0.72)',
+        jointColor: '#ea580c',
+        jointEmissive: '#e11d48',
+        eyeEmissive: '#fb923c',
+        scale: 0.72,
+        walkPoints: builders[2].walkPoints,
+        initAngle: -Math.PI * 0.75,
+        restAngle: -Math.PI * 0.80,
+        phaseOffset: 3.7,
+      }),
+    ];
+
+    this.silkGroup.visible = false;
+    this.scene.add(this.silkGroup);
+  }
+
   // Helper: Organic free-wandering drift with smooth edge wrap + soft pairwise repulsion (strict zero overlap)
   _stepFreeWandering(items, dt, t, halfW, halfH, basePad, hasBgMoon, moonX, moonY) {
     const wrapW = halfW + 1.45;
@@ -22001,6 +24559,520 @@ export class DreamscapeEngine {
         pick.root.position.set(pick.x, pick.y, pick.z);
         pick.root.visible = true;
         activeCount += 1;
+      }
+    }
+
+    // World 32: "Skyward Ascent" — 6-Stage Rising Sequence from Breeze Level Past the Moon to Neptune
+    const wSkyward = this.worldWeights[32];
+    this.skywardGroup.visible = wSkyward > 0.008;
+    if (!this.skywardGroup.visible) {
+      // Reset sequence age when off-screen so every visit starts cleanly at Stage 1 (Paper Planes!)
+      this._skywardAge = 0;
+      if (this.skyMoon) this.skyMoon.group.visible = false;
+    } else {
+      this._skywardAge += safeDt;
+      const stageDur = 18.5;
+      const cycleDur = stageDur * 6.0; // 111s full 6-stage ascent ending in the Saucer-to-Neptune fade-out
+      const cycleT = this._skywardAge % cycleDur;
+
+      // Smooth overlapping handoffs for Stages 1..5 (no wrap bleed from Stage 6's grand fade-out!)
+      const stageWeight = (sIdx) => {
+        const center = sIdx * stageDur + stageDur * 0.5;
+        const d = Math.abs(cycleT - center);
+        let w = 1.0 - THREE.MathUtils.smoothstep(d, 6.4, 11.8);
+        if (sIdx === 0) {
+          w *= THREE.MathUtils.smoothstep(cycleT, 0.0, 2.8);
+        }
+        return w;
+      };
+
+      const applyMats = (mats, alpha) => {
+        const clamped = THREE.MathUtils.clamp(alpha, 0, 1);
+        for (let m = 0; m < mats.length; m++) {
+          const mt = mats[m];
+          mt.opacity = clamped * (mt.userData.maxOp || 0.96);
+          if (!mt.isSpriteMaterial && mt.blending !== THREE.AdditiveBlending) {
+            mt.depthWrite = clamped > 0.42;
+          }
+        }
+      };
+
+      const orientAlongVel = (obj, vel, bankAngle) => {
+        if (vel.lengthSq() < 1e-6) return;
+        this._skyNextPos.copy(obj.position).add(vel);
+        this._skyLookMat.lookAt(this._skyNextPos, obj.position, this._skyUp);
+        this._skyQuat.setFromRotationMatrix(this._skyLookMat);
+        if (bankAngle) {
+          this._skyRollQuat.setFromAxisAngle(this._skyFwdAxis, bankAngle);
+          this._skyQuat.multiply(this._skyRollQuat);
+        }
+        obj.quaternion.copy(this._skyQuat);
+      };
+
+      // ---- STAGE 1: Paper Airplanes, Spinning Frisbee & Returning Boomerang ----
+      const vis0 = wSkyward * stageWeight(0);
+      this.skywardStages[0].visible = vis0 > 0.005;
+      if (this.skywardStages[0].visible) {
+        const eps = 0.06;
+        // 1A. 3 Paper Airplanes wisping playfully along looping figure-8 thermal paths
+        for (let i = 0; i < this.skyPaperPlanes.length; i++) {
+          const pp = this.skyPaperPlanes[i];
+          const evalPlane = (tt, out) => {
+            const a = tt * pp.freq + pp.phase;
+            const px = (-0.7 + Math.sin(a) * pp.rx + Math.cos(a * 0.52) * 1.45) * stageScaleX;
+            const py = 0.3 + Math.sin(a * 2.0 + pp.phase * 0.7) * pp.ry * 0.68 + Math.cos(a * 0.65) * 0.85;
+            const pz = pp.z + Math.cos(a * 1.15) * 1.45;
+            out.set(px, py, pz);
+          };
+          evalPlane(t, this._skyPos);
+          evalPlane(t + eps, this._skyNextPos);
+          this._skyVel.subVectors(this._skyNextPos, this._skyPos).divideScalar(eps);
+          pp.root.position.copy(this._skyPos);
+          const bank = THREE.MathUtils.clamp(-Math.cos(t * pp.freq + pp.phase) * 0.58, -0.68, 0.68);
+          orientAlongVel(pp.root, this._skyVel, bank);
+          applyMats(pp.mats, vis0);
+        }
+
+        // 1B. Spinning Classic Frisbee sailing across a wide sweeping glide arc
+        const frA = t * 0.28 + 1.1;
+        const frX = (-0.6 + Math.sin(frA) * 8.4) * stageScaleX;
+        const frY = -1.65 + Math.cos(frA * 2.0) * 1.15 + Math.sin(frA * 0.7) * 0.55;
+        const frZ = -4.2 + Math.cos(frA) * 2.1;
+        this.skyFrisbee.root.position.set(frX, frY, frZ);
+        this.skyFrisbee.root.rotation.set(
+          0.34 + Math.sin(frA) * 0.18,
+          0,
+          -Math.cos(frA) * 0.36
+        );
+        this.skyFrisbee.spinMesh.rotation.y = t * 12.5;
+        applyMats(this.skyFrisbee.mats, vis0);
+
+        // 1C. Carved Wood Boomerang sweeping a classic banked returning ellipse
+        const bmA = t * 0.38 + 2.8;
+        const bmX = (-1.1 + Math.cos(bmA) * 7.6) * stageScaleX;
+        const bmY = 1.65 + Math.sin(bmA) * 2.35;
+        const bmZ = -5.4 + Math.sin(bmA * 1.0 - 0.6) * 2.4;
+        this.skyBoomerang.root.position.set(bmX, bmY, bmZ);
+        this.skyBoomerang.root.rotation.set(
+          0.52 + Math.sin(bmA) * 0.25,
+          Math.cos(bmA) * 0.45,
+          -Math.cos(bmA) * 0.42
+        );
+        this.skyBoomerang.spinMesh.rotation.z = -t * 14.5;
+        applyMats(this.skyBoomerang.mats, vis0);
+      }
+
+      // ---- STAGE 2: Steered Delta-Wing Hang Gliders Banking on Thermals ----
+      const vis1 = wSkyward * stageWeight(1);
+      this.skywardStages[1].visible = vis1 > 0.005;
+      if (this.skywardStages[1].visible) {
+        const spanX = 11.4 * stageScaleX;
+        const eps = 0.08;
+        for (let i = 0; i < this.skyHangGliders.length; i++) {
+          const hg = this.skyHangGliders[i];
+          const evalGlider = (tt, out) => {
+            const p = ((tt * hg.speed * 0.072 + hg.phase * 0.16) % 1.0 + 1.0) % 1.0;
+            const x = THREE.MathUtils.lerp(-spanX, spanX, hg.dir > 0 ? p : 1.0 - p);
+            const thermalS = Math.sin(p * Math.PI * 2.0 + hg.phase) * 1.15;
+            const climb = (p - 0.5) * 1.25;
+            const y = hg.baseY + thermalS + climb;
+            const z = hg.z + Math.cos(p * Math.PI * 2.0 + hg.phase) * 1.35;
+            out.set(x, y, z);
+          };
+          evalGlider(t, this._skyPos);
+          evalGlider(t + eps, this._skyNextPos);
+          this._skyVel.subVectors(this._skyNextPos, this._skyPos).divideScalar(eps);
+          hg.root.position.copy(this._skyPos);
+
+          const pNow = ((t * hg.speed * 0.072 + hg.phase * 0.16) % 1.0 + 1.0) % 1.0;
+          const bank = Math.sin(pNow * Math.PI * 2.0 + hg.phase) * 0.44 * hg.dir;
+          orientAlongVel(hg.root, this._skyVel, bank);
+          // Subtle human pilot weight-shift into each banked thermal turn!
+          hg.pilotGroup.position.x = THREE.MathUtils.clamp(-bank * 0.24, -0.14, 0.14);
+          hg.pilotGroup.rotation.z = bank * 0.32;
+
+          const edgeFade = THREE.MathUtils.smoothstep(pNow, 0.0, 0.12) * THREE.MathUtils.smoothstep(1.0 - pNow, 0.0, 0.12);
+          applyMats(hg.mats, vis1 * edgeFade);
+        }
+      }
+
+      // ---- STAGE 3: Serene Floating Blimps Drifting Across High Sky ----
+      const vis2 = wSkyward * stageWeight(2);
+      this.skywardStages[2].visible = vis2 > 0.005;
+      if (this.skywardStages[2].visible) {
+        const spanX = 12.2 * stageScaleX;
+        for (let i = 0; i < this.skyBlimps.length; i++) {
+          const bl = this.skyBlimps[i];
+          const p = ((t * bl.speed * 0.042 + bl.phase * 0.17) % 1.0 + 1.0) % 1.0;
+          const bx = THREE.MathUtils.lerp(-spanX, spanX, bl.dir > 0 ? p : 1.0 - p);
+          const by = bl.baseY + Math.sin(t * 0.24 + bl.phase) * 0.46;
+          const bz = bl.z + Math.cos(t * 0.16 + bl.phase) * 0.65;
+          bl.root.position.set(bx, by, bz);
+          bl.root.rotation.set(
+            Math.cos(t * 0.24 + bl.phase) * 0.045,
+            bl.dir > 0 ? Math.PI * 0.5 - 0.14 : -Math.PI * 0.5 + 0.14,
+            Math.sin(t * 0.19 + bl.phase) * 0.035
+          );
+          for (let pr = 0; pr < bl.props.length; pr++) {
+            bl.props[pr].rotation.z = t * 18.0 + pr * 1.4;
+          }
+          const edgeFade = THREE.MathUtils.smoothstep(p, 0.0, 0.14) * THREE.MathUtils.smoothstep(1.0 - p, 0.0, 0.14);
+          applyMats(bl.mats, vis2 * edgeFade);
+        }
+      }
+
+      // ---- STAGE 4: Revolving, Floating & Gently Falling Satellites ----
+      const vis3 = wSkyward * stageWeight(3);
+      this.skywardStages[3].visible = vis3 > 0.005;
+      if (this.skywardStages[3].visible) {
+        const spanX = 11.0 * stageScaleX;
+        for (let i = 0; i < this.skySatellites.length; i++) {
+          const sat = this.skySatellites[i];
+          let fade = 1.0;
+          if (sat.kind === 'revolving') {
+            // Sweeping upper orbital arc while steadily revolving around its main axis
+            const p = ((t * 0.046 + 0.12) % 1.0 + 1.0) % 1.0;
+            const sx = THREE.MathUtils.lerp(-spanX, spanX, p);
+            const sy = 2.05 + Math.sin(p * Math.PI) * 1.45;
+            sat.root.position.set(sx, sy, sat.baseZ);
+            sat.root.rotation.set(0.32, -0.25, -0.18);
+            sat.spinGroup.rotation.set(t * 0.55, t * 0.42, 0.22);
+            fade = THREE.MathUtils.smoothstep(p, 0.0, 0.13) * THREE.MathUtils.smoothstep(1.0 - p, 0.0, 0.13);
+          } else if (sat.kind === 'floating') {
+            // Serene floating orbital telescope gliding right-to-left across mid-sky
+            const p = ((t * 0.038 + 0.58) % 1.0 + 1.0) % 1.0;
+            const sx = THREE.MathUtils.lerp(spanX, -spanX, p);
+            const sy = -0.35 + Math.sin(t * 0.26 + sat.phase) * 0.72;
+            sat.root.position.set(sx, sy, sat.baseZ);
+            sat.root.rotation.set(0.26 + Math.sin(t * 0.20) * 0.12, 0.18, 0.14 + Math.cos(t * 0.18) * 0.10);
+            sat.spinGroup.rotation.set(t * 0.22, Math.sin(t * 0.19) * 0.28, 0);
+            fade = THREE.MathUtils.smoothstep(p, 0.0, 0.14) * THREE.MathUtils.smoothstep(1.0 - p, 0.0, 0.14);
+          } else {
+            // Slowly tumbling, gently falling decaying-orbit CubeSat with soft reentry warmth
+            const p = ((t * 0.052 + 0.30) % 1.0 + 1.0) % 1.0;
+            const sx = THREE.MathUtils.lerp(-6.8, 6.2, p) * stageScaleX;
+            const sy = THREE.MathUtils.lerp(4.4, -4.6, p * p * 0.55 + p * 0.45);
+            sat.root.position.set(sx, sy, sat.baseZ + p * 0.8);
+            sat.spinGroup.rotation.set(t * 0.82, t * 0.64, t * 0.52);
+            fade = THREE.MathUtils.smoothstep(p, 0.0, 0.14) * THREE.MathUtils.smoothstep(1.0 - p, 0.0, 0.16);
+            if (sat.reentryMat) {
+              sat.reentryMat.userData.maxOp = 0.12 + THREE.MathUtils.smoothstep(p, 0.35, 0.85) * 0.52;
+            }
+          }
+          applyMats(sat.mats, vis3 * fade);
+        }
+      }
+
+      // ---- SHARED MOON ANCHOR (Bridges Stage 5 Rockets -> Stage 6 Saucer Flyby) ----
+      const vis4Raw = stageWeight(4);
+      const vis4 = wSkyward * vis4Raw;
+      const s6Start = stageDur * 5.0 - 2.8;
+      const s6Span = cycleDur - s6Start;
+      const s6Active = cycleT >= s6Start;
+      const s6u = s6Active ? THREE.MathUtils.clamp((cycleT - s6Start) / s6Span, 0, 1) : 0;
+
+      const ownMoonX = -5.4 * stageScaleX;
+      const ownMoonY = 3.55;
+      const ownMoonZ = -10.8;
+
+      if (hasBgMoon) {
+        this._skyMoonTarget.set(bgMoonWorldX, bgMoonWorldY, -10.5);
+        this.skyMoon.group.visible = false;
+      } else {
+        this._skyMoonTarget.set(ownMoonX, ownMoonY, ownMoonZ);
+        const moonBridge = s6Active ? (1.0 - THREE.MathUtils.smoothstep(s6u, 0.36, 0.78)) : 0;
+        const moonVis = wSkyward * Math.max(vis4Raw, moonBridge);
+        this.skyMoon.group.visible = moonVis > 0.005;
+        if (this.skyMoon.group.visible) {
+          this.skyMoon.group.position.set(ownMoonX, ownMoonY + Math.sin(t * 0.16) * 0.14, ownMoonZ);
+          this.skyMoon.sphere.rotation.y = -0.35 + t * 0.035;
+          applyMats(this.skyMoon.mats, moonVis);
+        }
+      }
+
+      // ---- STAGE 5: Rocket Ships Ascending Along Curved Arcs Toward the Moon ----
+      this.skywardStages[4].visible = vis4 > 0.005;
+      if (this.skywardStages[4].visible) {
+        const eps = 0.015;
+        for (let i = 0; i < this.skyRockets.length; i++) {
+          const rc = this.skyRockets[i];
+          const u = ((t * 0.088 + rc.offset) % 1.0 + 1.0) % 1.0;
+
+          const evalRocket = (uu, out) => {
+            const ease = THREE.MathUtils.smoothstep(uu, 0.0, 1.0) * 0.25 + uu * 0.75;
+            const inv = 1.0 - ease;
+            const sx = rc.startX * stageScaleX;
+            const cx = rc.ctrlX * stageScaleX;
+            const tx = this._skyMoonTarget.x;
+            const ty = this._skyMoonTarget.y;
+            const tz = this._skyMoonTarget.z + 1.25;
+            out.set(
+              inv * inv * sx + 2 * inv * ease * cx + ease * ease * tx,
+              inv * inv * rc.startY + 2 * inv * ease * rc.ctrlY + ease * ease * ty,
+              inv * inv * rc.startZ + 2 * inv * ease * (rc.startZ - 1.6) + ease * ease * tz
+            );
+          };
+
+          evalRocket(u, this._skyPos);
+          evalRocket(Math.min(0.998, u + eps), this._skyNextPos);
+          this._skyVel.subVectors(this._skyNextPos, this._skyPos);
+          rc.root.position.copy(this._skyPos);
+          orientAlongVel(rc.root, this._skyVel, 0);
+
+          // Gentle axial roll + perspective shrinking as the rocket climbs deeper toward the Moon
+          rc.spinGroup.rotation.z = t * 0.65 + i * 2.1;
+          const distScale = rc.scale * THREE.MathUtils.lerp(1.06, 0.42, u);
+          rc.root.scale.setScalar(distScale);
+
+          // Lively translucent engine plume thrust flicker
+          const flicker = 0.86 + Math.sin(t * 28.0 + i * 3.7) * 0.14 + Math.cos(t * 43.0 + i) * 0.08;
+          rc.plumeGroup.scale.set(1.0, 1.0, flicker * THREE.MathUtils.lerp(1.18, 0.68, u));
+
+          const launchFade = THREE.MathUtils.smoothstep(u, 0.0, 0.10) * THREE.MathUtils.smoothstep(1.0 - u, 0.0, 0.16);
+          applyMats(rc.mats, vis4 * launchFade);
+        }
+      }
+
+      // ---- STAGE 6 (GRAND FADE-OUT): Iconic Hero Flying Saucer Sailing Past the Moon Toward Neptune ----
+      this.skywardStages[5].visible = s6Active && wSkyward > 0.005;
+      if (this.skywardStages[5].visible) {
+        // Distant sapphire Neptune (safely left of top-right TV clock/weather HUD)
+        const nepX = 3.9 * stageScaleX;
+        const nepY = 2.35;
+        const nepZ = -12.4;
+        this.skyNeptune.group.position.set(nepX, nepY + Math.sin(t * 0.14 + 0.8) * 0.12, nepZ);
+        this.skyNeptune.sphere.rotation.y = 0.45 + t * 0.042;
+        const neptuneFade =
+          THREE.MathUtils.smoothstep(s6u, 0.08, 0.30) *
+          THREE.MathUtils.smoothstep(1.0 - s6u, 0.0, 0.24);
+        applyMats(this.skyNeptune.mats, wSkyward * neptuneFade);
+
+        // Hero Flying Saucer sweeping smoothly past the Moon -> foreground showcase -> deep space toward Neptune
+        const u = THREE.MathUtils.smoothstep(s6u, 0.0, 1.0) * 0.20 + s6u * 0.80;
+        const p0x = this._skyMoonTarget.x - 0.95;
+        const p0y = this._skyMoonTarget.y - 0.55;
+        const p0z = -10.2;
+        const p1x = -1.75 * stageScaleX;
+        const p1y = 0.05;
+        const p1z = -3.35;
+        const p2x = 1.60 * stageScaleX;
+        const p2y = 1.38;
+        const p2z = -7.2;
+        const p3x = nepX - 0.22;
+        const p3y = nepY + 0.14;
+        const p3z = nepZ + 1.45;
+
+        const evalSaucer = (uu, out) => {
+          const inv = 1.0 - uu;
+          const b0 = inv * inv * inv;
+          const b1 = 3 * inv * inv * uu;
+          const b2 = 3 * inv * uu * uu;
+          const b3 = uu * uu * uu;
+          out.set(
+            b0 * p0x + b1 * p1x + b2 * p2x + b3 * p3x,
+            b0 * p0y + b1 * p1y + b2 * p2y + b3 * p3y + Math.sin(uu * Math.PI * 3.0) * 0.18,
+            b0 * p0z + b1 * p1z + b2 * p2z + b3 * p3z
+          );
+        };
+
+        const eps = 0.012;
+        evalSaucer(u, this._skyPos);
+        evalSaucer(Math.min(0.998, u + eps), this._skyNextPos);
+        this._skyVel.subVectors(this._skyNextPos, this._skyPos).divideScalar(eps);
+
+        const sr = this.skySaucer;
+        sr.root.position.copy(this._skyPos);
+
+        // Classic saucer hover tilt: slightly pitched toward viewer so cupola + rim lights gleam, banking into the turn
+        const bankZ = THREE.MathUtils.clamp(-this._skyVel.y * 0.032, -0.26, 0.26) + Math.sin(t * 1.1) * 0.04;
+        const pitchX = 0.28 + THREE.MathUtils.clamp(this._skyVel.z * 0.012, -0.14, 0.16) + Math.cos(t * 0.9) * 0.03;
+        sr.root.rotation.set(pitchX, 0, bankZ);
+
+        // Continuous majestic disc rotation
+        sr.spinGroup.rotation.y = t * 1.25;
+
+        // Perspective hero swell across mid-screen before gliding off toward Neptune
+        const midSwell = Math.sin(THREE.MathUtils.clamp(u, 0, 1) * Math.PI);
+        const saucerScale = THREE.MathUtils.lerp(0.76, 0.25, u) + midSwell * 0.56;
+        sr.root.scale.setScalar(saucerScale);
+
+        const saucerFade =
+          THREE.MathUtils.smoothstep(s6u, 0.0, 0.11) *
+          THREE.MathUtils.smoothstep(1.0 - s6u, 0.0, 0.22);
+        const finalSaucerAlpha = wSkyward * saucerFade;
+        applyMats(sr.mats, finalSaucerAlpha);
+
+        // Chasing classic sci-fi cyan & emerald rim-light pulse + underside hover shimmer
+        for (let l = 0; l < sr.rimLights.length; l++) {
+          const rl = sr.rimLights[l];
+          const wave = 0.5 + 0.5 * Math.sin(t * 5.6 - rl.idx * 0.5236);
+          rl.bulbMat.emissiveIntensity = 0.85 + wave * 1.65;
+          rl.glowMat.opacity = finalSaucerAlpha * (0.28 + wave * 0.46);
+          const gs = 0.34 + wave * 0.22;
+          rl.glow.scale.set(gs, gs, 1);
+        }
+        sr.glowMat.opacity = finalSaucerAlpha * (0.42 + Math.sin(t * 4.2) * 0.12);
+        sr.coreMat.emissiveIntensity = 1.15 + Math.sin(t * 3.1) * 0.35;
+      }
+    }
+
+    // World 33: "Silk Architect" — Trio of Co-Weaving Velvet Midnight Weavers pinned tightly
+    // to the exact top-left viewport corner and stretching cleanly across the full theater body
+    const wSilk = this.worldWeights[33];
+    this.silkGroup.visible = wSilk > 0.008;
+    if (!this.silkGroup.visible) {
+      this._silkAge = 0;
+    } else {
+      this._silkAge += safeDt;
+
+      // Lock silkGroup strictly to live camera frame so top & left cables hug the exact 0px screen edges
+      // despite smooth camera drift/lookAt across every aspect ratio!
+      this.camera.updateMatrixWorld();
+      this.silkGroup.position.copy(this.camera.position);
+      this.silkGroup.quaternion.copy(this.camera.quaternion);
+
+      const webDist = 14.0;
+      const visHalfH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5)) * webDist;
+      const visHalfW = visHalfH * this.camera.aspect;
+      const { leftX: leftWall, topY: topWall, screenW, screenH } = this._silkBounds;
+      const scaleX = (visHalfW * 2.0) / screenW;
+      const scaleY = (visHalfH * 2.0) / screenH;
+      const uniS = Math.min(scaleX, scaleY);
+      const webOriginX = -visHalfW - leftWall * scaleX;
+      const webOriginY = visHalfH - topWall * scaleY;
+
+      this.silkWebGroup.scale.set(scaleX, scaleY, 1.0);
+      this.silkWebGroup.position.set(webOriginX, webOriginY, -webDist);
+      this.silkActorsGroup.scale.set(1, 1, 1);
+      this.silkActorsGroup.position.set(0, 0, 0);
+
+      // 96s synchronized 3-spider full-theater build + 22s serene perch rest & dewdrop shimmer
+      const buildDur = 96.0;
+      const restDur = 22.0;
+      const cycleDur = buildDur + restDur;
+      const cycleT = this._silkAge % cycleDur;
+      const buildProg = THREE.MathUtils.clamp(cycleT / buildDur, 0, 1);
+      const cycleFade =
+        THREE.MathUtils.smoothstep(cycleT, 0.0, 2.2) *
+        (cycleT > cycleDur - 3.6 ? THREE.MathUtils.smoothstep(cycleDur - cycleT, 0.0, 3.6) : 1.0);
+      const visSilk = wSilk * cycleFade;
+
+      const wu = this.silkWebMat.uniforms;
+      wu.uTime.value = t;
+      wu.uBuild.value = buildProg;
+      wu.uOpacity.value = visSilk;
+
+      const gu = this.silkGlintMat.uniforms;
+      gu.uTime.value = t;
+      gu.uBuild.value = buildProg;
+      gu.uOpacity.value = visSilk;
+
+      const breezeX = (px, py, flex) => Math.sin(t * 0.54 + py * 0.16) * 0.10 * flex;
+      const breezeY = (px, py, flex) => Math.cos(t * 0.42 + px * 0.14) * 0.075 * flex;
+      const breezeZ = (px, py, flex) => Math.sin(t * 0.64 + px * 0.18 - py * 0.16) * 0.24 * flex;
+
+      // Update instanced crystalline morning dewdrops in uniform camera space (zero aspect distortion!)
+      const dews = this._silkDewdrops;
+      this.silkDewMat.opacity = visSilk * 0.86;
+      for (let i = 0; i < dews.length; i++) {
+        const dd = dews[i];
+        const bead = THREE.MathUtils.smoothstep(buildProg, dd.revealT, dd.revealT + 0.045);
+        if (bead <= 0.002) {
+          this._silkDewScale.set(0, 0, 0);
+        } else {
+          const wallDist = Math.min(Math.abs(dd.x - leftWall), Math.abs(dd.y - topWall));
+          const flex = THREE.MathUtils.smoothstep(wallDist, 0.0, 4.2);
+          const pulse = 1.0 + Math.sin(t * 1.6 + dd.phase) * 0.06;
+          const rad = dd.radius * bead * pulse * uniS;
+          const lx = dd.x + breezeX(dd.x, dd.y, flex);
+          const ly = dd.y + breezeY(dd.x, dd.y, flex);
+          const lz = breezeZ(dd.x, dd.y, flex);
+          this._silkDewPos.set(
+            webOriginX + lx * scaleX,
+            webOriginY + ly * scaleY,
+            -webDist + lz + 0.018
+          );
+          this._silkDewScale.set(rad, rad * 1.12, rad);
+        }
+        this._silkDewMat.compose(this._silkDewPos, this._silkDewQuat, this._silkDewScale);
+        this.silkDewMesh.setMatrixAt(i, this._silkDewMat);
+      }
+      this.silkDewMesh.instanceMatrix.needsUpdate = true;
+
+      // Animate all 3 co-weaving Velvet Midnight Weaver spiders in uniform camera space (zero shear!)
+      const isResting = buildProg >= 0.999;
+      for (let sIdx = 0; sIdx < this.silkSpiders.length; sIdx++) {
+        const sr = this.silkSpiders[sIdx];
+        const pts = sr.walkPoints;
+        let lo = 0;
+        let hi = pts.length - 1;
+        while (lo + 1 < hi) {
+          const mid = (lo + hi) >> 1;
+          if (pts[mid].tNorm <= buildProg) lo = mid;
+          else hi = mid;
+        }
+        const pA = pts[lo];
+        const pB = pts[hi];
+        const spanT = Math.max(pB.tNorm - pA.tNorm, 1e-6);
+        const frac = THREE.MathUtils.clamp((buildProg - pA.tNorm) / spanT, 0, 1);
+        const sx = THREE.MathUtils.lerp(pA.x, pB.x, frac);
+        const sy = THREE.MathUtils.lerp(pA.y, pB.y, frac);
+        const walkDist = THREE.MathUtils.lerp(pA.walkDist, pB.walkDist, frac);
+
+        const sWallDist = Math.min(Math.abs(sx - leftWall), Math.abs(sy - topWall));
+        const sFlex = THREE.MathUtils.smoothstep(sWallDist, 0.0, 4.2);
+        const lx = sx + breezeX(sx, sy, sFlex);
+        const ly = sy + breezeY(sx, sy, sFlex);
+        const lz = breezeZ(sx, sy, sFlex);
+        sr.root.position.set(
+          webOriginX + lx * scaleX,
+          webOriginY + ly * scaleY,
+          -webDist + lz + 0.035 + sIdx * 0.015
+        );
+        sr.root.scale.setScalar(sr.baseScale * uniS);
+
+        const dx = (pB.x - pA.x) * scaleX;
+        const dy = (pB.y - pA.y) * scaleY;
+        const targetAngle = !isResting && (dx * dx + dy * dy) > 1e-7
+          ? Math.atan2(dy, dx) - Math.PI * 0.5
+          : sr.restAngle;
+        let diff = targetAngle - sr.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        sr.angle += diff * Math.min(1, safeDt * 8.0);
+        sr.root.rotation.set(0, 0, sr.angle);
+
+        const breath = Math.sin(t * 1.9 + sr.phaseOffset);
+        sr.abdomen.scale.set(0.86 + breath * 0.018, 1.04 - breath * 0.012, 1.04 + breath * 0.022);
+        sr.body.position.z = 0.03 + Math.sin(walkDist * 7.2 + sr.phaseOffset) * (isResting ? 0.004 : 0.014);
+
+        const strideAmp = isResting ? 0.0 : 1.0;
+        const gaitPhase = walkDist * 6.8 + sr.phaseOffset;
+        for (let i = 0; i < sr.legs.length; i++) {
+          const lg = sr.legs[i];
+          const ph = gaitPhase + lg.gaitGroup * Math.PI + lg.pair * 0.35;
+          const swing = Math.sin(ph) * 0.24 * strideAmp;
+          const lift = Math.max(0, Math.cos(ph)) * 0.34 * strideAmp;
+          const idleBreath = Math.sin(t * 1.4 + sr.phaseOffset + lg.pair * 0.9 + lg.side) * 0.028;
+
+          lg.swingPivot.rotation.z = lg.baseYaw + swing * lg.side + idleBreath * lg.side;
+          lg.swingPivot.rotation.y = -(lg.liftBase + lift);
+          lg.kneeJoint.rotation.y = 0.78 + lift * 0.32;
+          lg.ankleJoint.rotation.y = 0.48 - lift * 0.16;
+        }
+
+        for (let i = 0; i < sr.pedipalps.length; i++) {
+          const pp = sr.pedipalps[i];
+          pp.mesh.rotation.z = -pp.side * (0.32 + Math.sin(t * 5.2 + sr.phaseOffset + pp.side) * (isResting ? 0.04 : 0.14));
+        }
+
+        for (let m = 0; m < sr.mats.length; m++) {
+          const mt = sr.mats[m];
+          mt.opacity = visSilk * (mt.userData.maxOp || 0.98);
+          if (!mt.isSpriteMaterial && mt.blending !== THREE.AdditiveBlending) {
+            mt.depthWrite = visSilk > 0.42;
+          }
+        }
       }
     }
   }
