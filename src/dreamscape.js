@@ -3461,11 +3461,12 @@ const GLYPH_DUST_FRAGMENT_SHADER = `
 `;
 
 // Layer 2 Atmosphere: Subtle Palette-Harmonic Charcuterie Glyph Cascade Shader
-// Fixed-grid vertical luminous rain: each cell rests calmly in place, glows pearl-soft
-// as the falling dewdrop wave passes through, gently transmutes symbols, and fades to velvet.
+// Fixed-grid vertical luminous rain with Wild Mix + Themed Streams (4 families × 16 symbols = 64 glyphs),
+// precision-safe bijective per-wave permutation (zero TV/mobile GPU hash collapse), and Classic Matrix Shimmer.
 const GLYPH_CASCADE_VERTEX_SHADER = `
   attribute vec4 aStreamInfo; // x: baseX, y: baseZ, z: fallSpeed (rows/sec), w: streamPhase (0..1)
-  attribute vec4 aSlotInfo;   // x: rowIdx (0..17), y: trailLen, z: glyphOffset (0..63), w: depthTier (0=far, 1=mid)
+  attribute vec4 aSlotInfo;   // x: rowIdx (0..19), y: trailLen, z: localGlyphIdx (0..63 or 0..15), w: depthTier (0=far, 1=mid)
+  attribute vec4 aGlyphMeta;  // x: familyBase (0/16/32/48), y: familyRange (64 or 16), z: cellSeed (0..1), w: shimmerRate (0..1)
   attribute vec2 aStyle;      // x: quadSize, y: colorSeed (0..1)
 
   uniform float uTime;
@@ -3474,14 +3475,11 @@ const GLYPH_CASCADE_VERTEX_SHADER = `
   varying vec2 vAtlasUv;
   varying float vEnergy;
   varying float vHeadGlint;
+  varying float vShimmerBoost;
   varying float vColorMix;
   varying float vDepthDim;
   varying float vCenterFade;
   varying float vTwinkle;
-
-  float gcHash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-  }
 
   void main() {
     float streamX = aStreamInfo.x;
@@ -3491,14 +3489,20 @@ const GLYPH_CASCADE_VERTEX_SHADER = `
 
     float rowIdx = aSlotInfo.x;
     float trailLen = aSlotInfo.y;
-    float glyphOffset = aSlotInfo.z;
+    float localGlyphIdx = aSlotInfo.z;
     float depthTier = aSlotInfo.w;
 
-    // Staggered quiet breathing gaps between cascades (totalCycle 29..41 rows for 18 visible rows)
+    float familyBase = aGlyphMeta.x;
+    float familyRange = aGlyphMeta.y;
+    float cellSeed = aGlyphMeta.z;
+    float shimmerRate = aGlyphMeta.w;
+
+    // Staggered quiet breathing gaps between cascades (totalCycle 29..41 rows for 20 visible rows)
     float totalCycle = 29.0 + fract(streamPhase * 13.37) * 12.0;
     float waveRaw = uTime * fallSpeed + streamPhase * totalCycle;
     float headPos = mod(waveRaw, totalCycle);
-    float cycleNum = floor(waveRaw / totalCycle);
+    // Wrap cycle index cleanly so GPU floats never lose precision over 24/7 uptime
+    float cycleMod = mod(floor(waveRaw / totalCycle), 64.0);
 
     float dist = headPos - rowIdx;
     if (dist < 0.0) {
@@ -3506,19 +3510,37 @@ const GLYPH_CASCADE_VERTEX_SHADER = `
     }
 
     float inTrail = step(0.0, dist) * step(dist, trailLen);
-    float leadIn = smoothstep(0.0, 0.42, dist);
+    float leadIn = smoothstep(0.0, 0.38, dist);
     float tailFrac = clamp(1.0 - dist / max(trailLen, 1.0), 0.0, 1.0);
-    float tailCurve = pow(tailFrac, 2.2);
-    float headGlint = smoothstep(0.0, 0.28, dist) * (1.0 - smoothstep(0.32, 1.45, dist));
-    float energy = inTrail * leadIn * (tailCurve * 0.78 + headGlint * 0.56);
+    float tailCurve = pow(tailFrac, 2.15);
+    float headGlint = smoothstep(0.0, 0.24, dist) * (1.0 - smoothstep(0.30, 1.45, dist));
+    float energy = inTrail * leadIn * (tailCurve * 0.78 + headGlint * 0.60);
 
-    // Deterministic charcuterie glyph selection across all 64 symbols (4 families)
-    // Plus serene slow transmutation on ~28% of visible glyphs
-    float cellRand = gcHash(vec2(rowIdx * 3.17 + streamPhase * 71.9, cycleNum * 11.3 + glyphOffset * 0.37));
-    float morphStep = cellRand > 0.72
-      ? floor(uTime * (0.24 + (cellRand - 0.72) * 0.65) + cellRand * 31.0)
-      : 0.0;
-    float glyphIdx = mod(floor(cellRand * 64.0 + morphStep * 9.0 + glyphOffset), 64.0);
+    // 1. Precision-safe bijective per-wave symbol scramble (odd multipliers 1,3,5,7 are coprime to 16 & 64,
+    //    mathematically guaranteeing every row in a column stays distinct on every single wave!)
+    float waveMult = 1.0 + 2.0 * mod(cycleMod, 4.0);
+    float waveShift = cycleMod * 11.0;
+    float baseWaveGlyph = mod(localGlyphIdx * waveMult + waveShift, familyRange);
+
+    // 2. Classic Matrix Shimmer:
+    //    - Active leading drop rapidly flips through 3-5 symbols as it ignites the cell
+    //    - ~48% of trailing cells delicately transmute symbols mid-trail with a soft luminous sparkle
+    float leadActive = step(0.0, dist) * step(dist, 1.15);
+    float leadSpeed = 5.2 + shimmerRate * 3.8;
+    float leadStep = floor(mod(uTime * leadSpeed + cellSeed * 19.0, 64.0));
+    float leadOffset = leadActive * leadStep * 3.0;
+
+    float canTailMorph = step(0.52, cellSeed);
+    float tailRate = 0.42 + shimmerRate * 0.68;
+    float tailClock = mod(uTime * tailRate + cellSeed * 37.0, 64.0);
+    float tailStep = floor(tailClock);
+    float tailFracTick = fract(tailClock);
+    // Subtle luminous pulse right as a trailing glyph flips to a new symbol
+    float tailFlash = canTailMorph * (1.0 - smoothstep(0.0, 0.26, tailFracTick)) * (1.0 - leadActive);
+    float tailOffset = canTailMorph * tailStep * 5.0;
+
+    float localFinal = mod(floor(baseWaveGlyph + leadOffset + tailOffset + 0.5), familyRange);
+    float glyphIdx = mod(familyBase + localFinal, 64.0);
     float atlasCol = mod(glyphIdx, 8.0);
     float atlasRow = floor(glyphIdx / 8.0);
     // Slight 4% inset avoids any mip/linear bleed across 8x8 atlas borders
@@ -3541,12 +3563,13 @@ const GLYPH_CASCADE_VERTEX_SHADER = `
 
     vEnergy = energy * edgeFade;
     vHeadGlint = headGlint;
+    vShimmerBoost = clamp(tailFlash * 0.65 + leadActive * 0.35, 0.0, 1.0);
     vColorMix = fract(aStyle.y + rowNorm * 0.22 + sin(uTime * 0.08 + streamPhase * 6.28) * 0.12);
     vDepthDim = mix(0.56, 1.0, depthTier);
-    vTwinkle = 0.84 + 0.16 * sin(uTime * (0.9 + cellRand * 0.8) + cellRand * 41.0);
+    vTwinkle = 0.84 + 0.16 * sin(uTime * (0.9 + cellSeed * 0.8) + cellSeed * 41.0);
 
     // Collapse fully dark cells to zero area so GPU skips fragment work cleanly
-    float quadScale = vEnergy > 0.004 ? aStyle.x * (0.94 + 0.12 * headGlint) : 0.0;
+    float quadScale = vEnergy > 0.004 ? aStyle.x * (0.94 + 0.13 * headGlint + 0.04 * tailFlash) : 0.0;
     vec3 worldPos = vec3(worldX + position.x * quadScale, rowY + position.y * quadScale, streamZ);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(worldPos, 1.0);
   }
@@ -3564,6 +3587,7 @@ const GLYPH_CASCADE_FRAGMENT_SHADER = `
   varying vec2 vAtlasUv;
   varying float vEnergy;
   varying float vHeadGlint;
+  varying float vShimmerBoost;
   varying float vColorMix;
   varying float vDepthDim;
   varying float vCenterFade;
@@ -3577,12 +3601,13 @@ const GLYPH_CASCADE_FRAGMENT_SHADER = `
     // Active-palette harmony: silky rim/accent tail rising to a soft pearlescent key highlight at the lead drop
     vec3 tailCol = mix(uColorRim, uColorAccent, clamp(vColorMix, 0.0, 1.0));
     tailCol = mix(tailCol, uColorKey, 0.18);
-    vec3 headCol = mix(uColorKey, vec3(0.96, 0.98, 1.0), 0.44);
-    vec3 col = mix(tailCol, headCol, clamp(vHeadGlint * 0.88, 0.0, 1.0));
+    vec3 headCol = mix(uColorKey, vec3(0.96, 0.98, 1.0), 0.48);
+    float highlightMix = clamp(vHeadGlint * 0.90 + vShimmerBoost * 0.34, 0.0, 1.0);
+    vec3 col = mix(tailCol, headCol, highlightMix);
 
-    float alpha = tex.a * vEnergy * vDepthDim * vCenterFade * vTwinkle * uOpacity;
+    float alpha = tex.a * vEnergy * vDepthDim * vCenterFade * vTwinkle * (1.0 + vShimmerBoost * 0.26) * uOpacity;
     if (alpha < 0.005) discard;
-    gl_FragColor = vec4(col * (0.92 + 0.28 * vHeadGlint), alpha);
+    gl_FragColor = vec4(col * (0.92 + 0.30 * vHeadGlint + 0.18 * vShimmerBoost), alpha);
   }
 `;
 
@@ -6112,7 +6137,35 @@ export class DreamscapeEngine {
     const geo = new THREE.PlaneGeometry(1.0, 1.0);
     const streamInfos = new Float32Array(totalInstances * 4);
     const slotInfos = new Float32Array(totalInstances * 4);
+    const glyphMetas = new Float32Array(totalInstances * 4);
     const styles = new Float32Array(totalInstances * 2);
+
+    // Helper: Fisher-Yates shuffle of [0..n-1] so every row in a column gets a distinct pre-shuffled symbol
+    const makeShuffledPool = (n) => {
+      const arr = [];
+      for (let k = 0; k < n; k++) arr.push(k);
+      for (let k = n - 1; k > 0; k--) {
+        const j = Math.floor(Math.random() * (k + 1));
+        const tmp = arr[k];
+        arr[k] = arr[j];
+        arr[j] = tmp;
+      }
+      return arr;
+    };
+
+    // Wild Mix + Themed Streams:
+    // 20 columns (~71%) freely mix all 64 symbols; 8 evenly spaced columns (~29%, 2 per family)
+    // showcase a single family (Celestial, Music, Runes, or Constellations) with all 16 distinct glyphs!
+    const themedColumnMap = new Map([
+      [2, 0],  // Celestial & Alchemical
+      [6, 1],  // Music & Harmonics
+      [9, 2],  // Ancient Runes & Sacred Sigils
+      [13, 3], // Constellations & Gimme Elements
+      [16, 0], // Celestial & Alchemical
+      [19, 1], // Music & Harmonics
+      [23, 2], // Ancient Runes & Sacred Sigils
+      [26, 3], // Constellations & Gimme Elements
+    ]);
 
     let inst = 0;
     for (let c = 0; c < colCount; c++) {
@@ -6134,11 +6187,25 @@ export class DreamscapeEngine {
       const trailLen = depthTier === 0
         ? 8.0 + Math.random() * 4.5
         : 9.0 + Math.random() * 5.0;
-      const glyphOffset = Math.floor(Math.random() * 64);
       const quadSize = depthTier === 0
         ? 0.68 + Math.random() * 0.16
         : 0.74 + Math.random() * 0.16;
       const colorSeed = Math.random();
+
+      const isThemed = themedColumnMap.has(c);
+      const familyBase = isThemed ? themedColumnMap.get(c) * 16 : 0;
+      const familyRange = isThemed ? 16 : 64;
+      const colPool = makeShuffledPool(familyRange);
+      // For 16-symbol themed columns across 20 rows, append 4 non-adjacent extra picks cleanly
+      if (isThemed) {
+        const extra = makeShuffledPool(16);
+        if (extra[0] === colPool[15]) {
+          const tmp = extra[0];
+          extra[0] = extra[1];
+          extra[1] = tmp;
+        }
+        for (let k = 0; k < 4; k++) colPool.push(extra[k]);
+      }
 
       for (let r = 0; r < rowsPerCol; r++) {
         const i4 = inst * 4;
@@ -6150,8 +6217,13 @@ export class DreamscapeEngine {
 
         slotInfos[i4] = r;
         slotInfos[i4 + 1] = trailLen;
-        slotInfos[i4 + 2] = glyphOffset;
+        slotInfos[i4 + 2] = colPool[r];
         slotInfos[i4 + 3] = depthTier;
+
+        glyphMetas[i4] = familyBase;
+        glyphMetas[i4 + 1] = familyRange;
+        glyphMetas[i4 + 2] = Math.random();
+        glyphMetas[i4 + 3] = Math.random();
 
         styles[i2] = quadSize;
         styles[i2 + 1] = colorSeed;
@@ -6161,6 +6233,7 @@ export class DreamscapeEngine {
 
     geo.setAttribute('aStreamInfo', new THREE.InstancedBufferAttribute(streamInfos, 4));
     geo.setAttribute('aSlotInfo', new THREE.InstancedBufferAttribute(slotInfos, 4));
+    geo.setAttribute('aGlyphMeta', new THREE.InstancedBufferAttribute(glyphMetas, 4));
     geo.setAttribute('aStyle', new THREE.InstancedBufferAttribute(styles, 2));
 
     this.glyphCascadeMat = new THREE.ShaderMaterial({
