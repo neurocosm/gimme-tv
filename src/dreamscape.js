@@ -6300,21 +6300,27 @@ export class DreamscapeEngine {
       return (seed & 0xffff) / 0xffff;
     };
 
-    // Soft elliptical board edge fade (dissolves peripheral traces gently into Layer 1 with zero boxy borders)
+    // Soft elliptical board edge fade (fills ~88% of full widescreen theater before softly dissolving into Layer 1)
     const edgeFade = (x, y) => {
-      const nx = x / 21.8;
-      const ny = y / 12.2;
+      const nx = x / 24.4;
+      const ny = y / 13.4;
       const d = Math.hypot(nx, ny);
-      return 1.0 - THREE.MathUtils.smoothstep(d, 0.70, 1.12);
+      return 1.0 - THREE.MathUtils.smoothstep(d, 0.78, 1.12);
     };
 
-    // 1. Five Architectural IC Microchip Hubs placed in balanced open pockets (generous breathing room)
+    // 1. Full-Screen Motherboard IC Architecture:
+    //    Hero Central CPU in the heart of the screen + twin vertical RAM-stick banks + 7 peripheral hubs near all 4 edges!
     const ics = [
-      { id: 0, x: -8.6, y:  3.8, w: 2.8, h: 2.8, pinsPerSide: 7, energy: 0.0 }, // Main Processor QFP
-      { id: 1, x:  7.8, y:  4.2, w: 2.3, h: 2.3, pinsPerSide: 5, energy: 0.0 }, // Clock / Signal Hub
-      { id: 2, x: -6.8, y: -4.6, w: 2.3, h: 2.3, pinsPerSide: 5, energy: 0.0 }, // Power / Driver IC
-      { id: 3, x:  8.8, y: -4.0, w: 2.7, h: 2.7, pinsPerSide: 7, energy: 0.0 }, // Telemetry Bus IC
-      { id: 4, x:  0.4, y: -0.2, w: 1.8, h: 1.4, pinsPerSide: 4, energy: 0.0 }, // Compact Bridge SOIC
+      { id: 0, x:   0.0, y:  0.0, w: 4.9, h: 4.9, pinsPerSide: 13, kind: 'cpu', energy: 0.0 }, // Hero Central CPU
+      { id: 1, x:   8.4, y:  1.4, w: 1.5, h: 6.4, pinsPerSide: 10, kind: 'ram', energy: 0.0 }, // East RAM Bank A
+      { id: 2, x:  11.0, y:  1.4, w: 1.5, h: 6.4, pinsPerSide: 10, kind: 'ram', energy: 0.0 }, // East RAM Bank B
+      { id: 3, x: -12.4, y:  7.8, w: 3.1, h: 2.6, pinsPerSide:  7, kind: 'ic',  energy: 0.0 }, // North-West VRM / Power Hub
+      { id: 4, x:   0.0, y:  8.9, w: 3.8, h: 1.8, pinsPerSide:  8, kind: 'ic',  energy: 0.0 }, // North Quartz Clock & VRM Bus
+      { id: 5, x:  11.6, y:  8.4, w: 2.8, h: 2.4, pinsPerSide:  6, kind: 'ic',  energy: 0.0 }, // North-East PCH / Signal Hub
+      { id: 6, x: -12.2, y: -0.4, w: 3.5, h: 3.5, pinsPerSide:  9, kind: 'ic',  energy: 0.0 }, // West Graphics Co-Processor
+      { id: 7, x: -11.6, y: -8.4, w: 3.0, h: 2.5, pinsPerSide:  7, kind: 'ic',  energy: 0.0 }, // South-West Audio / Driver IC
+      { id: 8, x:   0.0, y: -9.0, w: 5.4, h: 1.8, pinsPerSide: 11, kind: 'slot', energy: 0.0 }, // South PCIe Expansion Bus
+      { id: 9, x:  12.2, y: -7.8, w: 3.2, h: 2.6, pinsPerSide:  7, kind: 'ic',  energy: 0.0 }, // South-East Storage / NVMe Hub
     ];
 
     // Helper: Build authentic 45° chamfered PCB polyline between two points
@@ -6405,15 +6411,17 @@ export class DreamscapeEngine {
       return out;
     };
 
-    // 2. Route Engineered Multi-Lane 45° Data Buses Between All IC Hubs & Board Margins
+    // 2. Route Radial 45° Data Buses Outward From Central CPU + Full-Screen Perimeter Highways!
     const busSpace = 0.36;
+    const cpu = ics[0];
+    const cpuHalf = cpu.w * 0.5 + 0.30;
 
-    // 4-lane East-West Upper Highway: IC 0 <-> IC 1
+    // 2A. 4-lane North Trunk: CPU <-> North Clock / VRM Hub (IC 4)
     for (let l = 0; l < 4; l++) {
       const off = (l - 1.5) * busSpace;
       const tr = addTrace(
-        route45(ics[0].x + 1.55, ics[0].y + off, ics[1].x - 1.30, ics[1].y + off, true, 0.35 + l * 0.08),
-        { startIc: 0, endIc: 1, busLane: l, speedBias: 1.05 + (l % 2) * 0.22 }
+        route45(cpu.x + off, cpu.y + cpuHalf, ics[4].x + off * 1.15, ics[4].y - 1.20, false, 0.44 + l * 0.05),
+        { startIc: 0, endIc: 4, busLane: l, speedBias: 1.08 + (l % 2) * 0.16 }
       );
       if (tr) {
         vias.push({ x: tr.pts[0][0], y: tr.pts[0][1] });
@@ -6421,12 +6429,12 @@ export class DreamscapeEngine {
       }
     }
 
-    // 3-lane East-West Lower Highway: IC 2 <-> IC 3
-    for (let l = 0; l < 3; l++) {
-      const off = (l - 1.0) * busSpace;
+    // 2B. 4-lane South Trunk: CPU <-> South PCIe Expansion Hub (IC 8)
+    for (let l = 0; l < 4; l++) {
+      const off = (l - 1.5) * busSpace;
       const tr = addTrace(
-        route45(ics[2].x + 1.30, ics[2].y + off, ics[3].x - 1.50, ics[3].y + off, true, 0.42 + l * 0.09),
-        { startIc: 2, endIc: 3, busLane: l, speedBias: 0.96 + l * 0.14 }
+        route45(cpu.x + off, cpu.y - cpuHalf, ics[8].x + off * 1.35, ics[8].y + 1.20, false, 0.42 + l * 0.06),
+        { startIc: 0, endIc: 8, busLane: l, speedBias: 1.04 + (l % 2) * 0.18 }
       );
       if (tr) {
         vias.push({ x: tr.pts[0][0], y: tr.pts[0][1] });
@@ -6434,75 +6442,106 @@ export class DreamscapeEngine {
       }
     }
 
-    // 3-lane Diagonal Cross-Bus: IC 0 <-> IC 4 (Center Bridge) <-> IC 3
+    // 2C. 5-lane West Graphics Bus: CPU <-> West Co-Processor (IC 6)
+    for (let l = 0; l < 5; l++) {
+      const off = (l - 2.0) * busSpace;
+      const tr = addTrace(
+        route45(cpu.x - cpuHalf, cpu.y + off, ics[6].x + 2.05, ics[6].y + off * 0.92, true, 0.38 + l * 0.06),
+        { startIc: 0, endIc: 6, busLane: l, speedBias: 1.12 + (l % 2) * 0.14 }
+      );
+      if (tr) {
+        vias.push({ x: tr.pts[0][0], y: tr.pts[0][1] });
+        vias.push({ x: tr.pts[tr.pts.length - 1][0], y: tr.pts[tr.pts.length - 1][1] });
+      }
+    }
+
+    // 2D. 5-lane East Memory Bus: CPU <-> East RAM Bank A (IC 1) <-> RAM Bank B (IC 2)
+    for (let l = 0; l < 5; l++) {
+      const off = (l - 2.0) * (busSpace * 1.15);
+      const trA = addTrace(
+        route45(cpu.x + cpuHalf, cpu.y + off * 0.85, ics[1].x - 1.02, ics[1].y + off * 1.15, true, 0.40 + l * 0.06),
+        { startIc: 0, endIc: 1, busLane: l, speedBias: 1.16 + (l % 2) * 0.15 }
+      );
+      if (trA) vias.push({ x: trA.pts[0][0], y: trA.pts[0][1] });
+      addTrace(
+        route45(ics[1].x + 1.02, ics[1].y + off * 1.18, ics[2].x - 1.02, ics[2].y + off * 1.18, true, 0.5),
+        { startIc: 1, endIc: 2, busLane: l, speedBias: 1.24 }
+      );
+    }
+
+    // 2E. Four 3-lane Diagonal Express Buses radiating from CPU corners to NW, NE, SW, SE satellite hubs!
     for (let l = 0; l < 3; l++) {
       const off = (l - 1.0) * busSpace;
+      // CPU -> NW VRM Hub (IC 3)
       addTrace(
-        route45(ics[0].x + off, ics[0].y - 1.55, ics[4].x - 1.05, ics[4].y + off * 0.85, false, 0.45 + l * 0.06),
-        { startIc: 0, endIc: 4, busLane: l, speedBias: 1.15 }
+        route45(cpu.x - 1.45 + off, cpu.y + cpuHalf, ics[3].x + 1.85, ics[3].y + off, false, 0.38 + l * 0.08),
+        { startIc: 0, endIc: 3, busLane: l, speedBias: 1.05 }
       );
+      // CPU -> NE PCH Hub (IC 5)
       addTrace(
-        route45(ics[4].x + 1.05, ics[4].y + off * 0.85, ics[3].x - 1.50, ics[3].y + 0.65 + off, true, 0.38 + l * 0.07),
-        { startIc: 4, endIc: 3, busLane: l, speedBias: 1.12 }
+        route45(cpu.x + 1.45 + off, cpu.y + cpuHalf, ics[5].x - 1.65, ics[5].y + off, false, 0.42 + l * 0.08),
+        { startIc: 0, endIc: 5, busLane: l, speedBias: 1.08 }
+      );
+      // CPU -> SW Audio Hub (IC 7)
+      addTrace(
+        route45(cpu.x - 1.45 + off, cpu.y - cpuHalf, ics[7].x + 1.75, ics[7].y + off, false, 0.40 + l * 0.08),
+        { startIc: 0, endIc: 7, busLane: l, speedBias: 1.02 }
+      );
+      // CPU -> SE Storage Hub (IC 9)
+      addTrace(
+        route45(cpu.x + 1.45 + off, cpu.y - cpuHalf, ics[9].x - 1.85, ics[9].y + off, false, 0.44 + l * 0.07),
+        { startIc: 0, endIc: 9, busLane: l, speedBias: 1.10 }
       );
     }
 
-    // 2-lane Counter-Diagonal Cross-Bus: IC 2 <-> IC 4 <-> IC 1
-    for (let l = 0; l < 2; l++) {
-      const off = (l - 0.5) * busSpace;
-      addTrace(
-        route45(ics[2].x + 1.30, ics[2].y + 0.55 + off, ics[4].x + off, ics[4].y - 0.85, true, 0.46 + l * 0.09),
-        { startIc: 2, endIc: 4, busLane: l, speedBias: 1.02 }
-      );
-      addTrace(
-        route45(ics[4].x + off, ics[4].y + 0.85, ics[1].x - 1.30, ics[1].y - 0.45 + off, false, 0.48 + l * 0.08),
-        { startIc: 4, endIc: 1, busLane: l, speedBias: 1.08 }
-      );
-    }
-
-    // 3-lane Vertical West Trunk: IC 0 <-> IC 2
+    // 2F. Full-Screen Outer Perimeter Ring Highways tying all satellite chips together around the theater!
     for (let l = 0; l < 3; l++) {
       const off = (l - 1.0) * busSpace;
-      addTrace(
-        route45(ics[0].x - 0.6 + off, ics[0].y - 1.55, ics[2].x - 0.4 + off, ics[2].y + 1.30, false, 0.40 + l * 0.08),
-        { startIc: 0, endIc: 2, busLane: l, speedBias: 0.92 + l * 0.12 }
-      );
+      // Top Highway: NW (3) <-> North (4) <-> NE (5)
+      addTrace(route45(ics[3].x + 1.85, ics[3].y + 0.45 + off, ics[4].x - 2.18, ics[4].y + off * 0.85, true, 0.46), { startIc: 3, endIc: 4, busLane: l, speedBias: 0.96 + l * 0.10 });
+      addTrace(route45(ics[4].x + 2.18, ics[4].y + off * 0.85, ics[5].x - 1.65, ics[5].y + 0.35 + off, true, 0.48), { startIc: 4, endIc: 5, busLane: l, speedBias: 0.98 + l * 0.10 });
+      // Bottom Highway: SW (7) <-> South PCIe (8) <-> SE (9)
+      addTrace(route45(ics[7].x + 1.75, ics[7].y - 0.35 + off, ics[8].x - 2.98, ics[8].y + off * 0.85, true, 0.46), { startIc: 7, endIc: 8, busLane: l, speedBias: 0.95 + l * 0.11 });
+      addTrace(route45(ics[8].x + 2.98, ics[8].y + off * 0.85, ics[9].x - 1.85, ics[9].y - 0.35 + off, true, 0.48), { startIc: 8, endIc: 9, busLane: l, speedBias: 0.99 + l * 0.11 });
+      // West Vertical Spine: NW (3) <-> West GPU (6) <-> SW (7)
+      addTrace(route45(ics[3].x + off, ics[3].y - 1.58, ics[6].x + off, ics[6].y + 2.02, false, 0.46), { startIc: 3, endIc: 6, busLane: l, speedBias: 0.94 + l * 0.10 });
+      addTrace(route45(ics[6].x + off, ics[6].y - 2.02, ics[7].x + off, ics[7].y + 1.54, false, 0.46), { startIc: 6, endIc: 7, busLane: l, speedBias: 0.94 + l * 0.10 });
+      // East Vertical Spine: NE (5) <-> RAM B (2) <-> SE (9)
+      addTrace(route45(ics[5].x + off * 0.9, ics[5].y - 1.48, ics[2].x + off * 0.65, ics[2].y + 3.48, false, 0.45), { startIc: 5, endIc: 2, busLane: l, speedBias: 1.00 + l * 0.10 });
+      addTrace(route45(ics[2].x + off * 0.65, ics[2].y - 3.48, ics[9].x + off * 0.9, ics[9].y + 1.58, false, 0.45), { startIc: 2, endIc: 9, busLane: l, speedBias: 1.00 + l * 0.10 });
     }
 
-    // 3-lane Vertical East Trunk: IC 1 <-> IC 3
-    for (let l = 0; l < 3; l++) {
-      const off = (l - 1.0) * busSpace;
-      addTrace(
-        route45(ics[1].x + 0.3 + off, ics[1].y - 1.30, ics[3].x + 0.3 + off, ics[3].y + 1.50, false, 0.36 + l * 0.09),
-        { startIc: 1, endIc: 3, busLane: l, speedBias: 0.98 + l * 0.14 }
-      );
-    }
-
-    // Peripheral Outer Feeders fanning gracefully toward the 4 widescreen edges (with natural 45° elbows)
+    // 2G. 26 Edge-Bound Peripheral Feeders fanning cleanly toward all 4 widescreen margins (including beneath HUD)
     const feeders = [
-      // Left edge feeders from IC 0 & IC 2
-      [ics[0].x - 1.55, ics[0].y + 0.55, -20.5,  6.2, true,  0.42, 0],
-      [ics[0].x - 1.55, ics[0].y + 0.00, -20.8,  3.8, true,  0.50, 0],
-      [ics[0].x - 1.55, ics[0].y - 0.55, -19.8,  1.2, true,  0.55, 0],
-      [ics[2].x - 1.30, ics[2].y + 0.45, -20.4, -2.6, true,  0.48, 2],
-      [ics[2].x - 1.30, ics[2].y - 0.15, -20.6, -4.75, true, 0.50, 2],
-      [ics[2].x - 1.30, ics[2].y - 0.65, -19.2, -8.4, true,  0.44, 2],
-      // Right edge feeders from IC 1 & IC 3
-      [ics[1].x + 1.30, ics[1].y + 0.55,  20.4,  6.8, true,  0.44, 1],
-      [ics[1].x + 1.30, ics[1].y + 0.00,  20.8,  4.2, true,  0.50, 1],
-      [ics[1].x + 1.30, ics[1].y - 0.55,  19.8,  1.4, true,  0.52, 1],
-      [ics[3].x + 1.50, ics[3].y + 0.55,  20.6, -1.6, true,  0.46, 3],
-      [ics[3].x + 1.50, ics[3].y - 0.05,  20.8, -4.05, true, 0.50, 3],
-      [ics[3].x + 1.50, ics[3].y - 0.65,  19.4, -8.2, true,  0.42, 3],
-      // Top & Bottom crown buses
-      [ics[0].x - 0.40, ics[0].y + 1.55, -11.4, 10.6, false, 0.45, 0],
-      [ics[0].x + 0.35, ics[0].y + 1.55,  -4.2, 10.8, false, 0.52, 0],
-      [ics[1].x - 0.35, ics[1].y + 1.30,   3.6, 10.8, false, 0.48, 1],
-      [ics[1].x + 0.40, ics[1].y + 1.30,  11.8, 10.5, false, 0.44, 1],
-      [ics[2].x - 0.35, ics[2].y - 1.30, -10.8,-10.6, false, 0.48, 2],
-      [ics[2].x + 0.35, ics[2].y - 1.30,  -2.4,-10.8, false, 0.54, 2],
-      [ics[3].x - 0.40, ics[3].y - 1.50,   4.4,-10.8, false, 0.46, 3],
-      [ics[3].x + 0.40, ics[3].y - 1.50,  12.6,-10.5, false, 0.44, 3],
+      // Far-Left Margin Feeders (from NW, West GPU, SW)
+      [ics[3].x - 1.82, ics[3].y + 0.55, -23.0,  9.8, true,  0.44, 3],
+      [ics[3].x - 1.82, ics[3].y - 0.10, -23.4,  7.7, true,  0.50, 3],
+      [ics[3].x - 1.82, ics[3].y - 0.65, -22.2,  4.8, true,  0.48, 3],
+      [ics[6].x - 2.02, ics[6].y + 0.75, -23.2,  2.2, true,  0.46, 6],
+      [ics[6].x - 2.02, ics[6].y + 0.00, -23.6, -0.4, true,  0.50, 6],
+      [ics[6].x - 2.02, ics[6].y - 0.75, -23.0, -3.2, true,  0.46, 6],
+      [ics[7].x - 1.78, ics[7].y + 0.55, -22.4, -6.2, true,  0.48, 7],
+      [ics[7].x - 1.78, ics[7].y - 0.05, -23.4, -8.4, true,  0.50, 7],
+      [ics[7].x - 1.78, ics[7].y - 0.65, -22.0,-10.8, true,  0.44, 7],
+      // Far-Right Margin Feeders (from NE, RAM B, SE — reaching gracefully under HUD too)
+      [ics[5].x + 1.68, ics[5].y + 0.55,  22.8, 10.4, true,  0.46, 5],
+      [ics[5].x + 1.68, ics[5].y - 0.15,  23.4,  8.2, true,  0.50, 5],
+      [ics[2].x + 1.02, ics[2].y + 1.80,  22.8,  5.0, true,  0.44, 2],
+      [ics[2].x + 1.02, ics[2].y + 0.55,  23.4,  2.2, true,  0.50, 2],
+      [ics[2].x + 1.02, ics[2].y - 0.75,  23.4, -0.8, true,  0.50, 2],
+      [ics[2].x + 1.02, ics[2].y - 2.00,  22.6, -3.8, true,  0.44, 2],
+      [ics[9].x + 1.88, ics[9].y + 0.55,  23.0, -5.8, true,  0.48, 9],
+      [ics[9].x + 1.88, ics[9].y - 0.10,  23.4, -8.0, true,  0.50, 9],
+      [ics[9].x + 1.88, ics[9].y - 0.65,  22.2,-10.6, true,  0.44, 9],
+      // Top & Bottom Crown Feeders
+      [ics[3].x - 0.35, ics[3].y + 1.58, -14.8, 12.6, false, 0.48, 3],
+      [ics[4].x - 0.85, ics[4].y + 1.18,  -4.6, 12.8, false, 0.48, 4],
+      [ics[4].x + 0.85, ics[4].y + 1.18,   4.6, 12.8, false, 0.48, 4],
+      [ics[5].x + 0.35, ics[5].y + 1.48,  14.8, 12.6, false, 0.46, 5],
+      [ics[7].x - 0.35, ics[7].y - 1.54, -14.6,-12.6, false, 0.48, 7],
+      [ics[8].x - 1.25, ics[8].y - 1.18,  -5.4,-12.8, false, 0.48, 8],
+      [ics[8].x + 1.25, ics[8].y - 1.18,   5.4,-12.8, false, 0.48, 8],
+      [ics[9].x + 0.35, ics[9].y - 1.58,  15.0,-12.6, false, 0.46, 9],
     ];
     for (let f = 0; f < feeders.length; f++) {
       const fd = feeders[f];
@@ -6515,20 +6554,22 @@ export class DreamscapeEngine {
       if (tr) vias.push({ x: tr.pts[0][0], y: tr.pts[0][1] });
     }
 
-    // 3. Recessed Inner-Copper Under-Layer Traces (z = -0.55 behind top plane for subtle 2-layer PCB parallax)
+    // 3. Recessed Inner-Copper Under-Layer Traces spanning full widescreen board (z = -0.55)
     const underPairs = [
-      [-16.5,  8.2,  -1.5,  8.2],
-      [  2.2,  7.6,  16.8,  7.6],
-      [-15.8, -7.8,  -1.2, -7.8],
-      [  1.8, -8.0,  16.4, -8.0],
-      [-14.2,  6.4, -14.2, -6.2],
-      [ 14.6,  6.2,  14.6, -6.4],
-      [ -3.4,  8.8,  -3.4, -8.6],
-      [  4.2,  8.6,   4.2, -8.4],
-      [-12.2,  0.6,  -2.6,  0.6],
-      [  3.2, -0.8,  13.8, -0.8],
-      [-17.4,  1.8, -11.6, -2.4],
-      [ 11.8,  2.2,  17.6, -2.0],
+      [-20.5, 10.6,  -3.0, 10.6],
+      [  3.0, 10.6,  20.5, 10.6],
+      [-20.2,-10.6,  -3.2,-10.6],
+      [  3.2,-10.6,  20.2,-10.6],
+      [-17.8,  9.2, -17.8, -9.2],
+      [ 17.6,  9.2,  17.6, -9.2],
+      [ -6.4, 11.0,  -6.4,-11.0],
+      [  6.2, 11.0,   6.2,-11.0],
+      [-19.2,  4.4,  -4.8,  4.4],
+      [  4.8,  4.6,  19.2,  4.6],
+      [-19.2, -4.6,  -4.8, -4.6],
+      [  4.8, -4.6,  19.2, -4.6],
+      [-20.8,  0.2, -15.4, -4.2],
+      [ 15.4,  4.2,  20.8, -0.2],
     ];
     for (let u = 0; u < underPairs.length; u++) {
       const up = underPairs[u];
@@ -6643,42 +6684,100 @@ export class DreamscapeEngine {
       pushRing(topPos, topCol, vias[v].x, vias[v].y, 0.01, 0.11, 10, 1.0, 0.84, 0.56, 1.25);
     }
 
-    // 5C. Airy Silkscreen IC Microchip Outlines + Inner Silicon Die + Gull-Wing Pins
+    // 5C. Airy Silkscreen Motherboard Chips (Hero Central CPU, Vertical RAM Banks, PCIe Slot & Satellite ICs)
     for (let i = 0; i < ics.length; i++) {
       const ic = ics[i];
       const hw = ic.w * 0.5;
       const hh = ic.h * 0.5;
-      const bevel = 0.24;
+      const bevel = ic.kind === 'cpu' ? 0.42 : 0.24;
       // Outer package chamfered frame (pin-1 chamfer on top-left corner)
       const frame = [
         [ic.x - hw + bevel, ic.y + hh], [ic.x + hw, ic.y + hh],
         [ic.x + hw, ic.y - hh], [ic.x - hw, ic.y - hh], [ic.x - hw, ic.y + hh - bevel],
       ];
+      const frameBoost = ic.kind === 'cpu' ? 1.58 : 1.35;
       for (let k = 0; k < frame.length; k++) {
         const p0 = frame[k];
         const p1 = frame[(k + 1) % frame.length];
-        pushSeg(topPos, topCol, p0[0], p0[1], 0.02, p1[0], p1[1], 0.02, 0.95, 0.86, 0.72, 1.35);
+        pushSeg(topPos, topCol, p0[0], p0[1], 0.02, p1[0], p1[1], 0.02, 0.96, 0.87, 0.72, frameBoost);
       }
-      // Inner silicon die outline
-      const iw = hw * 0.54;
-      const ih = hh * 0.54;
-      pushSeg(topPos, topCol, ic.x - iw, ic.y + ih, 0.02, ic.x + iw, ic.y + ih, 0.02, 0.78, 0.88, 0.98, 1.05);
-      pushSeg(topPos, topCol, ic.x + iw, ic.y + ih, 0.02, ic.x + iw, ic.y - ih, 0.02, 0.78, 0.88, 0.98, 1.05);
-      pushSeg(topPos, topCol, ic.x + iw, ic.y - ih, 0.02, ic.x - iw, ic.y - ih, 0.02, 0.78, 0.88, 0.98, 1.05);
-      pushSeg(topPos, topCol, ic.x - iw, ic.y - ih, 0.02, ic.x - iw, ic.y + ih, 0.02, 0.78, 0.88, 0.98, 1.05);
-      // Pin-1 silkscreen index dot
-      pushRing(topPos, topCol, ic.x - hw + 0.34, ic.y + hh - 0.34, 0.02, 0.085, 8, 1.0, 0.86, 0.60, 1.35);
-      // Fine metallic gull-wing pins along all 4 sides
+
+      if (ic.kind === 'cpu') {
+        // Hero Central CPU: inner heat-spreader bezel + 2x2 multi-core silicon die quadrants + corner bond wires
+        const hsW = hw * 0.78;
+        const hsH = hh * 0.78;
+        pushSeg(topPos, topCol, ic.x - hsW, ic.y + hsH, 0.02, ic.x + hsW, ic.y + hsH, 0.02, 0.98, 0.86, 0.62, 1.32);
+        pushSeg(topPos, topCol, ic.x + hsW, ic.y + hsH, 0.02, ic.x + hsW, ic.y - hsH, 0.02, 0.98, 0.86, 0.62, 1.32);
+        pushSeg(topPos, topCol, ic.x + hsW, ic.y - hsH, 0.02, ic.x - hsW, ic.y - hsH, 0.02, 0.98, 0.86, 0.62, 1.32);
+        pushSeg(topPos, topCol, ic.x - hsW, ic.y - hsH, 0.02, ic.x - hsW, ic.y + hsH, 0.02, 0.98, 0.86, 0.62, 1.32);
+
+        // 2x2 Core Silicon Dies inside CPU
+        const dieS = hw * 0.25;
+        const dieOff = hw * 0.34;
+        const coreOffsets = [[-dieOff, dieOff], [dieOff, dieOff], [-dieOff, -dieOff], [dieOff, -dieOff]];
+        for (let q = 0; q < coreOffsets.length; q++) {
+          const cx = ic.x + coreOffsets[q][0];
+          const cy = ic.y + coreOffsets[q][1];
+          pushSeg(topPos, topCol, cx - dieS, cy + dieS, 0.02, cx + dieS, cy + dieS, 0.02, 0.76, 0.92, 1.0, 1.28);
+          pushSeg(topPos, topCol, cx + dieS, cy + dieS, 0.02, cx + dieS, cy - dieS, 0.02, 0.76, 0.92, 1.0, 1.28);
+          pushSeg(topPos, topCol, cx + dieS, cy - dieS, 0.02, cx - dieS, cy - dieS, 0.02, 0.76, 0.92, 1.0, 1.28);
+          pushSeg(topPos, topCol, cx - dieS, cy - dieS, 0.02, cx - dieS, cy + dieS, 0.02, 0.76, 0.92, 1.0, 1.28);
+        }
+        // Central core ring & corner diagonal bond leads
+        pushRing(topPos, topCol, ic.x, ic.y, 0.02, 0.34, 16, 1.0, 0.92, 0.68, 1.40);
+        pushSeg(topPos, topCol, ic.x - hsW, ic.y + hsH, 0.02, ic.x - hw + bevel, ic.y + hh, 0.02, 1.0, 0.84, 0.56, 1.20);
+        pushSeg(topPos, topCol, ic.x + hsW, ic.y + hsH, 0.02, ic.x + hw, ic.y + hh, 0.02, 1.0, 0.84, 0.56, 1.20);
+        pushSeg(topPos, topCol, ic.x + hsW, ic.y - hsH, 0.02, ic.x + hw, ic.y - hh, 0.02, 1.0, 0.84, 0.56, 1.20);
+        pushSeg(topPos, topCol, ic.x - hsW, ic.y - hsH, 0.02, ic.x - hw, ic.y - hh, 0.02, 1.0, 0.84, 0.56, 1.20);
+        // Pin-1 golden index triangle
+        pushSeg(topPos, topCol, ic.x - hw + 0.20, ic.y + hh - 0.55, 0.02, ic.x - hw + 0.55, ic.y + hh - 0.20, 0.02, 1.0, 0.88, 0.54, 1.55);
+      } else if (ic.kind === 'ram') {
+        // Tall Vertical DIMM RAM Bank: 4 stacked DRAM module dies + retention latches top/bottom
+        for (let m = 0; m < 4; m++) {
+          const my = ic.y + (m - 1.5) * (ic.h * 0.215);
+          const mw = hw * 0.64;
+          const mh = ic.h * 0.082;
+          pushSeg(topPos, topCol, ic.x - mw, my + mh, 0.02, ic.x + mw, my + mh, 0.02, 0.78, 0.90, 1.0, 1.15);
+          pushSeg(topPos, topCol, ic.x + mw, my + mh, 0.02, ic.x + mw, my - mh, 0.02, 0.78, 0.90, 1.0, 1.15);
+          pushSeg(topPos, topCol, ic.x + mw, my - mh, 0.02, ic.x - mw, my - mh, 0.02, 0.78, 0.90, 1.0, 1.15);
+          pushSeg(topPos, topCol, ic.x - mw, my - mh, 0.02, ic.x - mw, my + mh, 0.02, 0.78, 0.90, 1.0, 1.15);
+        }
+        // Top & bottom DIMM clip notches
+        pushSeg(topPos, topCol, ic.x - hw * 0.75, ic.y + hh + 0.24, 0.02, ic.x + hw * 0.75, ic.y + hh + 0.24, 0.02, 1.0, 0.84, 0.56, 1.30);
+        pushSeg(topPos, topCol, ic.x - hw * 0.75, ic.y - hh - 0.24, 0.02, ic.x + hw * 0.75, ic.y - hh - 0.24, 0.02, 1.0, 0.84, 0.56, 1.30);
+      } else if (ic.kind === 'slot') {
+        // Horizontal PCIe Expansion Slot / Bridge with keyed divider & dual gold rails
+        const rw = hw * 0.84;
+        const rh = hh * 0.36;
+        pushSeg(topPos, topCol, ic.x - rw, ic.y + rh, 0.02, ic.x + rw, ic.y + rh, 0.02, 0.78, 0.90, 1.0, 1.18);
+        pushSeg(topPos, topCol, ic.x - rw, ic.y - rh, 0.02, ic.x + rw, ic.y - rh, 0.02, 0.78, 0.90, 1.0, 1.18);
+        pushSeg(topPos, topCol, ic.x - rw * 0.35, ic.y - rh, 0.02, ic.x - rw * 0.35, ic.y + rh, 0.02, 1.0, 0.84, 0.56, 1.35);
+      } else {
+        // Standard QFP Satellite IC: Inner silicon die outline + Pin-1 silkscreen index dot
+        const iw = hw * 0.54;
+        const ih = hh * 0.54;
+        pushSeg(topPos, topCol, ic.x - iw, ic.y + ih, 0.02, ic.x + iw, ic.y + ih, 0.02, 0.78, 0.88, 0.98, 1.05);
+        pushSeg(topPos, topCol, ic.x + iw, ic.y + ih, 0.02, ic.x + iw, ic.y - ih, 0.02, 0.78, 0.88, 0.98, 1.05);
+        pushSeg(topPos, topCol, ic.x + iw, ic.y - ih, 0.02, ic.x - iw, ic.y - ih, 0.02, 0.78, 0.88, 0.98, 1.05);
+        pushSeg(topPos, topCol, ic.x - iw, ic.y - ih, 0.02, ic.x - iw, ic.y + ih, 0.02, 0.78, 0.88, 0.98, 1.05);
+        pushRing(topPos, topCol, ic.x - hw + 0.34, ic.y + hh - 0.34, 0.02, 0.085, 8, 1.0, 0.86, 0.60, 1.35);
+      }
+
+      // Fine metallic gull-wing pins along sides
       const n = ic.pinsPerSide;
+      const pinLen = ic.kind === 'cpu' ? 0.32 : 0.28;
       for (let p = 0; p < n; p++) {
         const t = n > 1 ? (p / (n - 1) - 0.5) * 2.0 : 0.0;
         const px = ic.x + t * (hw - 0.34);
         const py = ic.y + t * (hh - 0.34);
-        const pinLen = 0.28;
-        pushSeg(topPos, topCol, px, ic.y + hh, 0.02, px, ic.y + hh + pinLen, 0.02, 1.0, 0.84, 0.56, 1.25);
-        pushSeg(topPos, topCol, px, ic.y - hh, 0.02, px, ic.y - hh - pinLen, 0.02, 1.0, 0.84, 0.56, 1.25);
-        pushSeg(topPos, topCol, ic.x + hw, py, 0.02, ic.x + hw + pinLen, py, 0.02, 1.0, 0.84, 0.56, 1.25);
-        pushSeg(topPos, topCol, ic.x - hw, py, 0.02, ic.x - hw - pinLen, py, 0.02, 1.0, 0.84, 0.56, 1.25);
+        if (ic.kind !== 'ram') {
+          pushSeg(topPos, topCol, px, ic.y + hh, 0.02, px, ic.y + hh + pinLen, 0.02, 1.0, 0.84, 0.56, 1.25);
+          pushSeg(topPos, topCol, px, ic.y - hh, 0.02, px, ic.y - hh - pinLen, 0.02, 1.0, 0.84, 0.56, 1.25);
+        }
+        if (ic.kind !== 'slot') {
+          pushSeg(topPos, topCol, ic.x + hw, py, 0.02, ic.x + hw + pinLen, py, 0.02, 1.0, 0.84, 0.56, 1.25);
+          pushSeg(topPos, topCol, ic.x - hw, py, 0.02, ic.x - hw - pinLen, py, 0.02, 1.0, 0.84, 0.56, 1.25);
+        }
       }
     }
 
@@ -6760,9 +6859,9 @@ export class DreamscapeEngine {
     this.circuitryUnderLines = new THREE.LineSegments(underGeo, this.circuitryUnderMat);
     this.circuitryGroup.add(this.circuitryUnderLines);
 
-    // 6. Dynamic Polyline-Hugging Electrical Traffic Pulses (42 luminous tapered comet streaks)
+    // 6. Dynamic Polyline-Hugging Electrical Traffic Pulses (64 luminous tapered comet streaks across full board)
     // Pre-allocated dynamic quad-strip triangle buffer so every pulse bends cleanly around 45° corners!
-    const packetCount = 42;
+    const packetCount = 64;
     const segsPerPacket = 13; // 14 spine samples -> 13 thin tapered ribbon quads -> 78 vertices per packet
     const vertsPerPacket = segsPerPacket * 6;
     const totalPacketVerts = packetCount * vertsPerPacket;
@@ -19812,39 +19911,49 @@ export class DreamscapeEngine {
     const SCREEN_H = 13.0;
     const LEFT_X = -1.15;
     const TOP_Y = 0.98;
-    // Top-right anchor sits cleanly ON-SCREEN at 79% width (neatly left of the top-right HUD widget, never clipped!)
-    const T_ANCH_X = LEFT_X + SCREEN_W * 0.79; // +15.44
-    const T_ANCH_Y = TOP_Y;                    // +0.98
-    // Bottom-left anchor stretches all the way down the left edge to 97% of full theater height!
-    const B_ANCH_X = LEFT_X;                   // -1.15
-    const B_ANCH_Y = TOP_Y - SCREEN_H * 0.97;  // -11.63
-    // Cubic Bezier sweeping outer bridge: hugs cleanly beside the HUD then expands generously across the full lower-right theater body!
-    const C1_X = LEFT_X + SCREEN_W * 0.81;     // +15.86
-    const C1_Y = TOP_Y - SCREEN_H * 0.48;      // -5.26
-    const C2_X = LEFT_X + SCREEN_W * 0.90;     // +17.75 (open bottom-right theater below HUD!)
-    const C2_Y = TOP_Y - SCREEN_H * 0.98;      // -11.76
-    this._silkBounds = { leftX: LEFT_X, topY: TOP_Y, screenW: SCREEN_W, screenH: SCREEN_H };
+    // Top-right anchor sits cleanly ON-SCREEN at 78% width (neatly left of the top-right HUD widget, never clipped!)
+    const T_ANCH_X = LEFT_X + SCREEN_W * 0.78;  // +15.23
+    const T_ANCH_Y = TOP_Y;                     // +0.98
+    // Bottom-left anchor stretches all the way down the left edge to 98.5% of full theater height!
+    const B_ANCH_X = LEFT_X;                    // -1.15
+    const B_ANCH_Y = TOP_Y - SCREEN_H * 0.985;  // -11.825
+    // Grand Diagonal Lower-Right Corner Anchor: stretches ALL THE WAY across the theater to (99.5%, 99.5%)!
+    const LR_X = LEFT_X + SCREEN_W * 0.995;     // +19.745
+    const LR_Y = TOP_Y - SCREEN_H * 0.995;      // -11.955
+    // Two organic catenary arcs meeting cleanly at the Lower-Right Corner Anchor:
+    //   Arc 1 (Top-Right -> Lower-Right): glides neatly past the HUD and sweeps into the bottom-right corner
+    //   Arc 2 (Lower-Right -> Bottom-Left): bows softly along the bottom edge all the way to the left corner
+    const UR_CTRL_X = LEFT_X + SCREEN_W * 0.80; // +15.65 (hugs cleanly left/below top-right HUD)
+    const UR_CTRL_Y = TOP_Y - SCREEN_H * 0.56;  // -6.30
+    const BT_CTRL_X = LEFT_X + SCREEN_W * 0.50; // +9.35  (gentle silk bow along full bottom edge)
+    const BT_CTRL_Y = TOP_Y - SCREEN_H * 0.945; // -11.305
+    this._silkBounds = { leftX: LEFT_X, topY: TOP_Y, lrX: LR_X, lrY: LR_Y, screenW: SCREEN_W, screenH: SCREEN_H };
 
     const evalBridge = (s) => {
-      const inv = 1.0 - s;
-      const b0 = inv * inv * inv;
-      const b1 = 3 * inv * inv * s;
-      const b2 = 3 * inv * s * s;
-      const b3 = s * s * s;
+      if (s <= 0.5) {
+        const u = s * 2.0;
+        const inv = 1.0 - u;
+        return {
+          x: inv * inv * T_ANCH_X + 2 * inv * u * UR_CTRL_X + u * u * LR_X,
+          y: inv * inv * T_ANCH_Y + 2 * inv * u * UR_CTRL_Y + u * u * LR_Y,
+        };
+      }
+      const u = (s - 0.5) * 2.0;
+      const inv = 1.0 - u;
       return {
-        x: b0 * T_ANCH_X + b1 * C1_X + b2 * C2_X + b3 * B_ANCH_X,
-        y: b0 * T_ANCH_Y + b1 * C1_Y + b2 * C2_Y + b3 * B_ANCH_Y,
+        x: inv * inv * LR_X + 2 * inv * u * BT_CTRL_X + u * u * B_ANCH_X,
+        y: inv * inv * LR_Y + 2 * inv * u * BT_CTRL_Y + u * u * B_ANCH_Y,
       };
     };
 
-    // Split outer bridge into 3 sweeping segments so all 3 spiders build & join the full-theater frame together!
+    // Split outer bridge into 3 sweeping segments so all 3 spiders build & join the corner-to-corner frame together!
     const bridgeSamples = [];
-    const bridgeSteps = 48;
+    const bridgeSteps = 54;
     for (let i = 0; i <= bridgeSteps; i++) {
       bridgeSamples.push(evalBridge(i / bridgeSteps));
     }
-    const seg1End = 16; // s = 0.333
-    const seg2End = 32; // s = 0.667
+    const seg1End = 18; // s = 0.333 (upper-right HUD sweep)
+    const seg2End = 36; // s = 0.667 (sweeps right through the Lower-Right Corner anchor at s = 0.5!)
     const bridgeSegTop = bridgeSamples.slice(0, seg1End + 1);
     const bridgeSegMid = bridgeSamples.slice(seg1End, seg2End + 1);
     const bridgeSegBot = bridgeSamples.slice(seg2End).reverse();
@@ -19881,11 +19990,11 @@ export class DreamscapeEngine {
       return bestT < 1e8 ? bestT : 12.0;
     };
 
-    // 21 organic radial spokes: 13 long sweeping theater spokes fanning across the entire body
-    // + 8 tight corner anchor spokes locking the hub cleanly into the top-left corner
+    // 23 organic radial spokes: 15 long sweeping diagonal theater spokes (including the grand -31°
+    // upper-left to lower-right corner spine!) + 8 tight corner anchor spokes locking the hub cleanly
     const rawAnglesDeg = [
-      // Grand full-theater fan (spanning bottom-left -> center -> lower-right -> upper-right)
-      -95, -86, -77, -68, -59, -50, -41, -32, -23, -15, -7, 0, 4,
+      // Grand corner-to-corner full-theater fan (bottom-left -> bottom -> LOWER-RIGHT CORNER -> right -> top-right)
+      -95, -87, -79, -71, -63, -55, -47, -39, -31.2, -24, -17, -10, -4, 1, 4.5,
       // Tight top-left corner anchor spokes (complete 360-deg corner orb hub!)
       26, 58, 90, 120, 141, 168, 200, 234,
     ];
@@ -20017,10 +20126,10 @@ export class DreamscapeEngine {
       builders[b].phase1EndDist = Math.max(builders[b].curTimeDist, 1e-4);
     }
 
-    // ---- PHASE 2: Tight Corner Hub Rings + 17 Monumental Full-Theater Capture Spirals (0.25 -> 1.00) ----
+    // ---- PHASE 2: Tight Corner Hub Rings + 20 Monumental Corner-to-Corner Capture Spirals (0.25 -> 1.00) ----
     const spiralRadii = [
       0.20, 0.40, 0.64, 0.88, // crisp 360-deg corner hub tucked tight into the top-left!
-      1.24, 1.72, 2.30, 2.98, 3.76, 4.64, 5.62, 6.68, 7.82, 9.02, 10.28, 11.58, 12.92, 14.28, 15.66, 17.04, 18.40,
+      1.26, 1.78, 2.40, 3.12, 3.94, 4.86, 5.88, 7.00, 8.20, 9.48, 10.82, 12.20, 13.62, 15.08, 16.56, 18.06, 19.58, 21.10, 22.52,
     ];
 
     let prevRingR = 0.12;
@@ -20286,12 +20395,14 @@ export class DreamscapeEngine {
         uOpacity: { value: 0 },
         uLeftX: { value: LEFT_X },
         uTopY: { value: TOP_Y },
+        uLowerRight: { value: new THREE.Vector2(LR_X, LR_Y) },
       },
       vertexShader: /* glsl */ `
         attribute float aReveal;
         uniform float uTime;
         uniform float uLeftX;
         uniform float uTopY;
+        uniform vec2 uLowerRight;
         varying vec2 vUv;
         varying float vReveal;
         varying vec2 vWorldXY;
@@ -20300,7 +20411,7 @@ export class DreamscapeEngine {
           vUv = uv;
           vReveal = aReveal;
           vec3 p = position;
-          float wallDist = min(abs(p.x - uLeftX), abs(p.y - uTopY));
+          float wallDist = min(min(abs(p.x - uLeftX), abs(p.y - uTopY)), length(p.xy - uLowerRight));
           float flex = smoothstep(0.0, 4.2, wallDist);
           p.x += sin(uTime * 0.54 + p.y * 0.16) * 0.10 * flex;
           p.y += cos(uTime * 0.42 + p.x * 0.14) * 0.075 * flex;
@@ -20397,6 +20508,7 @@ export class DreamscapeEngine {
         uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
         uLeftX: { value: LEFT_X },
         uTopY: { value: TOP_Y },
+        uLowerRight: { value: new THREE.Vector2(LR_X, LR_Y) },
       },
       vertexShader: /* glsl */ `
         attribute float aReveal;
@@ -20407,13 +20519,14 @@ export class DreamscapeEngine {
         uniform float uPixelRatio;
         uniform float uLeftX;
         uniform float uTopY;
+        uniform vec2 uLowerRight;
         varying float vAlpha;
         varying float vHue;
 
         void main() {
           float bead = smoothstep(aReveal, aReveal + 0.045, uBuild);
           vec3 p = position;
-          float wallDist = min(abs(p.x - uLeftX), abs(p.y - uTopY));
+          float wallDist = min(min(abs(p.x - uLeftX), abs(p.y - uTopY)), length(p.xy - uLowerRight));
           float flex = smoothstep(0.0, 4.2, wallDist);
           p.x += sin(uTime * 0.54 + p.y * 0.16) * 0.10 * flex;
           p.y += cos(uTime * 0.42 + p.x * 0.14) * 0.075 * flex;
@@ -23170,16 +23283,25 @@ export class DreamscapeEngine {
       cs.pktGeo.attributes.position.needsUpdate = true;
       cs.pktGeo.attributes.color.needsUpdate = true;
 
-      // Reactive IC Hub Blooms
+      // Reactive IC Hub Blooms (Hero Central CPU breathes steadily + swells on packet surges!)
       for (let i = 0; i < cs.ics.length; i++) {
         const ic = cs.ics[i];
-        const pulse = ic.energy * 0.72 + (0.08 + 0.06 * Math.sin(t * 0.9 + i * 1.7));
-        const sz = (ic.w * 0.72) * Math.min(1.0, pulse + 0.25);
+        const isCpu = ic.kind === 'cpu';
+        const breath = isCpu
+          ? (0.24 + 0.14 * Math.sin(t * 1.15))
+          : (0.08 + 0.06 * Math.sin(t * 0.9 + i * 1.7));
+        const pulse = ic.energy * (isCpu ? 0.85 : 0.72) + breath;
+        const baseSpan = isCpu ? Math.max(ic.w, ic.h) * 0.94 : Math.max(ic.w, ic.h) * 0.68;
+        const sz = baseSpan * Math.min(1.15, pulse + 0.28);
         dummy.position.set(ic.x, ic.y, 0.03);
-        dummy.scale.set(sz, sz, 1.0);
+        dummy.scale.set(
+          ic.kind === 'ram' ? sz * 0.42 : sz,
+          ic.kind === 'slot' ? sz * 0.46 : sz,
+          1.0
+        );
         dummy.updateMatrix();
         this.circuitryGlowMesh.setMatrixAt(glowIdx, dummy.matrix);
-        cs.tmpWorkCol.copy(cs.tmpCopper).lerp(colKey, 0.55).multiplyScalar(pulse * 0.85);
+        cs.tmpWorkCol.copy(cs.tmpCopper).lerp(colKey, isCpu ? 0.72 : 0.55).multiplyScalar(pulse * (isCpu ? 0.96 : 0.84));
         this.circuitryGlowMesh.setColorAt(glowIdx, cs.tmpWorkCol);
         glowIdx++;
       }
@@ -26060,7 +26182,7 @@ export class DreamscapeEngine {
       const webDist = 14.0;
       const visHalfH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5)) * webDist;
       const visHalfW = visHalfH * this.camera.aspect;
-      const { leftX: leftWall, topY: topWall, screenW, screenH } = this._silkBounds;
+      const { leftX: leftWall, topY: topWall, lrX, lrY, screenW, screenH } = this._silkBounds;
       const scaleX = (visHalfW * 2.0) / screenW;
       const scaleY = (visHalfH * 2.0) / screenH;
       const uniS = Math.min(scaleX, scaleY);
@@ -26106,7 +26228,10 @@ export class DreamscapeEngine {
         if (bead <= 0.002) {
           this._silkDewScale.set(0, 0, 0);
         } else {
-          const wallDist = Math.min(Math.abs(dd.x - leftWall), Math.abs(dd.y - topWall));
+          const wallDist = Math.min(
+            Math.min(Math.abs(dd.x - leftWall), Math.abs(dd.y - topWall)),
+            Math.hypot(dd.x - lrX, dd.y - lrY)
+          );
           const flex = THREE.MathUtils.smoothstep(wallDist, 0.0, 4.2);
           const pulse = 1.0 + Math.sin(t * 1.6 + dd.phase) * 0.06;
           const rad = dd.radius * bead * pulse * uniS;
@@ -26145,7 +26270,10 @@ export class DreamscapeEngine {
         const sy = THREE.MathUtils.lerp(pA.y, pB.y, frac);
         const walkDist = THREE.MathUtils.lerp(pA.walkDist, pB.walkDist, frac);
 
-        const sWallDist = Math.min(Math.abs(sx - leftWall), Math.abs(sy - topWall));
+        const sWallDist = Math.min(
+          Math.min(Math.abs(sx - leftWall), Math.abs(sy - topWall)),
+          Math.hypot(sx - lrX, sy - lrY)
+        );
         const sFlex = THREE.MathUtils.smoothstep(sWallDist, 0.0, 4.2);
         const lx = sx + breezeX(sx, sy, sFlex);
         const ly = sy + breezeY(sx, sy, sFlex);
