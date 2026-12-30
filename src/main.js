@@ -181,7 +181,7 @@ syncUnitToggleAria();
  * Current Application Build Version (Updated with every release & feature update)
  * Format: v1.MMDDYYYY.HHmm (Eastern Time — America/New_York)
  */
-export const APP_BUILD_VERSION = 'v1.12292026.2044';
+export const APP_BUILD_VERSION = 'v1.12292026.2128';
 
 function formatBuildStamp() {
   return APP_BUILD_VERSION;
@@ -2232,6 +2232,12 @@ const FALLBACK_LAYER_QUEUES = {
   subject: ['Whales', 'Dolphins', 'Sharks', 'Sunflowers'],
   palette: ['Opaline Glass', 'Obsidian Gold', 'Pelagic Indigo', 'Aurora Veil'],
 };
+const FALLBACK_LAYER_COUNTS = {
+  canvas: 26,
+  atmos: 15,
+  subject: 35,
+  palette: 12,
+};
 
 function clampLayerSec(val, fallback) {
   const n = Math.round(Number(val));
@@ -2610,6 +2616,11 @@ function refreshSecretLayerUI(syncDotPhases = false) {
     updateSliderVisual(key, secretSettings.timings[key]);
     const st = liveStates ? liveStates.find((item) => item.key === key) : null;
     const prevBtn = document.querySelector(`[data-prev-layer="${key}"]`);
+    const countEl = document.querySelector(`[data-layer-count="${key}"]`);
+    if (countEl) {
+      const total = st && Number.isFinite(st.totalCount) ? st.totalCount : FALLBACK_LAYER_COUNTS[key];
+      countEl.textContent = `(${total})`;
+    }
     if (st) {
       renderQueueReadout(key, st.currentName, st.nextName, st.queueNames);
       if (syncDotPhases) {

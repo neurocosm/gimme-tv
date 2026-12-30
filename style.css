@@ -1668,6 +1668,15 @@ body.secret-mode-open .secret-panel {
   white-space: nowrap;
 }
 
+.secret-layer-count {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: rgba(148, 163, 184, 0.86);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .secret-layer-right {
   display: flex;
   align-items: center;
