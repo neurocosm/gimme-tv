@@ -212,6 +212,7 @@ const SHADER_WORLDS = [
   { id: 23, key: 'mainframeBokeh', noun: 'Relay', realm: 'science', aquatic: false },
   { id: 24, key: 'splatterVortex', noun: 'Seasons', isSpectralVortex: true, realm: 'space', aquatic: false },
   { id: 25, key: 'heartVortex', noun: 'Heartflow', isHeartVortex: true, realm: 'abstract', aquatic: false },
+  { id: 26, key: 'paintSplatter', noun: 'Splatter', realm: 'abstract', aquatic: false },
 ];
 
 // Layer 2: Atmosphere — Middle Environmental Layer Keys (0..20)
@@ -491,6 +492,9 @@ const BACKDROP_FRAGMENT_SHADER = `
   uniform vec4 uFocal1;
   uniform vec4 uFocal2;
   uniform float uHudMask;
+  uniform sampler2D uSplatterMap;
+  uniform float uSplatterWallDark;
+  uniform float uSplatterAct;
 
   #define PI 3.14159265359
   #define TAU 6.28318530718
@@ -2455,6 +2459,67 @@ const BACKDROP_FRAGMENT_SHADER = `
     return col * 0.92;
   }
 
+  // ------------------------------------------------------------
+  // Layer 1 World 26: Paint Splatter — Living 3-Act Studio Wall + 3D Wet-Paint Drip Relief
+  // Act 1: Warm Venetian Gallery Plaster + Calm Palette-Matched Paint
+  // Act 2: Moody Twilight Concrete + Pollock Whip-Streaks & Aerosol Mist
+  // Act 3: Midnight Charcoal Slate Wall + Vivid Multi-Color Neon-Gloss Drips
+  // ------------------------------------------------------------
+  vec3 renderPaintSplatter(vec2 uv, vec2 pHorizon, float breathPool, float t) {
+    // 1. Procedural Venetian gallery plaster -> twilight concrete -> obsidian charcoal wall
+    float plasterMacro = fbm2(pHorizon * 1.85 + vec2(3.1, -1.7));
+    float plasterFine = fbm2(pHorizon * 11.5 + vec2(-2.4, 5.2));
+    float trowelStroke = fbm2(vec2(pHorizon.x * 4.2 + plasterMacro * 0.9, pHorizon.y * 1.6));
+    float wallGrain = (plasterMacro - 0.5) * 0.14 + (plasterFine - 0.5) * 0.08 + (trowelStroke - 0.5) * 0.07;
+
+    // Warm gallery studio plaster (Act 1) smoothly transitioning to deep obsidian charcoal slate (Act 3)
+    vec3 palAmbient = palette(0.22 + uColorTime * 0.05) * 0.24;
+    vec3 warmPlaster = vec3(0.25, 0.23, 0.21) + palAmbient * 0.32 + vec3(wallGrain * 0.68);
+    vec3 darkSlate = vec3(0.055, 0.062, 0.078) + palAmbient * 0.22 + vec3(wallGrain * 0.36);
+    vec3 wallCol = mix(warmPlaster, darkSlate, clamp(uSplatterWallDark, 0.0, 1.0));
+
+    // Soft overhead museum gallery spotlight (shifts gently across the wall)
+    vec2 spotPos = vec2(-0.18 + sin(t * 0.08) * 0.14, 0.42 + cos(t * 0.06) * 0.08);
+    float spotDist = length((pHorizon - spotPos) * vec2(0.72, 1.05));
+    float gallerySpot = exp(-spotDist * spotDist * 0.85);
+    wallCol *= (0.72 + 0.44 * gallerySpot + 0.10 * breathPool);
+
+    // 2. Sample live accumulated paint splatter + slow gravity drips texture (RGB = pigment, A = wet thickness)
+    vec4 paint = texture2D(uSplatterMap, uv);
+    float hC = paint.a;
+
+    // Compute raised 3D wet-paint surface normal & drop shadow via finite-difference height taps
+    vec2 tx = vec2(1.45 / 1024.0, 1.45 / 576.0);
+    float hL = texture2D(uSplatterMap, uv - vec2(tx.x, 0.0)).a;
+    float hR = texture2D(uSplatterMap, uv + vec2(tx.x, 0.0)).a;
+    float hD = texture2D(uSplatterMap, uv - vec2(0.0, tx.y)).a;
+    float hU = texture2D(uSplatterMap, uv + vec2(0.0, tx.y)).a;
+    // Soft downward contact shadow cast just beneath thick wet paint edges & teardrop drip beads
+    float shadowTap = texture2D(uSplatterMap, uv + vec2(-tx.x * 1.1, tx.y * 2.1)).a;
+    float dropShadow = clamp((shadowTap - hC) * 1.25, 0.0, 1.0) * (1.0 - smoothstep(0.18, 0.65, hC));
+    wallCol *= (1.0 - dropShadow * 0.46);
+
+    vec3 paintNorm = normalize(vec3((hL - hR) * 3.8, (hD - hU) * 3.8, 0.42));
+    vec3 lightDir = normalize(vec3(-0.36, 0.68, 0.64));
+    vec3 viewDir = vec3(0.0, 0.0, 1.0);
+    vec3 halfVec = normalize(lightDir + viewDir);
+
+    float diff = 0.78 + 0.34 * max(dot(paintNorm, lightDir), 0.0);
+    float wetSpec = pow(max(dot(paintNorm, halfVec), 0.0), 26.0) * smoothstep(0.12, 0.78, hC);
+    float broadSheen = pow(max(dot(paintNorm, halfVec), 0.0), 6.0) * 0.14 * smoothstep(0.10, 0.65, hC);
+
+    // Rich wet acrylic/enamel pigment (un-premultiplied so edges stay crisp & halo-free on light Venetian plaster)
+    vec3 pigment = clamp(paint.rgb / max(paint.a, 0.04), 0.0, 1.0);
+    vec3 paintCol = pigment * diff * (0.94 + 0.14 * uSplatterWallDark);
+    paintCol += vec3(1.0, 0.99, 0.96) * (wetSpec * 0.64 + broadSheen);
+
+    float cover = smoothstep(0.03, 0.34, hC);
+    vec3 finalCol = mix(wallCol, paintCol, cover);
+    // Gentle TV-safe tonal rolloff so Layer 2 Atmospheres & Layer 3 3D Subjects read cleanly above
+    finalCol = finalCol / (1.0 + finalCol * 0.14);
+    return finalCol * 0.94;
+  }
+
   vec3 sampleWorld(float id, vec2 pHorizon, vec2 pRadial, float breathPool, float t) {
     // Radial / organic focal worlds bloom off-center from multiple asynchronous breathing focal spots
     float radialBreath = 0.64 + 0.46 * breathPool;
@@ -2486,7 +2551,8 @@ const BACKDROP_FRAGMENT_SHADER = `
     if (id < 22.5) return renderPeeledPaint(pHorizon, t) * horizonBreath;
     if (id < 23.5) return renderMainframeBokeh(pHorizon, breathPool, t) * (0.86 + 0.22 * breathPool);
     if (id < 24.5) return renderSplatterVortex(pHorizon, breathPool, t) * (0.88 + 0.18 * breathPool);
-    return renderHeartVortex(pHorizon, breathPool, t);
+    if (id < 25.5) return renderHeartVortex(pHorizon, breathPool, t);
+    return renderPaintSplatter(vUv, pHorizon, breathPool, t);
   }
 
   void main() {
@@ -4316,6 +4382,7 @@ export class DreamscapeEngine {
   }
 
   _initBackdrop() {
+    this._initPaintSplatterCanvas();
     const geo = new THREE.PlaneGeometry(2, 2);
     this.backdropMat = new THREE.ShaderMaterial({
       vertexShader: BACKDROP_VERTEX_SHADER,
@@ -4343,12 +4410,511 @@ export class DreamscapeEngine {
         uFocal1: { value: new THREE.Vector4(0.32, -0.45, 0.45, 0.46) },
         uFocal2: { value: new THREE.Vector4(0.95, 0.25, 0.62, 0.58) },
         uHudMask: { value: this.hudMaskFactor },
+        uSplatterMap: { value: this.splatterTex },
+        uSplatterWallDark: { value: 0.0 },
+        uSplatterAct: { value: 0.0 },
       },
     });
     this.backdropMesh = new THREE.Mesh(geo, this.backdropMat);
     this.backdropMesh.frustumCulled = false;
     this.backdropMesh.renderOrder = -100;
     this.scene.add(this.backdropMesh);
+  }
+
+  // ------------------------------------------------------------
+  // Layer 1 World 26: Live 3-Act Paint Splatter & Slow-Drip Studio Canvas
+  // ------------------------------------------------------------
+  _initPaintSplatterCanvas() {
+    const W = 1024;
+    const H = 576;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.premultiplyAlpha = true;
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.needsUpdate = true;
+    this._ownedTextures.push(tex);
+    this.splatterTex = tex;
+
+    const maxDrips = 80;
+    const drips = Array.from({ length: maxDrips }, () => ({
+      active: false,
+      x: 0,
+      y: 0,
+      vy: 24,
+      width: 6,
+      maxLen: 220,
+      traveled: 0,
+      wobbleFreq: 0.03,
+      wobblePhase: 0,
+      color: '#ff3b7a',
+      highlight: '#ff9ec0',
+      splitDone: false,
+    }));
+
+    const vividPalette = [
+      '#06d6f0', // Electric Cyan
+      '#ff2e88', // Vivid Magenta
+      '#ffb703', // Molten Studio Gold
+      '#ff6b2b', // Juicy Tangerine
+      '#3b82f6', // Cobalt Ultramarine
+      '#84cc16', // Acid Lime
+      '#a855f7', // Royal Violet
+      '#f43f5e', // Crimson Rose
+      '#14b8a6', // Verdigris Teal
+      '#fde047', // Cadmium Yellow
+      '#f8fafc', // Titanium White Splash
+    ];
+
+    this.splatterState = {
+      W,
+      H,
+      canvas,
+      ctx,
+      drips,
+      nextDrip: 0,
+      vividPalette,
+      wasActive: false,
+      actClock: 0,
+      spawnTimer: 0,
+      fadeAccum: 0,
+      uploadAccum: 0,
+      dirty: false,
+      tmpCol: new THREE.Color(),
+      tmpHi: new THREE.Color(),
+    };
+
+    // Keep canvas clean on boot; opening throws prime on first active frame once Clock 4 palette is loaded
+    this._resetPaintSplatterWall(false);
+  }
+
+  _pickSplatterColor(actNorm) {
+    const st = this.splatterState;
+    const col = st.tmpCol;
+    const hi = st.tmpHi;
+    const r = Math.random();
+
+    if (actNorm < 0.36) {
+      // Act 1: Coordinated Clock 4 Palette Tubes + Crisp Studio Ivory & Gold
+      if (r < 0.30) {
+        col.copy(this._curKey);
+      } else if (r < 0.58) {
+        col.copy(this._curRim);
+      } else if (r < 0.82) {
+        col.copy(this._curAccent);
+      } else if (r < 0.92) {
+        col.set('#fff5e4');
+      } else {
+        col.set('#fbbf24');
+      }
+      col.offsetHSL((Math.random() - 0.5) * 0.05, 0.14, (Math.random() - 0.5) * 0.08);
+    } else if (actNorm < 0.70) {
+      // Act 2: Vivid Multi-Color Studio Paint with Clock 4 Bias
+      if (r < 0.44) {
+        col.copy(r < 0.16 ? this._curKey : (r < 0.30 ? this._curRim : this._curAccent));
+        col.offsetHSL((Math.random() - 0.5) * 0.08, 0.18, 0.04);
+      } else {
+        const hex = st.vividPalette[Math.floor(Math.random() * st.vividPalette.length)];
+        col.set(hex);
+      }
+    } else {
+      // Act 3: Full Vivid Multi-Color Electric Street-Art Studio Riot!
+      if (r < 0.16) {
+        col.copy(this._curAccent);
+        col.offsetHSL(0, 0.22, 0.06);
+      } else {
+        const hex = st.vividPalette[Math.floor(Math.random() * st.vividPalette.length)];
+        col.set(hex);
+      }
+    }
+
+    hi.copy(col).lerp(this._whiteColor, 0.36);
+    return {
+      fill: `#${col.getHexString()}`,
+      hi: `#${hi.getHexString()}`,
+    };
+  }
+
+  _spawnPaintDrip(x, y, width, maxLen, speed, fill, hi) {
+    const st = this.splatterState;
+    const d = st.drips[st.nextDrip];
+    st.nextDrip = (st.nextDrip + 1) % st.drips.length;
+    d.active = true;
+    d.x = x;
+    d.y = y;
+    d.vy = speed;
+    d.width = width;
+    d.maxLen = maxLen;
+    d.traveled = 0;
+    d.wobbleFreq = 0.022 + Math.random() * 0.032;
+    d.wobblePhase = Math.random() * Math.PI * 2;
+    d.color = fill;
+    d.highlight = hi;
+    d.splitDone = false;
+  }
+
+  _drawBigPaintSplat(actNorm) {
+    const st = this.splatterState;
+    const { ctx, W, H } = st;
+    const { fill, hi } = this._pickSplatterColor(actNorm);
+
+    // Keep throws rich across the entire wall (slight breathing margin at edges)
+    const cx = W * (0.07 + Math.random() * 0.86);
+    const cy = H * (0.08 + Math.random() * 0.66); // Upper/mid wall so gravity drips have runway!
+    const baseR = (22 + Math.random() * 38) * (actNorm > 0.68 ? 1.12 : 1.0);
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = fill;
+
+    // 1. Organic irregular central paint blotch (multi-harmonic lobes)
+    const lobes = 18;
+    const p1 = Math.random() * Math.PI * 2;
+    const p2 = Math.random() * Math.PI * 2;
+    const p3 = Math.random() * Math.PI * 2;
+    ctx.beginPath();
+    for (let i = 0; i <= lobes * 3; i++) {
+      const a = (i / (lobes * 3)) * Math.PI * 2;
+      const rad = baseR * (
+        0.84
+        + 0.22 * Math.sin(a * 3.0 + p1)
+        + 0.14 * Math.cos(a * 5.0 + p2)
+        + 0.09 * Math.sin(a * 9.0 + p3)
+      );
+      const px = cx + Math.cos(a) * rad;
+      const py = cy + Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // 2. Jagged radial splash fingers / tendrils shooting outward with bulbous tips
+    const fingerCount = 8 + Math.floor(Math.random() * 8);
+    for (let f = 0; f < fingerCount; f++) {
+      const ang = (f / fingerCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+      const len = baseR * (0.65 + Math.random() * 1.45);
+      const startW = baseR * (0.14 + Math.random() * 0.14);
+      const tipR = 2.6 + Math.random() * 5.8;
+      const cosA = Math.cos(ang);
+      const sinA = Math.sin(ang);
+      const perpX = -sinA;
+      const perpY = cosA;
+      const tipX = cx + cosA * (baseR * 0.72 + len);
+      const tipY = cy + sinA * (baseR * 0.72 + len);
+      const midX = cx + cosA * (baseR * 0.7 + len * 0.5) + perpX * (Math.random() - 0.5) * 8;
+      const midY = cy + sinA * (baseR * 0.7 + len * 0.5) + perpY * (Math.random() - 0.5) * 8;
+
+      ctx.beginPath();
+      ctx.moveTo(cx + cosA * baseR * 0.5 + perpX * startW, cy + sinA * baseR * 0.5 + perpY * startW);
+      ctx.quadraticCurveTo(midX + perpX * tipR * 0.65, midY + perpY * tipR * 0.65, tipX, tipY);
+      ctx.quadraticCurveTo(midX - perpX * tipR * 0.65, midY - perpY * tipR * 0.65, cx + cosA * baseR * 0.5 - perpX * startW, cy + sinA * baseR * 0.5 - perpY * startW);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(tipX, tipY, tipR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 3. Flung satellite droplets & micro-splashes
+    const dropCount = 14 + Math.floor(Math.random() * 16);
+    for (let d = 0; d < dropCount; d++) {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = baseR * (1.05 + Math.pow(Math.random(), 0.75) * 2.55);
+      const dx = cx + Math.cos(ang) * dist;
+      const dy = cy + Math.sin(ang) * dist;
+      const dr = 1.4 + Math.random() * 6.2;
+      ctx.beginPath();
+      ctx.ellipse(dx, dy, dr * (1.1 + Math.random() * 0.55), dr * 0.82, ang, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Subtle wet center gloss highlight baked lightly into pigment
+    ctx.globalAlpha = 0.24;
+    ctx.fillStyle = hi;
+    ctx.beginPath();
+    ctx.ellipse(cx - baseR * 0.16, cy - baseR * 0.18, baseR * 0.42, baseR * 0.28, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 4. Spawn 3–6 slow gravity drips creeping downward from lower lobes!
+    const dripCount = 3 + Math.floor(Math.random() * 4);
+    for (let k = 0; k < dripCount; k++) {
+      const spread = (k / Math.max(1, dripCount - 1) - 0.5) * 1.35 + (Math.random() - 0.5) * 0.25;
+      const dx = cx + spread * baseR * 0.88;
+      const dy = cy + baseR * (0.45 + Math.random() * 0.38);
+      const dWidth = 3.2 + Math.random() * 6.8;
+      const dMaxLen = 95 + Math.random() * (H - dy + 55);
+      const dSpeed = 14 + Math.random() * 28; // Slow hypnotic syrupy creep!
+      this._spawnPaintDrip(dx, dy, dWidth, dMaxLen, dSpeed, fill, hi);
+    }
+    st.dirty = true;
+  }
+
+  _drawPollockWhip(actNorm) {
+    const st = this.splatterState;
+    const { ctx, W, H } = st;
+    const { fill, hi } = this._pickSplatterColor(actNorm);
+
+    // Gestural sweeping Jackson Pollock flicked brush-whip arc across the wall
+    const x0 = W * (0.05 + Math.random() * 0.90);
+    const y0 = H * (0.08 + Math.random() * 0.68);
+    const angle = (Math.random() - 0.5) * Math.PI * 1.4;
+    const span = 180 + Math.random() * 340;
+    const x3 = THREE.MathUtils.clamp(x0 + Math.cos(angle) * span, 24, W - 24);
+    const y3 = THREE.MathUtils.clamp(y0 + Math.sin(angle) * span * 0.72, 24, H - 48);
+    const x1 = THREE.MathUtils.lerp(x0, x3, 0.33) + (Math.random() - 0.5) * 170;
+    const y1 = THREE.MathUtils.lerp(y0, y3, 0.33) + (Math.random() - 0.5) * 140;
+    const x2 = THREE.MathUtils.lerp(x0, x3, 0.66) + (Math.random() - 0.5) * 170;
+    const y2 = THREE.MathUtils.lerp(y0, y3, 0.66) + (Math.random() - 0.5) * 140;
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = fill;
+    ctx.lineCap = 'round';
+
+    const steps = 38;
+    let prevX = x0;
+    let prevY = y0;
+    const baseThick = 3.0 + Math.random() * 6.5;
+
+    for (let s = 1; s <= steps; s++) {
+      const t = s / steps;
+      const omt = 1.0 - t;
+      const px = omt * omt * omt * x0 + 3 * omt * omt * t * x1 + 3 * omt * t * t * x2 + t * t * t * x3;
+      const py = omt * omt * omt * y0 + 3 * omt * omt * t * y1 + 3 * omt * t * t * y2 + t * t * t * y3;
+
+      // Variable ribbon width: thick pooled globs & taut thin whipped threads!
+      const env = Math.sin(t * Math.PI);
+      const pulse = 0.45 + 0.55 * Math.abs(Math.sin(t * 9.5 + angle));
+      const w = Math.max(1.2, baseThick * (0.25 + 0.95 * env) * pulse);
+
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(prevX, prevY);
+      ctx.lineTo(px, py);
+      ctx.stroke();
+
+      // Occasional pooled glob + fly-off droplets & hanging slender drips
+      if (Math.random() < 0.16 && t > 0.1 && t < 0.9) {
+        const globR = w * (0.75 + Math.random() * 0.75);
+        ctx.beginPath();
+        ctx.arc(px, py, globR, 0, Math.PI * 2);
+        ctx.fill();
+        if (Math.random() < 0.45) {
+          this._spawnPaintDrip(px, py + globR * 0.4, Math.max(2.4, globR * 0.72), 70 + Math.random() * 210, 12 + Math.random() * 22, fill, hi);
+        }
+      }
+      if (Math.random() < 0.32) {
+        const fx = px + (Math.random() - 0.5) * 42;
+        const fy = py + (Math.random() - 0.5) * 42;
+        ctx.beginPath();
+        ctx.arc(fx, fy, 1.0 + Math.random() * 3.0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      prevX = px;
+      prevY = py;
+    }
+    ctx.restore();
+    st.dirty = true;
+  }
+
+  _drawAerosolMist(actNorm) {
+    const st = this.splatterState;
+    const { ctx, W, H } = st;
+    const { fill } = this._pickSplatterColor(actNorm);
+
+    const cx = W * (0.08 + Math.random() * 0.84);
+    const cy = H * (0.10 + Math.random() * 0.78);
+    const spreadX = 48 + Math.random() * 92;
+    const spreadY = 38 + Math.random() * 72;
+    const flecks = 52 + Math.floor(Math.random() * 38);
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = fill;
+    for (let i = 0; i < flecks; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = Math.pow(Math.random(), 0.65);
+      const px = cx + Math.cos(ang) * spreadX * dist;
+      const py = cy + Math.sin(ang) * spreadY * dist;
+      const r = 0.8 + Math.random() * 2.9 * (1.0 - dist * 0.45);
+      ctx.globalAlpha = 0.48 + Math.random() * 0.48;
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    st.dirty = true;
+  }
+
+  _resetPaintSplatterWall(primeOpening = true) {
+    const st = this.splatterState;
+    st.ctx.clearRect(0, 0, st.W, st.H);
+    for (let i = 0; i < st.drips.length; i++) {
+      st.drips[i].active = false;
+    }
+    st.actClock = 0;
+    st.spawnTimer = 0.55;
+    st.fadeAccum = 0;
+    st.uploadAccum = 0;
+    if (primeOpening) {
+      // Seed 4 lush opening studio splatters so the wall is immediately alive on fade-in!
+      for (let i = 0; i < 4; i++) {
+        this._drawBigPaintSplat(0.10);
+      }
+      this._drawAerosolMist(0.12);
+    }
+    st.dirty = true;
+    this.splatterTex.needsUpdate = true;
+  }
+
+  _updatePaintSplatter(safeDt) {
+    const st = this.splatterState;
+    if (!st) return;
+
+    // Track 3-Act studio progression over the Layer 1 cycle duration (loops gracefully on long holds)
+    const cycleDur = Math.max(45.0, this.canvasClock.duration || 137.0);
+    st.actClock += safeDt;
+    const actNorm = (st.actClock % cycleDur) / cycleDur;
+
+    // Smooth wall transformation:
+    // Act 1 (0.00..0.34): Lit Venetian Gallery Plaster (0.0)
+    // Act 2 (0.34..0.68): Moody Twilight Concrete (0.0 -> 0.55)
+    // Act 3 (0.68..0.94): Midnight Charcoal / Obsidian Slate (0.55 -> 1.0)
+    // Wrap tail (0.94..1.00): Gently softens back toward warm plaster if looping!
+    let wallDark = 0.0;
+    if (actNorm < 0.34) {
+      wallDark = THREE.MathUtils.smoothstep(actNorm, 0.20, 0.34) * 0.22;
+    } else if (actNorm < 0.68) {
+      wallDark = 0.22 + THREE.MathUtils.smoothstep(actNorm, 0.34, 0.68) * 0.44;
+    } else if (actNorm < 0.94) {
+      wallDark = 0.66 + THREE.MathUtils.smoothstep(actNorm, 0.68, 0.84) * 0.34;
+    } else {
+      wallDark = 1.0 - THREE.MathUtils.smoothstep(actNorm, 0.94, 1.0);
+    }
+
+    const u = this.backdropMat.uniforms;
+    u.uSplatterWallDark.value = wallDark;
+    u.uSplatterAct.value = actNorm;
+
+    // 1. Spawn new paint throws / Pollock whip streaks / fine aerosol mist according to current Act
+    st.spawnTimer -= safeDt;
+    if (st.spawnTimer <= 0) {
+      const r = Math.random();
+      if (actNorm < 0.36) {
+        // Act 1: Calm & hypnotic studio throws + occasional delicate mist
+        if (r < 0.78) this._drawBigPaintSplat(actNorm);
+        else this._drawAerosolMist(actNorm);
+        st.spawnTimer = 1.65 + Math.random() * 1.25;
+      } else if (actNorm < 0.70) {
+        // Act 2: Kinetic Pollock whip-streaks, lively throws & spray mist!
+        if (r < 0.42) this._drawBigPaintSplat(actNorm);
+        else if (r < 0.78) this._drawPollockWhip(actNorm);
+        else this._drawAerosolMist(actNorm);
+        st.spawnTimer = 0.85 + Math.random() * 0.75;
+      } else {
+        // Act 3: Bold multi-color charcoal-wall finale — juicy throws + electric whips + mist!
+        if (r < 0.48) this._drawBigPaintSplat(actNorm);
+        else if (r < 0.80) this._drawPollockWhip(actNorm);
+        else this._drawAerosolMist(actNorm);
+        st.spawnTimer = 0.92 + Math.random() * 0.78;
+      }
+    }
+
+    // 2. Advance all active slow-dripping gravity paint ribbons & bulbous teardrop tips!
+    const { ctx, H, drips } = st;
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.lineCap = 'round';
+    for (let i = 0; i < drips.length; i++) {
+      const d = drips[i];
+      if (!d.active) continue;
+      const frac = d.traveled / Math.max(1, d.maxLen);
+      if (frac >= 1.0 || d.y > H + 16) {
+        d.active = false;
+        continue;
+      }
+      // Syrupy viscous deceleration as the drip exhausts its paint volume
+      const speedNow = d.vy * (0.28 + 0.72 * Math.pow(1.0 - frac, 0.75));
+      const dy = speedNow * safeDt;
+      const dx = Math.sin(d.y * d.wobbleFreq + d.wobblePhase) * 0.35 * dy;
+      const nx = d.x + dx;
+      const ny = d.y + dy;
+
+      // Tapered vertical paint trail
+      const trailW = Math.max(1.5, d.width * (1.0 - frac * 0.45));
+      ctx.strokeStyle = d.color;
+      ctx.lineWidth = trailW;
+      ctx.beginPath();
+      ctx.moveTo(d.x, d.y);
+      ctx.lineTo(nx, ny);
+      ctx.stroke();
+
+      // Glossy bulbous teardrop bead gathering at the leading drip tip
+      const beadR = trailW * (0.64 + 0.14 * Math.sin(frac * Math.PI));
+      ctx.fillStyle = d.color;
+      ctx.beginPath();
+      ctx.ellipse(nx, ny + beadR * 0.22, beadR * 0.92, beadR * 1.18, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle glossy highlight dot on the bead crown
+      ctx.fillStyle = d.highlight;
+      ctx.globalAlpha = 0.36;
+      ctx.beginPath();
+      ctx.arc(nx - beadR * 0.22, ny - beadR * 0.15, Math.max(0.7, beadR * 0.32), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1.0;
+
+      // Occasional organic mini-drip fork on thick paint streams
+      if (!d.splitDone && frac > 0.25 && frac < 0.55 && d.width > 5.2 && Math.random() < 0.008) {
+        d.splitDone = true;
+        this._spawnPaintDrip(
+          nx + (Math.random() < 0.5 ? -1 : 1) * d.width * 0.75,
+          ny,
+          d.width * 0.58,
+          d.maxLen * 0.52,
+          d.vy * 0.78,
+          d.color,
+          d.highlight
+        );
+      }
+
+      d.x = nx;
+      d.y = ny;
+      d.traveled += dy;
+      st.dirty = true;
+    }
+    ctx.restore();
+
+    // 3. Gentle anti-mud patina aging: softly dry/weather oldest paint layers so fresh splashes always gleam!
+    st.fadeAccum += safeDt;
+    if (st.fadeAccum >= 0.75) {
+      st.fadeAccum = 0;
+      ctx.save();
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.016)';
+      ctx.fillRect(0, 0, st.W, st.H);
+      ctx.restore();
+      st.dirty = true;
+    }
+
+    // 4. Throttle GPU texture upload cleanly to 30Hz (zero wasted bandwidth on Smart TVs!)
+    st.uploadAccum += safeDt;
+    if (st.dirty && st.uploadAccum >= 1.0 / 30.0) {
+      st.uploadAccum = 0;
+      st.dirty = false;
+      this.splatterTex.needsUpdate = true;
+    }
   }
 
   // ============================================================
@@ -23933,6 +24499,21 @@ export class DreamscapeEngine {
     u.uFocal0.value.set(this.bgFocals[0].x, this.bgFocals[0].y, this.bgFocals[0].breath, this.bgFocals[0].falloff);
     u.uFocal1.value.set(this.bgFocals[1].x, this.bgFocals[1].y, this.bgFocals[1].breath, this.bgFocals[1].falloff);
     u.uFocal2.value.set(this.bgFocals[2].x, this.bgFocals[2].y, this.bgFocals[2].breath, this.bgFocals[2].falloff);
+
+    // Tick live Layer 1 World 26 (Paint Splatter) canvas ONLY when active or crossfading in/out
+    const splatterActive = (
+      this.canvasClock.current.shader === 26 ||
+      (smoothCanvas > 0.004 && this.canvasClock.next.shader === 26)
+    );
+    if (splatterActive) {
+      if (this.splatterState && !this.splatterState.wasActive) {
+        this._resetPaintSplatterWall(true);
+        this.splatterState.wasActive = true;
+      }
+      this._updatePaintSplatter(safeDt);
+    } else if (this.splatterState && this.splatterState.wasActive) {
+      this.splatterState.wasActive = false;
+    }
 
     // Smoothly transition between TV HUD-offset framing and full-frame centered 16:9 broadcast framing
     const targetHudMask = this.fullFrameMode ? 0.0 : 1.0;
