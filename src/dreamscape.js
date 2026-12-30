@@ -214,10 +214,11 @@ const SHADER_WORLDS = [
   { id: 25, key: 'heartVortex', noun: 'Heartflow', isHeartVortex: true, realm: 'abstract', aquatic: false },
 ];
 
-// Layer 2: Atmosphere — Middle Environmental Layer Keys (0..14)
+// Layer 2: Atmosphere — Middle Environmental Layer Keys (0..20)
 const ATMOS_TYPES = [
   'stars', 'underwater', 'forest', 'snow', 'rain', 'embers',
   'comets', 'mist', 'pollen', 'glyphDust', 'goldLeaf', 'pondRipples', 'globeGrid', 'glyphCascade', 'circuitry',
+  'sakura', 'fireflies', 'soapBubbles', 'lensBokeh', 'constellationThreads', 'astrolabeRings',
 ];
 
 const ATMOS_LABELS = {
@@ -236,6 +237,12 @@ const ATMOS_LABELS = {
   globeGrid: 'Globe Grid',
   glyphCascade: 'Glyph Cascade',
   circuitry: 'Circuitry',
+  sakura: 'Sakura Petals',
+  fireflies: 'Firefly Meadow',
+  soapBubbles: 'Soap Bubbles',
+  lensBokeh: 'Lens Bokeh',
+  constellationThreads: 'Constellation Threads',
+  astrolabeRings: 'Astrolabe Rings',
 };
 
 // Layer 3: Subjects — Top Interchangeable Translucent 3D Elements (0..23)
@@ -3959,6 +3966,12 @@ export class DreamscapeEngine {
       globeGrid: 0,
       glyphCascade: 0,
       circuitry: 0,
+      sakura: 0,
+      fireflies: 0,
+      soapBubbles: 0,
+      lensBokeh: 0,
+      constellationThreads: 0,
+      astrolabeRings: 0,
     };
     this.atmosWeights[this.atmosClock.current] = 1.0;
     this.warpClock = Math.random() * 110;
@@ -3967,7 +3980,7 @@ export class DreamscapeEngine {
     this._initScene();
     this._initBackdrop();
 
-    // Layer 2: 15 Modular Atmospheric Middle Layers
+    // Layer 2: 21 Modular Atmospheric Middle Layers
     this._initWarpStarfield();
     this._initUnderwaterFX();
     this._initForestFX();
@@ -3983,6 +3996,12 @@ export class DreamscapeEngine {
     this._initGlobeGridFX();
     this._initGlyphCascadeFX();
     this._initCircuitryFX();
+    this._initSakuraFX();
+    this._initFirefliesFX();
+    this._initSoapBubblesFX();
+    this._initLensBokehFX();
+    this._initConstellationThreadsFX();
+    this._initAstrolabeRingsFX();
 
     // Layer 3: 22 Active 3D Top Subjects (+ world 5 Open Vista = 23 cards)
     this._initSacredTunnel();
@@ -6994,6 +7013,879 @@ export class DreamscapeEngine {
 
     this.circuitryGroup.visible = false;
     this.scene.add(this.circuitryGroup);
+  }
+
+  // ------------------------------------------------------------
+  // Layer 2 Atmosphere 16: Sakura Petals (curved 3D notched cherry blossoms fluttering on gusts)
+  // ------------------------------------------------------------
+  _initSakuraFX() {
+    this.sakuraGroup = new THREE.Group();
+    const count = 115;
+
+    // Sculpt a realistic curved, V-notched 3D cherry-blossom petal
+    const geo = new THREE.PlaneGeometry(0.42, 0.52, 8, 10);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const u = x / 0.42 + 0.5; // 0..1 across width
+      const v = y / 0.52 + 0.5; // 0 = base, 1 = notched tip
+      const widthEnv = Math.pow(Math.sin(Math.pow(THREE.MathUtils.clamp(v, 0, 1), 0.72) * Math.PI), 0.85);
+      const sx = x * (0.14 + 0.92 * widthEnv);
+      // Iconic sakura V-notch at tip center
+      const centerDist = Math.abs(u - 0.5) * 2.0;
+      const notch = Math.exp(-centerDist * centerDist * 14.0) * THREE.MathUtils.smoothstep(v, 0.70, 1.0) * 0.105;
+      const sy = y - notch;
+      // Gentle 3D spoon-cup curvature so tumbling petals catch directional highlights
+      const cupZ = Math.sin(v * Math.PI) * 0.052 - centerDist * centerDist * 0.042 + (u - 0.5) * (v - 0.5) * 0.045;
+      pos.setXYZ(i, sx, sy, cupZ);
+    }
+    geo.computeVertexNormals();
+
+    // Delicate painted cherry-blossom petal texture (blush rose base -> snow-ivory rim + soft veins)
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createLinearGradient(64, 128, 64, 0);
+    grad.addColorStop(0.0, '#f472b6');
+    grad.addColorStop(0.28, '#fbcfe8');
+    grad.addColorStop(0.72, '#ffeaf3');
+    grad.addColorStop(1.0, '#fff7fb');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+
+    ctx.strokeStyle = 'rgba(244, 114, 182, 0.24)';
+    ctx.lineWidth = 1.6;
+    for (let v = -3; v <= 3; v++) {
+      ctx.beginPath();
+      ctx.moveTo(64, 128);
+      ctx.quadraticCurveTo(64 + v * 10, 68, 64 + v * 19, 8);
+      ctx.stroke();
+    }
+
+    const sakuraTex = new THREE.CanvasTexture(canvas);
+    sakuraTex.colorSpace = THREE.SRGBColorSpace;
+    sakuraTex.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+    sakuraTex.needsUpdate = true;
+    this._ownedTextures.push(sakuraTex);
+
+    this.sakuraMat = new THREE.MeshStandardMaterial({
+      map: sakuraTex,
+      color: new THREE.Color('#fff1f5'),
+      emissive: new THREE.Color('#f9a8d4'),
+      emissiveIntensity: 0.32,
+      roughness: 0.48,
+      metalness: 0.04,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+
+    this.sakuraMesh = new THREE.InstancedMesh(geo, this.sakuraMat, count);
+    this.sakuraMesh.frustumCulled = false;
+
+    const paletteSwatches = [
+      new THREE.Color('#ffe4ef'),
+      new THREE.Color('#fff5f8'),
+      new THREE.Color('#fbcfe8'),
+      new THREE.Color('#fce7f3'),
+      new THREE.Color('#f9a8d4'),
+    ];
+    this.sakuraData = [];
+    for (let i = 0; i < count; i++) {
+      this.sakuraMesh.setColorAt(i, paletteSwatches[i % paletteSwatches.length]);
+      this.sakuraData.push({
+        x: (Math.random() - 0.5) * 36.0,
+        y: (Math.random() - 0.5) * 21.0,
+        z: -15.5 + Math.random() * 13.0,
+        vx: 0.72 + Math.random() * 0.95,
+        vy: -(0.52 + Math.random() * 0.68),
+        scale: 0.48 + Math.random() * 0.82,
+        rx: Math.random() * Math.PI * 2,
+        ry: Math.random() * Math.PI * 2,
+        rz: Math.random() * Math.PI * 2,
+        vrx: (Math.random() - 0.5) * 1.45,
+        vry: (Math.random() - 0.5) * 1.75,
+        vrz: (Math.random() - 0.5) * 1.15,
+        phase: Math.random() * Math.PI * 2,
+        swayFreq: 0.48 + Math.random() * 0.75,
+        swayAmp: 0.65 + Math.random() * 1.15,
+      });
+    }
+    this.sakuraMesh.instanceColor.needsUpdate = true;
+    this.sakuraBaseColor = new THREE.Color('#fff1f5');
+    this.sakuraEmissiveBase = new THREE.Color('#f9a8d4');
+
+    this.sakuraGroup.add(this.sakuraMesh);
+    this.sakuraGroup.visible = false;
+    this.scene.add(this.sakuraGroup);
+  }
+
+  // ------------------------------------------------------------
+  // Layer 2 Atmosphere 17: Firefly Meadow (bioluminescent fireflies + soft lagging afterglow wisps)
+  // ------------------------------------------------------------
+  _initFirefliesFX() {
+    this.firefliesGroup = new THREE.Group();
+    const fireflyCount = 88;
+    const trailNodes = 5; // 1 core + 4 softly fading lagging afterglow motes
+    const totalPts = fireflyCount * trailNodes;
+
+    const positions = new Float32Array(totalPts * 3);
+    const aAnchor = new Float32Array(totalPts * 3);
+    const aOrbit = new Float32Array(totalPts * 3);
+    const aFreq = new Float32Array(totalPts * 4);
+    const aMeta = new Float32Array(totalPts * 3);
+
+    for (let i = 0; i < fireflyCount; i++) {
+      // Richer density in lower & mid meadow, with gentle strays drifting upward
+      const biasY = Math.pow(Math.random(), 1.35);
+      const ax = (Math.random() - 0.5) * 32.0;
+      const ay = THREE.MathUtils.lerp(-8.2, 6.8, biasY);
+      const az = -15.2 + Math.random() * 11.2;
+
+      const ox = 0.85 + Math.random() * 2.15;
+      const oy = 0.55 + Math.random() * 1.55;
+      const oz = 0.45 + Math.random() * 1.20;
+
+      const fx = 0.14 + Math.random() * 0.24;
+      const fy = 0.18 + Math.random() * 0.30;
+      const pulseFreq = 0.11 + Math.random() * 0.15; // Slow organic 4.5–9s breath cycle
+      const pulsePhase = Math.random();
+      const baseSize = 0.62 + Math.random() * 0.72;
+      const colorMix = Math.random();
+
+      for (let tIdx = 0; tIdx < trailNodes; tIdx++) {
+        const idx = i * trailNodes + tIdx;
+        positions[idx * 3] = ax;
+        positions[idx * 3 + 1] = ay;
+        positions[idx * 3 + 2] = az;
+
+        aAnchor[idx * 3] = ax;
+        aAnchor[idx * 3 + 1] = ay;
+        aAnchor[idx * 3 + 2] = az;
+
+        aOrbit[idx * 3] = ox;
+        aOrbit[idx * 3 + 1] = oy;
+        aOrbit[idx * 3 + 2] = oz;
+
+        aFreq[idx * 4] = fx;
+        aFreq[idx * 4 + 1] = fy;
+        aFreq[idx * 4 + 2] = pulseFreq;
+        aFreq[idx * 4 + 3] = pulsePhase;
+
+        aMeta[idx * 3] = baseSize;
+        aMeta[idx * 3 + 1] = tIdx;
+        aMeta[idx * 3 + 2] = colorMix;
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('aAnchor', new THREE.BufferAttribute(aAnchor, 3));
+    geo.setAttribute('aOrbit', new THREE.BufferAttribute(aOrbit, 3));
+    geo.setAttribute('aFreq', new THREE.BufferAttribute(aFreq, 4));
+    geo.setAttribute('aMeta', new THREE.BufferAttribute(aMeta, 3));
+
+    this.firefliesMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 0 },
+        uStageScaleX: { value: 1.0 },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+        uColorKey: { value: new THREE.Color('#fde047') },
+        uColorAccent: { value: new THREE.Color('#a3e635') },
+      },
+      vertexShader: `
+        attribute vec3 aAnchor;
+        attribute vec3 aOrbit;
+        attribute vec4 aFreq;
+        attribute vec3 aMeta;
+        uniform float uTime;
+        uniform float uStageScaleX;
+        uniform float uPixelRatio;
+        varying float vGlow;
+        varying float vTrail;
+        varying float vColorMix;
+
+        void main() {
+          float trailIdx = aMeta.y;
+          float tLag = uTime - trailIdx * 0.088;
+          float p0 = aFreq.w * 6.2831853;
+
+          vec3 p = aAnchor;
+          p.x += sin(tLag * aFreq.x + p0) * aOrbit.x + cos(tLag * aFreq.x * 0.53 + p0 * 1.4) * (aOrbit.x * 0.45);
+          p.y += sin(tLag * aFreq.y * 1.45 + p0 * 1.2) * aOrbit.y + cos(tLag * aFreq.y * 0.62 + p0) * (aOrbit.y * 0.42);
+          p.z += cos(tLag * (aFreq.x * 0.82) + p0 * 0.7) * aOrbit.z;
+          p.x *= uStageScaleX;
+
+          // Organic asymmetric firefly flash: quick warm swell, soft lingering glow, restful dark glide
+          float cyc = fract(tLag * aFreq.z + aFreq.w);
+          float flash = smoothstep(0.0, 0.11, cyc) * (1.0 - smoothstep(0.18, 0.58, cyc));
+          float heartbeat = 0.055 + 0.945 * pow(flash, 1.35);
+
+          float trailFrac = trailIdx / 4.0;
+          float trailFade = trailIdx < 0.5 ? 1.0 : (0.40 * pow(1.0 - trailFrac, 1.75));
+          vGlow = heartbeat * trailFade;
+          vTrail = trailFrac;
+          vColorMix = aMeta.z;
+
+          vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+          float dist = max(2.5, -mvPosition.z);
+          float sizeScale = mix(0.68, 1.22, heartbeat) * mix(1.0, 0.42, trailFrac);
+          gl_PointSize = clamp(aMeta.x * sizeScale * (265.0 / dist) * uPixelRatio, 2.0, 86.0);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float uOpacity;
+        uniform vec3 uColorKey;
+        uniform vec3 uColorAccent;
+        varying float vGlow;
+        varying float vTrail;
+        varying float vColorMix;
+
+        void main() {
+          vec2 uv = gl_PointCoord - 0.5;
+          float r2 = dot(uv, uv);
+          if (r2 > 0.25) discard;
+
+          float core = exp(-r2 * 44.0);
+          float aura = exp(-r2 * 10.5);
+          // Warm firefly chartreuse-gold & amber harmonized gently with active palette
+          vec3 fireflyGold = vec3(1.0, 0.90, 0.36);
+          vec3 fireflyLime = vec3(0.76, 1.0, 0.38);
+          vec3 baseTone = mix(fireflyGold, fireflyLime, vColorMix);
+          vec3 col = mix(baseTone, mix(uColorKey, uColorAccent, vColorMix), 0.28);
+          vec3 finalCol = mix(col, vec3(1.0, 0.99, 0.92), core * (1.0 - vTrail * 0.7));
+
+          float alpha = (core * 0.95 + aura * 0.62) * vGlow * uOpacity;
+          if (alpha < 0.004) discard;
+          gl_FragColor = vec4(finalCol, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+
+    this.firefliesPoints = new THREE.Points(geo, this.firefliesMat);
+    this.firefliesPoints.frustumCulled = false;
+    this.firefliesGroup.add(this.firefliesPoints);
+    this.firefliesGroup.visible = false;
+    this.scene.add(this.firefliesGroup);
+  }
+
+  // ------------------------------------------------------------
+  // Layer 2 Atmosphere 18: Iridescent Soap Bubbles (thin-film rainbow spheres + pop mist rings)
+  // ------------------------------------------------------------
+  _initSoapBubblesFX() {
+    this.soapBubblesGroup = new THREE.Group();
+    const count = 44;
+
+    const sphereGeo = new THREE.SphereGeometry(1.0, 28, 22);
+    const aPhase = new Float32Array(count);
+    const aTint = new Float32Array(count);
+    this.soapBubblesData = [];
+
+    for (let i = 0; i < count; i++) {
+      aPhase[i] = Math.random() * Math.PI * 2;
+      aTint[i] = Math.random();
+      this.soapBubblesData.push({
+        x: (Math.random() - 0.5) * 32.0,
+        y: (Math.random() - 0.5) * 20.0,
+        z: -15.0 + Math.random() * 11.5,
+        radius: 0.30 + Math.random() * 0.78,
+        vy: 0.42 + Math.random() * 0.62,
+        driftFreq: 0.32 + Math.random() * 0.48,
+        driftAmp: 0.55 + Math.random() * 1.15,
+        phase: aPhase[i],
+        popY: 3.5 + Math.random() * 7.2, // Natural upper-sky pop height
+        canPop: Math.random() < 0.48,
+        respawnWait: 0,
+      });
+    }
+    sphereGeo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(aPhase, 1));
+    sphereGeo.setAttribute('aTint', new THREE.InstancedBufferAttribute(aTint, 1));
+
+    this.soapBubblesMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 0 },
+        uColorKey: { value: new THREE.Color('#7dd3fc') },
+        uColorRim: { value: new THREE.Color('#f472b6') },
+      },
+      vertexShader: `
+        attribute float aPhase;
+        attribute float aTint;
+        uniform float uTime;
+        varying vec3 vNormalView;
+        varying vec3 vViewPos;
+        varying vec3 vLocalPos;
+        varying float vPhase;
+        varying float vTint;
+
+        void main() {
+          vec3 pos = position;
+          // Gentle volume-preserving liquid soap film wobble
+          float w1 = sin(uTime * 2.15 + aPhase + pos.y * 2.6) * 0.046;
+          float w2 = cos(uTime * 1.65 + aPhase * 1.7 + pos.x * 2.4) * 0.038;
+          pos.x *= 1.0 + w1;
+          pos.y *= 1.0 - w1 * 0.62 + w2;
+          pos.z *= 1.0 - w2 * 0.58;
+
+          vec3 nrm = normalize(normal);
+          #ifdef USE_INSTANCING
+            vec4 worldPos = modelMatrix * instanceMatrix * vec4(pos, 1.0);
+            vec4 mvPos = viewMatrix * worldPos;
+            vNormalView = normalize(mat3(viewMatrix) * mat3(modelMatrix) * mat3(instanceMatrix) * nrm);
+          #else
+            vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
+            vNormalView = normalize(normalMatrix * nrm);
+          #endif
+
+          vViewPos = mvPos.xyz;
+          vLocalPos = pos;
+          vPhase = aPhase;
+          vTint = aTint;
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uOpacity;
+        uniform vec3 uColorKey;
+        uniform vec3 uColorRim;
+        varying vec3 vNormalView;
+        varying vec3 vViewPos;
+        varying vec3 vLocalPos;
+        varying float vPhase;
+        varying float vTint;
+
+        void main() {
+          vec3 N = normalize(vNormalView);
+          vec3 V = normalize(-vViewPos);
+          float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
+          float fresnel = pow(1.0 - ndv, 2.25);
+
+          // Swirling thin-film rainbow interference
+          float film = ndv * 5.8
+            + sin(vLocalPos.y * 3.8 + uTime * 0.72 + vPhase) * 1.15
+            + cos(vLocalPos.x * 3.2 - uTime * 0.56 + vPhase * 1.3) * 0.78
+            + vTint * 6.2831853;
+          vec3 rainbow = 0.54 + 0.46 * cos(film + vec3(0.0, 2.094, 4.188));
+          vec3 paletteWash = mix(uColorRim, uColorKey, 0.5 + 0.5 * sin(vLocalPos.y * 2.0 + vPhase));
+          vec3 soapCol = mix(rainbow, paletteWash, 0.24);
+
+          // Twin curved glossy sky-window specular highlights
+          vec3 L1 = normalize(vec3(-0.52, 0.72, 0.65));
+          vec3 H1 = normalize(L1 + V);
+          float spec1 = pow(max(dot(N, H1), 0.0), 54.0);
+          float softGlint = pow(max(dot(N, H1), 0.0), 10.0) * 0.22;
+
+          vec3 L2 = normalize(vec3(0.56, -0.46, 0.58));
+          vec3 H2 = normalize(L2 + V);
+          float spec2 = pow(max(dot(N, H2), 0.0), 32.0) * 0.55;
+
+          vec3 col = soapCol * (0.35 + fresnel * 1.05) + vec3(1.0, 0.99, 1.0) * (spec1 * 1.25 + softGlint + spec2);
+          float alpha = uOpacity * clamp(0.032 + fresnel * 0.62 + spec1 * 0.78 + spec2 * 0.36 + softGlint * 0.22, 0.0, 0.88);
+          if (alpha < 0.004) discard;
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.FrontSide,
+    });
+
+    this.soapBubblesMesh = new THREE.InstancedMesh(sphereGeo, this.soapBubblesMat, count);
+    this.soapBubblesMesh.frustumCulled = false;
+    this.soapBubblesGroup.add(this.soapBubblesMesh);
+
+    // Lightweight pop sparkle-mist ring pool (8 concurrent bursts x 14 mist droplets)
+    const burstSlots = 8;
+    const dropletsPerBurst = 14;
+    const popPts = burstSlots * dropletsPerBurst;
+    const popPos = new Float32Array(popPts * 3);
+    const popAlpha = new Float32Array(popPts);
+    const popGeo = new THREE.BufferGeometry();
+    popGeo.setAttribute('position', new THREE.BufferAttribute(popPos, 3));
+    popGeo.setAttribute('aAlpha', new THREE.BufferAttribute(popAlpha, 1));
+
+    this.soapPopMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uOpacity: { value: 0 },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+        uColor: { value: new THREE.Color('#e0f2fe') },
+      },
+      vertexShader: `
+        attribute float aAlpha;
+        uniform float uPixelRatio;
+        varying float vAlpha;
+        void main() {
+          vAlpha = aAlpha;
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          float dist = max(2.5, -mvPos.z);
+          gl_PointSize = clamp((105.0 / dist) * uPixelRatio * (0.45 + 0.75 * aAlpha), 1.5, 22.0);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform float uOpacity;
+        uniform vec3 uColor;
+        varying float vAlpha;
+        void main() {
+          if (vAlpha <= 0.005) discard;
+          vec2 uv = gl_PointCoord - 0.5;
+          float r2 = dot(uv, uv);
+          if (r2 > 0.25) discard;
+          float g = exp(-r2 * 24.0);
+          gl_FragColor = vec4(mix(uColor, vec3(1.0), g * 0.65), g * vAlpha * uOpacity * 0.85);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+
+    this.soapPopPoints = new THREE.Points(popGeo, this.soapPopMat);
+    this.soapPopPoints.frustumCulled = false;
+    this.soapBubblesGroup.add(this.soapPopPoints);
+
+    this.soapPopState = {
+      slots: Array.from({ length: burstSlots }, () => ({
+        active: false, age: 0, dur: 0.65, x: 0, y: 0, z: -8, radius: 0.5, rot: 0,
+      })),
+      dropletsPerBurst,
+      geo: popGeo,
+      pos: popPos,
+      alpha: popAlpha,
+      nextSlot: 0,
+    };
+
+    this.soapBubblesGroup.visible = false;
+    this.scene.add(this.soapBubblesGroup);
+  }
+
+  // ------------------------------------------------------------
+  // Layer 2 Atmosphere 19: Dreamy Lens Bokeh (soft circular & hexagonal vintage cinema orbs)
+  // ------------------------------------------------------------
+  _initLensBokehFX() {
+    this.lensBokehGroup = new THREE.Group();
+    const count = 54;
+
+    const quadGeo = new THREE.PlaneGeometry(1.0, 1.0);
+    const aSeed = new Float32Array(count);
+    const aShapeMix = new Float32Array(count);
+    const aColorRole = new Float32Array(count);
+    this.lensBokehData = [];
+
+    for (let i = 0; i < count; i++) {
+      const seed = Math.random();
+      aSeed[i] = seed;
+      aShapeMix[i] = Math.random() < 0.45 ? (0.45 + Math.random() * 0.55) : 0.0; // Mix of pure circular & soft 6-blade aperture
+      aColorRole[i] = Math.random();
+
+      // Depth-stratified cinema bokeh: far huge creamy orbs + mid glowing orbs
+      const z = -17.0 + Math.random() * 11.2;
+      const depthNorm = (z + 17.0) / 11.2; // 0 = far, 1 = nearer
+      const size = THREE.MathUtils.lerp(4.4, 1.55, depthNorm) * (0.72 + Math.random() * 0.58);
+
+      this.lensBokehData.push({
+        x: (Math.random() - 0.5) * 38.0,
+        y: (Math.random() - 0.5) * 22.0,
+        z,
+        size,
+        vx: (Math.random() - 0.5) * 0.28 + 0.08,
+        vy: 0.08 + Math.random() * 0.22,
+        phase: seed * Math.PI * 2,
+        swayFreq: 0.14 + Math.random() * 0.22,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.08,
+      });
+    }
+    quadGeo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(aSeed, 1));
+    quadGeo.setAttribute('aShapeMix', new THREE.InstancedBufferAttribute(aShapeMix, 1));
+    quadGeo.setAttribute('aColorRole', new THREE.InstancedBufferAttribute(aColorRole, 1));
+
+    this.lensBokehMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 0 },
+        uColorKey: { value: new THREE.Color('#fde68a') },
+        uColorRim: { value: new THREE.Color('#7dd3fc') },
+        uColorAccent: { value: new THREE.Color('#f472b6') },
+      },
+      vertexShader: `
+        attribute float aSeed;
+        attribute float aShapeMix;
+        attribute float aColorRole;
+        varying vec2 vUv;
+        varying float vSeed;
+        varying float vShapeMix;
+        varying float vColorRole;
+
+        void main() {
+          vUv = uv;
+          vSeed = aSeed;
+          vShapeMix = aShapeMix;
+          vColorRole = aColorRole;
+          #ifdef USE_INSTANCING
+            gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          #else
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          #endif
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uOpacity;
+        uniform vec3 uColorKey;
+        uniform vec3 uColorRim;
+        uniform vec3 uColorAccent;
+        varying vec2 vUv;
+        varying float vSeed;
+        varying float vShapeMix;
+        varying float vColorRole;
+
+        void main() {
+          vec2 p = (vUv - 0.5) * 2.0;
+          float rCirc = length(p);
+          vec2 q = abs(p);
+          float rHex = max(q.x * 0.8660254 + q.y * 0.5, q.y) * 1.06;
+          float r = mix(rCirc, rHex, vShapeMix * 0.62);
+          if (r > 1.08) discard;
+
+          // Authentic vintage cinema optical bokeh: creamy soft disc + spherical-aberration bright rim + soft outer veil
+          float disc = 1.0 - smoothstep(0.68, 0.96, r);
+          float rimRing = exp(-pow((r - 0.78) * 6.8, 2.0)) * 0.44;
+          float outerVeil = exp(-r * r * 3.1) * 0.24;
+          float breath = 0.62 + 0.38 * sin(uTime * (0.32 + vSeed * 0.34) + vSeed * 6.2831853);
+
+          // Rich palette-harmonized bokeh tint with subtle warm/cool chromatic rim shift
+          vec3 colA = mix(uColorKey, uColorRim, smoothstep(0.0, 0.65, vColorRole));
+          vec3 baseCol = mix(colA, uColorAccent, smoothstep(0.55, 1.0, vColorRole));
+          vec3 pearlCol = mix(baseCol, vec3(1.0, 0.97, 0.93), 0.26);
+          vec3 rimCol = mix(uColorRim, uColorKey, fract(vSeed * 3.7));
+          vec3 finalCol = mix(pearlCol, rimCol, rimRing * 0.65);
+
+          float intensity = (disc * 0.34 + rimRing + outerVeil) * breath;
+          float alpha = intensity * uOpacity * 0.25;
+          if (alpha < 0.003) discard;
+          gl_FragColor = vec4(finalCol, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+
+    this.lensBokehMesh = new THREE.InstancedMesh(quadGeo, this.lensBokehMat, count);
+    this.lensBokehMesh.frustumCulled = false;
+    this.lensBokehGroup.add(this.lensBokehMesh);
+    this.lensBokehGroup.visible = false;
+    this.scene.add(this.lensBokehGroup);
+  }
+
+  // ------------------------------------------------------------
+  // Layer 2 Atmosphere 20: Constellation Threads (drifting star nodes weaving dynamic light webs)
+  // ------------------------------------------------------------
+  _initConstellationThreadsFX() {
+    this.constellationThreadsGroup = new THREE.Group();
+    const nodeCount = 58;
+    const maxLinks = 260;
+
+    const nodes = [];
+    const nodePos = new Float32Array(nodeCount * 3);
+    const nodeDeg = new Float32Array(nodeCount);
+    const nodePhase = new Float32Array(nodeCount);
+
+    for (let i = 0; i < nodeCount; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 0.24 + Math.random() * 0.38;
+      const x = (Math.random() - 0.5) * 34.0;
+      const y = (Math.random() - 0.5) * 19.5;
+      const z = -14.2 + Math.random() * 4.2;
+      nodes.push({
+        x, y, z,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        phase: Math.random() * Math.PI * 2,
+      });
+      nodePos[i * 3] = x;
+      nodePos[i * 3 + 1] = y;
+      nodePos[i * 3 + 2] = z;
+      nodeDeg[i] = 0;
+      nodePhase[i] = nodes[i].phase;
+    }
+
+    // Dynamic gossamer thread line segments (zero-GC pre-allocated buffers)
+    const linePos = new Float32Array(maxLinks * 2 * 3);
+    const lineCol = new Float32Array(maxLinks * 2 * 3);
+    const lineGeo = new THREE.BufferGeometry();
+    lineGeo.setAttribute('position', new THREE.BufferAttribute(linePos, 3));
+    lineGeo.setAttribute('color', new THREE.BufferAttribute(lineCol, 3));
+    lineGeo.setDrawRange(0, 0);
+
+    this.ctLineMat = new THREE.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.ctLines = new THREE.LineSegments(lineGeo, this.ctLineMat);
+    this.ctLines.frustumCulled = false;
+    this.constellationThreadsGroup.add(this.ctLines);
+
+    // Pinpoint 4-ray diffraction star nodes
+    const nodeGeo = new THREE.BufferGeometry();
+    nodeGeo.setAttribute('position', new THREE.BufferAttribute(nodePos, 3));
+    nodeGeo.setAttribute('aDegree', new THREE.BufferAttribute(nodeDeg, 1));
+    nodeGeo.setAttribute('aPhase', new THREE.BufferAttribute(nodePhase, 1));
+
+    this.ctNodeMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 0 },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+        uColorKey: { value: new THREE.Color('#fde68a') },
+        uColorRim: { value: new THREE.Color('#7dd3fc') },
+      },
+      vertexShader: `
+        attribute float aDegree;
+        attribute float aPhase;
+        uniform float uTime;
+        uniform float uPixelRatio;
+        varying float vBright;
+        varying float vPhase;
+
+        void main() {
+          float twk = 0.78 + 0.22 * sin(uTime * 1.45 + aPhase);
+          float degBoost = clamp(aDegree * 0.22, 0.0, 0.85);
+          vBright = (0.68 + degBoost) * twk;
+          vPhase = aPhase;
+
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          float dist = max(3.0, -mvPos.z);
+          gl_PointSize = clamp((190.0 / dist) * uPixelRatio * (0.72 + degBoost * 0.55), 3.0, 36.0);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform float uOpacity;
+        uniform vec3 uColorKey;
+        uniform vec3 uColorRim;
+        varying float vBright;
+        varying float vPhase;
+
+        void main() {
+          vec2 uv = gl_PointCoord - 0.5;
+          float r2 = dot(uv, uv);
+          if (r2 > 0.25) discard;
+
+          float core = exp(-r2 * 64.0);
+          float halo = exp(-r2 * 14.0) * 0.42;
+          // Crisp delicate 4-point celestial star cross-glint
+          float rayH = exp(-abs(uv.y) * 34.0) * exp(-abs(uv.x) * 8.0) * 0.52;
+          float rayV = exp(-abs(uv.x) * 34.0) * exp(-abs(uv.y) * 8.0) * 0.52;
+          float lum = core + halo + rayH + rayV;
+
+          vec3 starTint = mix(uColorKey, uColorRim, 0.5 + 0.5 * sin(vPhase));
+          vec3 col = mix(starTint, vec3(1.0, 0.99, 0.97), clamp(core * 1.25 + (rayH + rayV) * 0.6, 0.0, 1.0));
+          float alpha = clamp(lum * vBright * uOpacity * 0.85, 0.0, 1.0);
+          if (alpha < 0.004) discard;
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+
+    this.ctNodes = new THREE.Points(nodeGeo, this.ctNodeMat);
+    this.ctNodes.frustumCulled = false;
+    this.constellationThreadsGroup.add(this.ctNodes);
+
+    this.ctState = {
+      nodes,
+      nodeGeo,
+      nodePos,
+      nodeDeg,
+      lineGeo,
+      linePos,
+      lineCol,
+      maxLinks,
+      tmpColA: new THREE.Color(),
+      tmpColB: new THREE.Color(),
+    };
+
+    this.constellationThreadsGroup.visible = false;
+    this.scene.add(this.constellationThreadsGroup);
+  }
+
+  // ------------------------------------------------------------
+  // Layer 2 Atmosphere 21: Astrolabe / Sonar Rings (precision celestial dials + radar pings)
+  // ------------------------------------------------------------
+  _initAstrolabeRingsFX() {
+    this.astrolabeGroup = new THREE.Group();
+    this.astrolabeGroup.position.set(0, 0, -15.2);
+
+    const planeGeo = new THREE.PlaneGeometry(48.0, 28.0);
+    this.astrolabeMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 0 },
+        uPlaneAspect: { value: 48.0 / 28.0 },
+        uColorRim: { value: new THREE.Color('#38bdf8') },
+        uColorKey: { value: new THREE.Color('#fde68a') },
+        uColorAccent: { value: new THREE.Color('#a78bfa') },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uOpacity;
+        uniform float uPlaneAspect;
+        uniform vec3 uColorRim;
+        uniform vec3 uColorKey;
+        uniform vec3 uColorAccent;
+        varying vec2 vUv;
+
+        const float PI = 3.14159265359;
+        const float TAU = 6.28318530718;
+
+        float ringLine(float d, float r, float w) {
+          return 1.0 - smoothstep(w * 0.45, w, abs(d - r));
+        }
+
+        // Graduated radial compass ticks around radius r
+        float tickRing(float d, float ang, float r, float count, float len, float w) {
+          float cell = fract((ang / TAU) * count + 0.5) - 0.5;
+          float arcDist = abs(cell) * (TAU * r / count);
+          float inBand = step(r - len * 0.5, d) * step(d, r + len * 0.5);
+          float tick = (1.0 - smoothstep(w * 0.45, w, arcDist)) * inBand;
+          return tick;
+        }
+
+        void main() {
+          // Aspect-invariant coordinates: y in [-1, 1], x in [-uPlaneAspect, +uPlaneAspect]
+          vec2 p = (vUv - 0.5) * vec2(uPlaneAspect, 1.0) * 2.0;
+
+          // Primary celestial astrolabe framed gently left-of-center away from top-right HUD
+          vec2 c1 = vec2(-0.16 * min(uPlaneAspect, 1.75), -0.02);
+          vec2 dp = p - c1;
+          float r = length(dp);
+          float ang = atan(dp.y, dp.x);
+
+          float px = 0.0042;
+          float brassInk = 0.0;
+          float cyanInk = 0.0;
+
+          // 1. Concentric graduated astrolabe rings
+          cyanInk += ringLine(r, 0.19, px * 1.0) * 0.65;
+          cyanInk += ringLine(r, 0.42, px * 1.15) * 0.78;
+          brassInk += ringLine(r, 0.64, px * 1.25) * 0.86;
+          cyanInk += ringLine(r, 0.675, px * 0.85) * 0.48;
+          cyanInk += ringLine(r, 0.90, px * 1.15) * 0.72;
+          brassInk += ringLine(r, 1.16, px * 1.05) * 0.55;
+
+          // 2. Counter-rotating precision compass & degree tick dials
+          float aCCW1 = ang + uTime * 0.032;
+          float aCW1  = ang - uTime * 0.022;
+          float aCCW2 = ang + uTime * 0.014;
+
+          cyanInk += tickRing(r, aCCW1, 0.42, 36.0, 0.032, px * 0.85) * 0.72;
+          brassInk += tickRing(r, aCCW1, 0.42, 12.0, 0.062, px * 1.10) * 0.85;
+
+          // Segmented rotating orbital bracket arcs on Ring 3 (r = 0.658)
+          float segMask = smoothstep(0.18, 0.24, sin(aCW1 * 3.0)) * 0.9;
+          brassInk += ringLine(r, 0.658, px * 2.2) * segMask * 0.62;
+          brassInk += tickRing(r, aCW1, 0.64, 4.0, 0.085, px * 1.45) * 0.92;
+
+          // Fine outer 72-degree ruler + 12 major observatory ticks on Ring 4 (r = 0.90)
+          cyanInk += tickRing(r, aCCW2, 0.90, 72.0, 0.026, px * 0.75) * 0.58;
+          brassInk += tickRing(r, aCCW2, 0.90, 12.0, 0.068, px * 1.15) * 0.84;
+
+          // Rotating inner crosshair + delicate 45-degree azimuth range lines
+          float aCross = ang - uTime * 0.018;
+          float spokeDist = abs(sin(aCross * 4.0)) * r;
+          float spokeMask = smoothstep(0.12, 0.22, r) * (1.0 - smoothstep(1.05, 1.38, r));
+          float dash = 0.5 + 0.5 * sin(r * 58.0);
+          cyanInk += (1.0 - smoothstep(px * 0.35, px * 0.95, spokeDist)) * spokeMask * (0.28 + 0.24 * dash);
+
+          // Tiny center vernier reticle dot
+          brassInk += (1.0 - smoothstep(0.010, 0.017, r)) * 0.9;
+
+          // 3. Secondary orbiting epicycle sub-dial riding smoothly along Ring 3!
+          float epiAng = uTime * 0.045 + 0.85;
+          vec2 c2 = c1 + vec2(cos(epiAng), sin(epiAng)) * 0.64;
+          vec2 dp2 = p - c2;
+          float r2 = length(dp2);
+          float ang2 = atan(dp2.y, dp2.x);
+          brassInk += ringLine(r2, 0.145, px * 1.05) * 0.82;
+          cyanInk += ringLine(r2, 0.095, px * 0.85) * 0.62;
+          brassInk += tickRing(r2, ang2 - uTime * 0.09, 0.145, 24.0, 0.024, px * 0.75) * 0.72;
+          brassInk += (1.0 - smoothstep(0.008, 0.014, r2)) * 0.85;
+
+          // 4. Sweeping clockwise Sonar Scan Beam (illuminates ticks & rings as it glides past)
+          float sweepAng = mod(-uTime * 0.32, TAU);
+          float dAng = mod(sweepAng - ang + TAU, TAU);
+          float sweepCone = exp(-dAng * 3.4) * smoothstep(0.04, 0.16, r) * (1.0 - smoothstep(1.02, 1.38, r));
+          float sweepLead = (1.0 - smoothstep(0.0, 0.016, dAng)) * smoothstep(0.04, 0.12, r) * (1.0 - smoothstep(1.02, 1.36, r));
+
+          // 5. Twin Staggered Expanding Radar-Ping Ripples
+          float ping1T = fract(uTime * 0.135);
+          float ping2T = fract(uTime * 0.135 + 0.5);
+          float ping1R = ping1T * 1.48;
+          float ping2R = ping2T * 1.48;
+          float ping1Fade = smoothstep(0.0, 0.08, ping1T) * pow(1.0 - ping1T, 1.5);
+          float ping2Fade = smoothstep(0.0, 0.08, ping2T) * pow(1.0 - ping2T, 1.5);
+          float ping1 = (ringLine(r, ping1R, px * 2.1) + smoothstep(ping1R - 0.12, ping1R, r) * step(r, ping1R) * 0.24) * ping1Fade;
+          float ping2 = (ringLine(r, ping2R, px * 2.1) + smoothstep(ping2R - 0.12, ping2R, r) * step(r, ping2R) * 0.24) * ping2Fade;
+          float pingVal = ping1 + ping2;
+
+          // Boost astrolabe lines smoothly when swept by the sonar beam or ping wave
+          float excite = 1.0 + sweepCone * 1.15 + pingVal * 0.85;
+          vec3 colCyan = mix(uColorRim, vec3(0.75, 0.94, 1.0), 0.22);
+          vec3 colBrass = mix(uColorKey, vec3(0.98, 0.86, 0.56), 0.35);
+          vec3 colPing = mix(uColorAccent, colCyan, 0.55);
+
+          vec3 col = colCyan * (cyanInk * 0.82 * excite)
+                   + colBrass * (brassInk * 0.92 * excite)
+                   + colPing * (sweepCone * 0.22 + sweepLead * 0.72 + pingVal * 0.78);
+
+          float rawAlpha = clamp(
+            cyanInk * 0.44 * excite + brassInk * 0.50 * excite + sweepCone * 0.14 + sweepLead * 0.44 + pingVal * 0.48,
+            0.0, 0.95
+          );
+
+          // Graceful outer edge vignette + soft attenuation behind top-right Weather/Time HUD
+          vec2 edge = abs(vUv - 0.5) * 2.0;
+          float vig = (1.0 - smoothstep(0.76, 1.0, edge.x)) * (1.0 - smoothstep(0.78, 1.0, edge.y));
+          float hudMask = 1.0 - 0.62 * smoothstep(0.68, 0.92, vUv.x) * smoothstep(0.42, 0.74, vUv.y);
+
+          float finalAlpha = rawAlpha * vig * hudMask * uOpacity * 0.54;
+          if (finalAlpha < 0.003) discard;
+          gl_FragColor = vec4(col, finalAlpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+
+    this.astrolabeMesh = new THREE.Mesh(planeGeo, this.astrolabeMat);
+    this.astrolabeMesh.frustumCulled = false;
+    this.astrolabeGroup.add(this.astrolabeMesh);
+    this.astrolabeGroup.visible = false;
+    this.scene.add(this.astrolabeGroup);
   }
 
   // ============================================================
@@ -22970,6 +23862,12 @@ export class DreamscapeEngine {
     const wGlobeGrid = this.atmosWeights.globeGrid;
     const wGlyphCascade = this.atmosWeights.glyphCascade;
     const wCircuitry = this.atmosWeights.circuitry;
+    const wSakura = this.atmosWeights.sakura;
+    const wFireflies = this.atmosWeights.fireflies;
+    const wSoapBubbles = this.atmosWeights.soapBubbles;
+    const wLensBokeh = this.atmosWeights.lensBokeh;
+    const wConstellationThreads = this.atmosWeights.constellationThreads;
+    const wAstrolabeRings = this.atmosWeights.astrolabeRings;
 
     // 2. Update Layer 1 GLSL Canvas Backdrop Uniforms (Clock 1 + 3 Asynchronous Off-Center Breathing Focals)
     const aspectX = THREE.MathUtils.clamp(
@@ -23855,6 +24753,265 @@ export class DreamscapeEngine {
       cs.sparkGeo.attributes.color.needsUpdate = true;
       this.circuitryGlowMesh.instanceMatrix.needsUpdate = true;
       this.circuitryGlowMesh.instanceColor.needsUpdate = true;
+    }
+
+    // 16. Sakura Petals (curved 3D cherry blossoms fluttering on soft diagonal breeze gusts)
+    this.sakuraGroup.visible = wSakura > 0.012;
+    if (this.sakuraGroup.visible) {
+      this.sakuraMat.opacity = wSakura * 0.88;
+      this.sakuraMat.color.copy(this.sakuraBaseColor).lerp(this._curKey, 0.16);
+      this.sakuraMat.emissive.copy(this.sakuraEmissiveBase).lerp(this._curAccent, 0.24);
+      const windGust = 1.0 + Math.sin(t * 0.28) * 0.42 + Math.cos(t * 0.13) * 0.22;
+      const boundX = 18.5 * stageScaleX;
+      for (let i = 0; i < this.sakuraData.length; i++) {
+        const sk = this.sakuraData[i];
+        sk.x += (sk.vx * windGust + Math.sin(t * sk.swayFreq + sk.phase) * sk.swayAmp * 0.35) * safeDt;
+        sk.y += (sk.vy + Math.cos(t * sk.swayFreq * 1.15 + sk.phase) * 0.22) * safeDt;
+        sk.rx += sk.vrx * safeDt;
+        sk.ry += sk.vry * safeDt;
+        sk.rz += (sk.vrz + Math.sin(t * sk.swayFreq + sk.phase) * 0.65) * safeDt;
+        if (sk.y < -10.8) {
+          sk.y = 10.8;
+          sk.x = (Math.random() - 0.5) * boundX * 2.0;
+        }
+        if (sk.x > boundX) sk.x = -boundX;
+        if (sk.x < -boundX) sk.x = boundX;
+        this._dummy.position.set(sk.x, sk.y, sk.z);
+        this._dummy.rotation.set(sk.rx, sk.ry, sk.rz);
+        this._dummy.scale.setScalar(sk.scale);
+        this._dummy.updateMatrix();
+        this.sakuraMesh.setMatrixAt(i, this._dummy.matrix);
+      }
+      this.sakuraMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // 17. Firefly Meadow (bioluminescent fireflies + soft lagging afterglow wisps)
+    this.firefliesGroup.visible = wFireflies > 0.012;
+    if (this.firefliesGroup.visible) {
+      const ffU = this.firefliesMat.uniforms;
+      ffU.uTime.value = t;
+      ffU.uOpacity.value = wFireflies * 0.94;
+      ffU.uStageScaleX.value = stageScaleX;
+      ffU.uPixelRatio.value = this.renderer.getPixelRatio();
+      ffU.uColorKey.value.copy(this._curKey);
+      ffU.uColorAccent.value.copy(this._curAccent);
+    }
+
+    // 18. Iridescent Soap Bubbles (rising wobbling rainbow glass spheres + pop mist sparkle rings)
+    this.soapBubblesGroup.visible = wSoapBubbles > 0.012;
+    if (this.soapBubblesGroup.visible) {
+      const sbU = this.soapBubblesMat.uniforms;
+      sbU.uTime.value = t;
+      sbU.uOpacity.value = wSoapBubbles * 0.92;
+      sbU.uColorKey.value.copy(this._curKey);
+      sbU.uColorRim.value.copy(this._curRim);
+
+      const sp = this.soapPopState;
+      this.soapPopMat.uniforms.uOpacity.value = wSoapBubbles;
+      this.soapPopMat.uniforms.uPixelRatio.value = this.renderer.getPixelRatio();
+      this.soapPopMat.uniforms.uColor.value.copy(this._curRim).lerp(this._whiteColor, 0.45);
+
+      const boundX = 16.5 * stageScaleX;
+      for (let i = 0; i < this.soapBubblesData.length; i++) {
+        const b = this.soapBubblesData[i];
+        if (b.respawnWait > 0) {
+          b.respawnWait -= safeDt;
+          this._dummy.position.set(0, -99, -99);
+          this._dummy.scale.setScalar(0.0001);
+          this._dummy.updateMatrix();
+          this.soapBubblesMesh.setMatrixAt(i, this._dummy.matrix);
+          if (b.respawnWait <= 0) {
+            b.y = -11.2 - Math.random() * 2.0;
+            b.x = (Math.random() - 0.5) * boundX * 1.9;
+            b.popY = 3.2 + Math.random() * 7.0;
+            b.canPop = Math.random() < 0.52;
+          }
+          continue;
+        }
+        b.y += b.vy * safeDt;
+        const wx = b.x + Math.sin(t * b.driftFreq + b.phase) * b.driftAmp;
+        if (b.canPop && b.y >= b.popY) {
+          // Trigger delicate sparkling pop mist ring!
+          const slot = sp.slots[sp.nextSlot];
+          sp.nextSlot = (sp.nextSlot + 1) % sp.slots.length;
+          slot.active = true;
+          slot.age = 0;
+          slot.x = wx;
+          slot.y = b.y;
+          slot.z = b.z;
+          slot.radius = b.radius;
+          slot.rot = Math.random() * Math.PI * 2;
+          b.respawnWait = 0.9 + Math.random() * 1.4;
+          this._dummy.position.set(0, -99, -99);
+          this._dummy.scale.setScalar(0.0001);
+          this._dummy.updateMatrix();
+          this.soapBubblesMesh.setMatrixAt(i, this._dummy.matrix);
+          continue;
+        }
+        if (b.y > 11.4) {
+          b.y = -11.4;
+          b.x = (Math.random() - 0.5) * boundX * 1.9;
+          b.canPop = Math.random() < 0.52;
+        }
+        this._dummy.position.set(wx, b.y, b.z);
+        this._dummy.rotation.set(0, t * 0.14 + b.phase, 0);
+        this._dummy.scale.setScalar(b.radius);
+        this._dummy.updateMatrix();
+        this.soapBubblesMesh.setMatrixAt(i, this._dummy.matrix);
+      }
+      this.soapBubblesMesh.instanceMatrix.needsUpdate = true;
+
+      // Advance pop mist rings
+      for (let s = 0; s < sp.slots.length; s++) {
+        const slot = sp.slots[s];
+        const base = s * sp.dropletsPerBurst;
+        if (!slot.active) {
+          for (let d = 0; d < sp.dropletsPerBurst; d++) sp.alpha[base + d] = 0;
+          continue;
+        }
+        slot.age += safeDt;
+        const pNorm = slot.age / slot.dur;
+        if (pNorm >= 1.0) {
+          slot.active = false;
+          for (let d = 0; d < sp.dropletsPerBurst; d++) sp.alpha[base + d] = 0;
+          continue;
+        }
+        const ringR = slot.radius * (0.95 + Math.pow(pNorm, 0.55) * 1.15);
+        const fade = Math.pow(1.0 - pNorm, 1.4);
+        for (let d = 0; d < sp.dropletsPerBurst; d++) {
+          const ang = slot.rot + (d / sp.dropletsPerBurst) * Math.PI * 2;
+          const idx = base + d;
+          sp.pos[idx * 3] = slot.x + Math.cos(ang) * ringR;
+          sp.pos[idx * 3 + 1] = slot.y + Math.sin(ang) * ringR - pNorm * pNorm * 0.25;
+          sp.pos[idx * 3 + 2] = slot.z;
+          sp.alpha[idx] = fade * (0.65 + 0.35 * Math.sin(d * 2.1));
+        }
+      }
+      sp.geo.attributes.position.needsUpdate = true;
+      sp.geo.attributes.aAlpha.needsUpdate = true;
+    }
+
+    // 19. Dreamy Lens Bokeh (soft circular & hexagonal vintage cinema light orbs)
+    this.lensBokehGroup.visible = wLensBokeh > 0.012;
+    if (this.lensBokehGroup.visible) {
+      const lbU = this.lensBokehMat.uniforms;
+      lbU.uTime.value = t;
+      lbU.uOpacity.value = wLensBokeh;
+      lbU.uColorKey.value.copy(this._curKey);
+      lbU.uColorRim.value.copy(this._curRim);
+      lbU.uColorAccent.value.copy(this._curAccent);
+
+      const boundX = 20.5 * stageScaleX;
+      for (let i = 0; i < this.lensBokehData.length; i++) {
+        const bk = this.lensBokehData[i];
+        bk.x += bk.vx * safeDt;
+        bk.y += bk.vy * safeDt;
+        bk.rot += bk.vrot * safeDt;
+        if (bk.y > 12.2) {
+          bk.y = -12.2;
+          bk.x = (Math.random() - 0.5) * boundX * 1.9;
+        }
+        if (bk.x > boundX) bk.x = -boundX;
+        if (bk.x < -boundX) bk.x = boundX;
+        const bx = bk.x + Math.sin(t * bk.swayFreq + bk.phase) * 0.75;
+        this._dummy.position.set(bx, bk.y, bk.z);
+        this._dummy.rotation.set(0, 0, bk.rot);
+        this._dummy.scale.setScalar(bk.size);
+        this._dummy.updateMatrix();
+        this.lensBokehMesh.setMatrixAt(i, this._dummy.matrix);
+      }
+      this.lensBokehMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // 20. Constellation Threads (drifting star nodes weaving dynamic gossamer light webs)
+    this.constellationThreadsGroup.visible = wConstellationThreads > 0.012;
+    if (this.constellationThreadsGroup.visible && this.ctState) {
+      const ct = this.ctState;
+      const nodes = ct.nodes;
+      const nCount = nodes.length;
+      const boundX = 18.2 * stageScaleX;
+      const boundY = 10.6;
+
+      for (let i = 0; i < nCount; i++) {
+        const nd = nodes[i];
+        nd.x += nd.vx * safeDt;
+        nd.y += nd.vy * safeDt;
+        if (nd.x > boundX) nd.x = -boundX;
+        if (nd.x < -boundX) nd.x = boundX;
+        if (nd.y > boundY) nd.y = -boundY;
+        if (nd.y < -boundY) nd.y = boundY;
+        ct.nodePos[i * 3] = nd.x;
+        ct.nodePos[i * 3 + 1] = nd.y;
+        ct.nodePos[i * 3 + 2] = nd.z;
+        ct.nodeDeg[i] = 0;
+      }
+
+      const maxDist = 5.45 * Math.max(0.78, Math.min(1.12, stageScaleX));
+      const maxDistSq = maxDist * maxDist;
+      ct.tmpColA.copy(this._curRim).lerp(this._whiteColor, 0.25);
+      ct.tmpColB.copy(this._curKey).lerp(this._curAccent, 0.45);
+      const rA = ct.tmpColA.r, gA = ct.tmpColA.g, bA = ct.tmpColA.b;
+      const rB = ct.tmpColB.r, gB = ct.tmpColB.g, bB = ct.tmpColB.b;
+
+      let linkCount = 0;
+      const lPos = ct.linePos;
+      const lCol = ct.lineCol;
+      for (let i = 0; i < nCount && linkCount < ct.maxLinks; i++) {
+        const a = nodes[i];
+        for (let j = i + 1; j < nCount && linkCount < ct.maxLinks; j++) {
+          const b = nodes[j];
+          const dx = a.x - b.x;
+          const dy = a.y - b.y;
+          const dz = (a.z - b.z) * 0.55;
+          const dSq = dx * dx + dy * dy + dz * dz;
+          if (dSq < maxDistSq) {
+            const dist = Math.sqrt(dSq);
+            const prox = 1.0 - dist / maxDist;
+            const strength = prox * prox * (0.72 + 0.28 * Math.sin(t * 1.15 + a.phase + b.phase));
+            const mixT = 0.5 + 0.5 * Math.sin(a.phase - b.phase);
+            const cr = (rA + (rB - rA) * mixT) * strength;
+            const cg = (gA + (gB - gA) * mixT) * strength;
+            const cb = (bA + (bB - bA) * mixT) * strength;
+
+            const vOff = linkCount * 6;
+            lPos[vOff] = a.x; lPos[vOff + 1] = a.y; lPos[vOff + 2] = a.z;
+            lPos[vOff + 3] = b.x; lPos[vOff + 4] = b.y; lPos[vOff + 5] = b.z;
+            lCol[vOff] = cr; lCol[vOff + 1] = cg; lCol[vOff + 2] = cb;
+            lCol[vOff + 3] = cr; lCol[vOff + 4] = cg; lCol[vOff + 5] = cb;
+
+            ct.nodeDeg[i] += prox;
+            ct.nodeDeg[j] += prox;
+            linkCount++;
+          }
+        }
+      }
+
+      ct.lineGeo.setDrawRange(0, linkCount * 2);
+      ct.lineGeo.attributes.position.needsUpdate = true;
+      ct.lineGeo.attributes.color.needsUpdate = true;
+      ct.nodeGeo.attributes.position.needsUpdate = true;
+      ct.nodeGeo.attributes.aDegree.needsUpdate = true;
+
+      this.ctLineMat.opacity = wConstellationThreads * 0.52;
+      const cnU = this.ctNodeMat.uniforms;
+      cnU.uTime.value = t;
+      cnU.uOpacity.value = wConstellationThreads;
+      cnU.uPixelRatio.value = this.renderer.getPixelRatio();
+      cnU.uColorKey.value.copy(this._curKey);
+      cnU.uColorRim.value.copy(this._curRim);
+    }
+
+    // 21. Astrolabe / Sonar Rings (precision celestial dials, epicycle gear & radar pings)
+    this.astrolabeGroup.visible = wAstrolabeRings > 0.012;
+    if (this.astrolabeGroup.visible) {
+      this.astrolabeGroup.scale.set(stageScaleX, 1.0, 1.0);
+      const arU = this.astrolabeMat.uniforms;
+      arU.uTime.value = t;
+      arU.uOpacity.value = wAstrolabeRings;
+      arU.uPlaneAspect.value = (48.0 * stageScaleX) / 28.0;
+      arU.uColorRim.value.copy(this._curRim);
+      arU.uColorKey.value.copy(this._curKey);
+      arU.uColorAccent.value.copy(this._curAccent);
     }
 
     const subjProgA = THREE.MathUtils.clamp(this.subjectClock.elapsed / Math.max(this.subjectClock.duration, 1.0), 0, 1);
