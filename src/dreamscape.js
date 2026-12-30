@@ -7729,11 +7729,11 @@ export class DreamscapeEngine {
   // Layer 2 Atmosphere 21: Astrolabe / Sonar Rings (precision celestial dials + radar pings)
   // ------------------------------------------------------------
   _initAstrolabeRingsFX() {
-    this.astrolabeGroup = new THREE.Group();
-    this.astrolabeGroup.position.set(0, 0, -15.2);
+    this.astrolabeRingsGroup = new THREE.Group();
+    this.astrolabeRingsGroup.position.set(0, 0, -15.2);
 
     const planeGeo = new THREE.PlaneGeometry(48.0, 28.0);
-    this.astrolabeMat = new THREE.ShaderMaterial({
+    this.astrolabeRingsMat = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
         uOpacity: { value: 0 },
@@ -7881,11 +7881,11 @@ export class DreamscapeEngine {
       blending: THREE.AdditiveBlending,
     });
 
-    this.astrolabeMesh = new THREE.Mesh(planeGeo, this.astrolabeMat);
-    this.astrolabeMesh.frustumCulled = false;
-    this.astrolabeGroup.add(this.astrolabeMesh);
-    this.astrolabeGroup.visible = false;
-    this.scene.add(this.astrolabeGroup);
+    this.astrolabeRingsMesh = new THREE.Mesh(planeGeo, this.astrolabeRingsMat);
+    this.astrolabeRingsMesh.frustumCulled = false;
+    this.astrolabeRingsGroup.add(this.astrolabeRingsMesh);
+    this.astrolabeRingsGroup.visible = false;
+    this.scene.add(this.astrolabeRingsGroup);
   }
 
   // ============================================================
@@ -25002,10 +25002,10 @@ export class DreamscapeEngine {
     }
 
     // 21. Astrolabe / Sonar Rings (precision celestial dials, epicycle gear & radar pings)
-    this.astrolabeGroup.visible = wAstrolabeRings > 0.012;
-    if (this.astrolabeGroup.visible) {
-      this.astrolabeGroup.scale.set(stageScaleX, 1.0, 1.0);
-      const arU = this.astrolabeMat.uniforms;
+    this.astrolabeRingsGroup.visible = wAstrolabeRings > 0.012;
+    if (this.astrolabeRingsGroup.visible) {
+      this.astrolabeRingsGroup.scale.set(stageScaleX, 1.0, 1.0);
+      const arU = this.astrolabeRingsMat.uniforms;
       arU.uTime.value = t;
       arU.uOpacity.value = wAstrolabeRings;
       arU.uPlaneAspect.value = (48.0 * stageScaleX) / 28.0;
