@@ -18898,38 +18898,133 @@ export class DreamscapeEngine {
     }
 
     // ------------------------------------------------------------
-    // STAGE 3: HIGH SKY — 2 Classic Floating Airships / Blimps
+    // STAGE 3: HIGH SKY — 5 Historical Floating Airships / Blimps
+    //   1. Victorian Spindle Dirigible (1850s-1900s, Giffard / Santos-Dumont)
+    //   2. Classic Rigid Zeppelin (1910s-1930s, Graf Zeppelin)
+    //   3. WWI "Caquot" Sausage Observation Blimp (tri-lobe inflated tail)
+    //   4. 1920s Semi-Rigid Arctic Airship (Norge — pointed nosecone & full keel)
+    //   5. 1930s-40s Vintage Naval Patrol Blimp (K-Class outrigger nacelles)
     // ------------------------------------------------------------
-    const createBlimpTex = (hullHex, stripeA, stripeB) => {
+    const createAirshipTex = (style, hullHex, stripeA, stripeB) => {
       const c = document.createElement('canvas');
       c.width = 512;
       c.height = 256;
       const ctx = c.getContext('2d');
       const g = ctx.createLinearGradient(0, 0, 0, 256);
-      g.addColorStop(0.0, '#f8fafc');
-      g.addColorStop(0.45, hullHex);
-      g.addColorStop(1.0, '#94a3b8');
+      if (style === 'victorian') {
+        g.addColorStop(0.0, '#fbf3dc');
+        g.addColorStop(0.48, hullHex);
+        g.addColorStop(1.0, '#9c783c');
+      } else if (style === 'caquot') {
+        g.addColorStop(0.0, '#efe6ce');
+        g.addColorStop(0.5, hullHex);
+        g.addColorStop(1.0, '#8d7b56');
+      } else {
+        g.addColorStop(0.0, '#f8fafc');
+        g.addColorStop(0.46, hullHex);
+        g.addColorStop(1.0, '#8b9cb2');
+      }
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, 512, 256);
 
-      // Longitudinal fabric gore seam lines
-      ctx.strokeStyle = 'rgba(30, 41, 59, 0.14)';
-      ctx.lineWidth = 1.5;
-      for (let x = 0; x < 512; x += 32) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, 256);
-        ctx.stroke();
+      if (style === 'victorian') {
+        // Fine Belle Epoque diamond suspension netting + vertical silk gores
+        ctx.strokeStyle = 'rgba(92, 60, 24, 0.22)';
+        ctx.lineWidth = 1.4;
+        for (let x = -256; x < 768; x += 28) {
+          ctx.beginPath();
+          ctx.moveTo(x, 18);
+          ctx.lineTo(x + 220, 238);
+          ctx.moveTo(x + 220, 18);
+          ctx.lineTo(x, 238);
+          ctx.stroke();
+        }
+        // Ornamental crimson & gold equator sash
+        ctx.fillStyle = stripeA;
+        ctx.fillRect(0, 114, 512, 24);
+        ctx.fillStyle = stripeB;
+        ctx.fillRect(0, 108, 512, 5);
+        ctx.fillRect(0, 139, 512, 5);
+      } else if (style === 'zeppelin') {
+        // Classic rigid aluminum-dope longitudinal girder ribs + transverse frame rings
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.22)';
+        ctx.lineWidth = 2.0;
+        for (let x = 0; x < 512; x += 512 / 18) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, 256);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(30, 41, 59, 0.14)';
+        ctx.lineWidth = 1.5;
+        for (let y = 24; y < 240; y += 22) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(512, y);
+          ctx.stroke();
+        }
+        // Classic Graf Zeppelin crimson & gold bow/mid cheatlines + metallic nose cap
+        ctx.fillStyle = stripeA;
+        ctx.fillRect(0, 116, 512, 18);
+        ctx.fillStyle = stripeB;
+        ctx.fillRect(0, 110, 512, 5);
+        ctx.fillRect(0, 135, 512, 5);
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(0, 0, 512, 14);
+      } else if (style === 'caquot') {
+        // Sewn WWI canvas fabric panels + vintage observation stripe & roundel accents
+        ctx.strokeStyle = 'rgba(66, 52, 30, 0.18)';
+        ctx.lineWidth = 1.6;
+        for (let x = 0; x < 512; x += 32) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, 256);
+          ctx.stroke();
+        }
+        for (let y = 32; y < 256; y += 36) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(512, y);
+          ctx.stroke();
+        }
+        ctx.fillStyle = stripeA;
+        ctx.fillRect(0, 88, 512, 16);
+        ctx.fillStyle = stripeB;
+        ctx.fillRect(0, 106, 512, 8);
+      } else if (style === 'semirigid') {
+        // Sleek Arctic expedition linen gores + bold expedition stripe
+        ctx.strokeStyle = 'rgba(30, 58, 138, 0.14)';
+        ctx.lineWidth = 1.4;
+        for (let x = 0; x < 512; x += 28) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, 256);
+          ctx.stroke();
+        }
+        ctx.fillStyle = stripeA;
+        ctx.fillRect(0, 92, 512, 22);
+        ctx.fillStyle = stripeB;
+        ctx.fillRect(0, 116, 512, 10);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(0, 0, 512, 20);
+      } else {
+        // Naval K-Class metallic silver-dope fabric + bold racing cheatlines & nose cap
+        ctx.strokeStyle = 'rgba(30, 41, 59, 0.15)';
+        ctx.lineWidth = 1.5;
+        for (let x = 0; x < 512; x += 32) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, 256);
+          ctx.stroke();
+        }
+        ctx.fillStyle = stripeA;
+        ctx.fillRect(0, 102, 512, 26);
+        ctx.fillStyle = stripeB;
+        ctx.fillRect(0, 94, 512, 7);
+        ctx.fillRect(0, 129, 512, 7);
+        ctx.fillStyle = stripeA;
+        ctx.fillRect(0, 0, 512, 24);
       }
-      // Classic racing chevron/cheatline bands around the airship belly & nose
-      ctx.fillStyle = stripeA;
-      ctx.fillRect(0, 104, 512, 26);
-      ctx.fillStyle = stripeB;
-      ctx.fillRect(0, 96, 512, 7);
-      ctx.fillRect(0, 131, 512, 7);
-      // Nosecone accent cap
-      ctx.fillStyle = stripeA;
-      ctx.fillRect(0, 0, 512, 24);
 
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -18937,18 +19032,55 @@ export class DreamscapeEngine {
       return tex;
     };
 
-    // Classic Tear-Drop Airship Envelope (Lathe along Y rotated so +Z = rounded nose, -Z = tapered tail)
-    const blimpPts = [];
-    for (let i = 0; i <= 24; i++) {
-      const u = i / 24; // 0 = tail (-2.1), 1 = nose (+1.7)
-      const y = THREE.MathUtils.lerp(-2.05, 1.75, u);
-      const r = Math.sin(Math.pow(u, 0.72) * Math.PI) * 0.78;
-      blimpPts.push(new THREE.Vector2(Math.max(0.004, r), y));
-    }
-    const blimpHullGeo = new THREE.LatheGeometry(blimpPts, 32);
-    blimpHullGeo.rotateX(Math.PI * 0.5);
+    // Helper: build lathe hull oriented with +Z = nose (u=1) and -Z = tail (u=0)
+    const buildHullLathe = (zTail, zNose, radiusFn, radialSegs = 32, steps = 28) => {
+      const pts = [];
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const y = THREE.MathUtils.lerp(zTail, zNose, u);
+        const r = Math.max(0.004, radiusFn(u));
+        pts.push(new THREE.Vector2(r, y));
+      }
+      const geo = new THREE.LatheGeometry(pts, radialSegs);
+      geo.rotateX(Math.PI * 0.5);
+      return geo;
+    };
 
-    // Swept Airship Tail Fin
+    // Shared 5 distinct historical envelope geometries (all +Z = nose, -Z = tail)
+    const victorianHullGeo = buildHullLathe(
+      -2.05, 2.05,
+      (u) => Math.pow(Math.sin(u * Math.PI), 0.88) * 0.62,
+      28, 28
+    );
+    const zeppelinHullGeo = buildHullLathe(
+      -2.85, 2.85,
+      (u) => {
+        const s = Math.abs(u * 2.0 - 1.0); // 0 at mid, 1 at tips
+        return Math.pow(Math.max(0, 1.0 - Math.pow(s, 3.15)), 0.48) * 0.60;
+      },
+      18, 32 // 18-sided rigid girder facet look
+    );
+    const caquotHullGeo = buildHullLathe(
+      -1.62, 1.52,
+      (u) => {
+        // Plump blunt-nosed sausage envelope
+        const base = Math.sin(Math.pow(1.0 - u, 0.66) * Math.PI);
+        return Math.pow(Math.max(0, base), 0.72) * 0.66;
+      },
+      28, 26
+    );
+    const semirigidHullGeo = buildHullLathe(
+      -2.20, 2.02,
+      (u) => Math.sin(Math.pow(1.0 - u, 0.76) * Math.PI) * 0.64,
+      30, 28
+    );
+    const navalHullGeo = buildHullLathe(
+      -2.05, 1.75,
+      (u) => Math.sin(Math.pow(1.0 - u, 0.72) * Math.PI) * 0.76,
+      32, 26
+    );
+
+    // Swept Airship Tail Fin (Naval K-Class & Semi-Rigid — swept aft along -Z)
     const finShape = new THREE.Shape();
     finShape.moveTo(0.0, 0.0);
     finShape.lineTo(-0.78, 0.12);
@@ -18964,99 +19096,401 @@ export class DreamscapeEngine {
       bevelSegments: 2,
     });
     blimpFinGeo.translate(0, 0, -0.016);
-    blimpFinGeo.rotateY(Math.PI * 0.5); // Align fin length along -Z
+    blimpFinGeo.rotateY(-Math.PI * 0.5); // Align fin length & sweep aft along -Z
 
+    // Classic Rigid Zeppelin Tail Fin (long crisp squared-off cruciform stabilizer)
+    const zepFinShape = new THREE.Shape();
+    zepFinShape.moveTo(0.18, 0.0);
+    zepFinShape.lineTo(-0.88, 0.0);
+    zepFinShape.lineTo(-0.92, 0.56);
+    zepFinShape.lineTo(-0.18, 0.52);
+    zepFinShape.lineTo(0.32, 0.06);
+    zepFinShape.closePath();
+    const zepFinGeo = new THREE.ExtrudeGeometry(zepFinShape, {
+      depth: 0.028,
+      bevelEnabled: true,
+      bevelThickness: 0.01,
+      bevelSize: 0.01,
+      bevelSegments: 2,
+    });
+    zepFinGeo.translate(0, 0, -0.014);
+    zepFinGeo.rotateY(-Math.PI * 0.5);
+
+    // Victorian Triangular Canvas Sail Rudder (swept aft along -Z)
+    const sailRudderShape = new THREE.Shape();
+    sailRudderShape.moveTo(0.0, 0.24);
+    sailRudderShape.lineTo(-0.74, 0.44);
+    sailRudderShape.lineTo(-0.62, -0.34);
+    sailRudderShape.lineTo(0.0, -0.14);
+    sailRudderShape.closePath();
+    const sailRudderGeo = new THREE.ExtrudeGeometry(sailRudderShape, {
+      depth: 0.022,
+      bevelEnabled: true,
+      bevelThickness: 0.008,
+      bevelSize: 0.008,
+      bevelSegments: 2,
+    });
+    sailRudderGeo.translate(0, 0, -0.011);
+    sailRudderGeo.rotateY(-Math.PI * 0.5);
+
+    // WWI Caquot Inflated Pillowy Stabilizer Lobe (narrow leading root at +Z, plump inflated pillow aft at -Z!)
+    const caquotLobeGeo = buildHullLathe(
+      -0.70, 0.56,
+      (u) => Math.sin(Math.pow(u, 0.74) * Math.PI) * 0.26,
+      16, 16
+    );
+    caquotLobeGeo.scale(0.84, 1.08, 1.0);
+
+    // 1920s Semi-Rigid Full-Length Underside Structural Keel Spine (along Z)
+    const keelShape = new THREE.Shape();
+    keelShape.moveTo(1.70, 0.0);
+    keelShape.lineTo(1.38, -0.24);
+    keelShape.lineTo(-1.25, -0.24);
+    keelShape.lineTo(-1.68, -0.02);
+    keelShape.lineTo(0.0, 0.04);
+    keelShape.closePath();
+    const semirigidKeelGeo = new THREE.ExtrudeGeometry(keelShape, {
+      depth: 0.14,
+      bevelEnabled: true,
+      bevelThickness: 0.025,
+      bevelSize: 0.025,
+      bevelSegments: 2,
+    });
+    semirigidKeelGeo.translate(0, 0, -0.07);
+    semirigidKeelGeo.rotateY(-Math.PI * 0.5); // +X -> +Z, -X -> -Z
+
+    // Shared gondola, boat, basket, nacelle & propeller geometries
     const gondolaGeo = new THREE.CapsuleGeometry(0.145, 0.62, 6, 12);
     gondolaGeo.rotateX(Math.PI * 0.5);
     gondolaGeo.scale(0.85, 0.92, 1.0);
     const windowStripGeo = new THREE.BoxGeometry(0.26, 0.075, 0.50);
     const nacelleGeo = new THREE.CylinderGeometry(0.042, 0.052, 0.22, 8);
     nacelleGeo.rotateX(Math.PI * 0.5);
-    const propBladeGeo = new THREE.BoxGeometry(0.20, 0.024, 0.008);
+    const propBladeGeo = new THREE.BoxGeometry(0.22, 0.024, 0.008);
+    const bigPropBladeGeo = new THREE.BoxGeometry(0.36, 0.034, 0.010);
+    const riggingCableGeo = new THREE.CylinderGeometry(0.009, 0.009, 1.0, 5);
+    const vicBoatGeo = buildHullLathe(
+      -0.66, 0.68,
+      (u) => Math.sin(u * Math.PI) * 0.16,
+      12, 12
+    );
+    vicBoatGeo.scale(1.0, 0.72, 1.0);
+    const basketGeo = new THREE.CylinderGeometry(0.15, 0.11, 0.22, 10);
+    const noseConeGeo = new THREE.ConeGeometry(0.23, 0.44, 18);
+    noseConeGeo.rotateX(Math.PI * 0.5); // Point tip along +Z
+    const outriggerGeo = new THREE.BoxGeometry(0.76, 0.035, 0.11);
 
     const blimpConfigs = [
-      { hullHex: '#e2e8f0', stripeA: '#1d4ed8', stripeB: '#facc15', finHex: '#1e40af', dir:  1, baseY:  1.25, z: -5.4, scale: 1.18, speed: 0.82, phase: 0.4 },
-      { hullHex: '#f1f5f9', stripeA: '#b91c1c', stripeB: '#fde68a', finHex: '#991b1b', dir: -1, baseY: -1.10, z: -7.2, scale: 0.96, speed: 0.70, phase: 3.1 },
+      {
+        kind: 'victorian',
+        hullHex: '#e6ca8e', stripeA: '#991b1b', stripeB: '#f59e0b', finHex: '#f5e6c4',
+        dir: 1, baseY: 2.05, z: -5.6, scale: 0.98, speed: 0.64, phase: 0.08,
+      },
+      {
+        kind: 'zeppelin',
+        hullHex: '#dce3ec', stripeA: '#b91c1c', stripeB: '#facc15', finHex: '#cbd5e1',
+        dir: -1, baseY: 0.65, z: -6.8, scale: 1.08, speed: 0.58, phase: 0.28,
+      },
+      {
+        kind: 'caquot',
+        hullHex: '#d8c8a2', stripeA: '#9f1239', stripeB: '#1e3a8a', finHex: '#cbb88d',
+        dir: 1, baseY: -1.75, z: -5.2, scale: 0.92, speed: 0.70, phase: 0.48,
+      },
+      {
+        kind: 'semirigid',
+        hullHex: '#e2ecf7', stripeA: '#1d4ed8', stripeB: '#dc2626', finHex: '#1e3a8a',
+        dir: -1, baseY: 2.60, z: -7.8, scale: 0.98, speed: 0.62, phase: 0.68,
+      },
+      {
+        kind: 'naval',
+        hullHex: '#e2e8f0', stripeA: '#1d4ed8', stripeB: '#facc15', finHex: '#1e40af',
+        dir: 1, baseY: -0.58, z: -4.8, scale: 1.04, speed: 0.74, phase: 0.86,
+      },
     ];
 
     this.skyBlimps = [];
     for (let i = 0; i < blimpConfigs.length; i++) {
       const bc = blimpConfigs[i];
       const mats = [];
+      const isFabricMatte = bc.kind === 'victorian' || bc.kind === 'caquot';
       const hullMat = trackMat(mats, new THREE.MeshPhysicalMaterial({
-        map: createBlimpTex(bc.hullHex, bc.stripeA, bc.stripeB),
+        map: createAirshipTex(bc.kind, bc.hullHex, bc.stripeA, bc.stripeB),
         color: 0xffffff,
-        emissive: new THREE.Color('#334155'),
+        emissive: new THREE.Color(isFabricMatte ? '#42331f' : '#334155'),
         emissiveIntensity: 0.22,
-        roughness: 0.34,
-        metalness: 0.30,
-        clearcoat: 0.55,
-        clearcoatRoughness: 0.26,
+        roughness: isFabricMatte ? 0.62 : 0.30,
+        metalness: isFabricMatte ? 0.08 : 0.36,
+        clearcoat: isFabricMatte ? 0.14 : 0.58,
+        clearcoatRoughness: 0.28,
       }), 0.96);
 
       const finMat = trackMat(mats, new THREE.MeshStandardMaterial({
         color: new THREE.Color(bc.finHex),
         emissive: new THREE.Color(bc.finHex),
-        emissiveIntensity: 0.24,
-        roughness: 0.44,
-        metalness: 0.22,
+        emissiveIntensity: 0.22,
+        roughness: isFabricMatte ? 0.66 : 0.40,
+        metalness: isFabricMatte ? 0.06 : 0.28,
       }), 0.96);
 
-      const gondMat = trackMat(mats, new THREE.MeshStandardMaterial({
-        color: new THREE.Color('#334155'),
-        emissive: new THREE.Color('#1e293b'),
-        emissiveIntensity: 0.22,
-        roughness: 0.36,
-        metalness: 0.52,
+      const darkTrimMat = trackMat(mats, new THREE.MeshStandardMaterial({
+        color: new THREE.Color(bc.kind === 'victorian' ? '#78350f' : (bc.kind === 'caquot' ? '#92400e' : '#334155')),
+        emissive: new THREE.Color(bc.kind === 'victorian' ? '#451a03' : '#1e293b'),
+        emissiveIntensity: 0.24,
+        roughness: bc.kind === 'victorian' ? 0.52 : 0.34,
+        metalness: bc.kind === 'victorian' ? 0.24 : 0.56,
+      }), 0.96);
+
+      const brassMetalMat = trackMat(mats, new THREE.MeshStandardMaterial({
+        color: new THREE.Color(bc.kind === 'victorian' || bc.kind === 'caquot' ? '#d97706' : '#cbd5e1'),
+        emissive: new THREE.Color(bc.kind === 'victorian' ? '#92400e' : '#475569'),
+        emissiveIntensity: 0.24,
+        roughness: 0.26,
+        metalness: 0.82,
       }), 0.96);
 
       const cabinGlowMat = trackMat(mats, new THREE.MeshStandardMaterial({
         color: new THREE.Color('#fef08a'),
         emissive: new THREE.Color('#f59e0b'),
-        emissiveIntensity: 1.35,
+        emissiveIntensity: 1.4,
         roughness: 0.15,
         metalness: 0.10,
       }), 0.96);
 
       const root = new THREE.Group();
-      const hull = new THREE.Mesh(blimpHullGeo, hullMat);
-      root.add(hull);
-
-      // 4 Cruciform tail stabilizer fins (top, bottom, left, right)
-      for (let f = 0; f < 4; f++) {
-        const finHolder = new THREE.Group();
-        finHolder.position.set(0, 0, -1.12);
-        finHolder.rotation.z = (f * Math.PI) / 2;
-        const fin = new THREE.Mesh(blimpFinGeo, finMat);
-        fin.position.set(0, 0.22, 0);
-        finHolder.add(fin);
-        root.add(finHolder);
-      }
-
-      // Suspended passenger gondola with warm glowing panoramic windows + twin side props
-      const gondola = new THREE.Mesh(gondolaGeo, gondMat);
-      gondola.position.set(0, -0.78, 0.18);
-      const winStrip = new THREE.Mesh(windowStripGeo, cabinGlowMat);
-      winStrip.position.set(0, -0.75, 0.22);
-      root.add(gondola, winStrip);
-
+      root.rotation.order = 'YXZ';
       const props = [];
-      for (const sx of [-0.22, 0.22]) {
-        const nac = new THREE.Mesh(nacelleGeo, gondMat);
-        nac.position.set(sx, -0.76, -0.02);
+      let rudderPivot = null;
+
+      if (bc.kind === 'victorian') {
+        // 1. VICTORIAN SPINDLE DIRIGIBLE (double-pointed hull, boat gondola, rigging, sail rudder, big stern prop)
+        root.add(new THREE.Mesh(victorianHullGeo, hullMat));
+
+        // Wooden keel beam + boat-hull gondola suspended underneath
+        const keelBar = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.055, 2.25), darkTrimMat);
+        keelBar.position.set(0, -0.78, -0.04);
+        const boat = new THREE.Mesh(vicBoatGeo, darkTrimMat);
+        boat.position.set(0, -0.94, 0.06);
+        const brassRail = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.82), brassMetalMat);
+        brassRail.position.set(0, -0.84, 0.06);
+        // Warm brass steam-boiler lantern glow amidships
+        const boilerGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.18, 10), cabinGlowMat);
+        boilerGlow.position.set(0, -0.80, 0.12);
+        const smokestack = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.030, 0.26, 8), brassMetalMat);
+        smokestack.position.set(0, -0.66, 0.06);
+        root.add(keelBar, boat, brassRail, boilerGlow, smokestack);
+
+        // Angled rigging lines linking envelope net to wooden keel
+        const rigOffsets = [
+          [-0.95, 0.18], [-0.45, 0.24], [0.05, 0.26], [0.55, 0.24], [1.00, 0.16]
+        ];
+        for (let rIdx = 0; rIdx < rigOffsets.length; rIdx++) {
+          const [rz, rx] = rigOffsets[rIdx];
+          for (const side of [-1, 1]) {
+            const cable = new THREE.Mesh(riggingCableGeo, brassMetalMat);
+            cable.scale.set(1, 0.56, 1);
+            cable.position.set(side * rx * 0.55, -0.54, rz);
+            cable.rotation.z = side * 0.28;
+            root.add(cable);
+          }
+        }
+
+        // Classic triangular stretched-canvas rudder at stern
+        rudderPivot = new THREE.Group();
+        rudderPivot.position.set(0, -0.52, -1.26);
+        const sailRudder = new THREE.Mesh(sailRudderGeo, finMat);
+        rudderPivot.add(sailRudder);
+        root.add(rudderPivot);
+
+        // Big 2-blade varnished wood stern propeller behind the boat keel
         const propPivot = new THREE.Group();
-        propPivot.position.set(sx, -0.76, -0.15);
-        const b1 = new THREE.Mesh(propBladeGeo, hullMat);
-        const b2 = new THREE.Mesh(propBladeGeo, hullMat);
+        propPivot.position.set(0, -0.86, -1.20);
+        const b1 = new THREE.Mesh(bigPropBladeGeo, darkTrimMat);
+        const b2 = new THREE.Mesh(bigPropBladeGeo, darkTrimMat);
         b2.rotation.z = Math.PI * 0.5;
         propPivot.add(b1, b2);
-        root.add(nac, propPivot);
+        root.add(propPivot);
         props.push(propPivot);
+
+      } else if (bc.kind === 'zeppelin') {
+        // 2. CLASSIC RIGID ZEPPELIN (long ribbed cigar, forward control car, 4 side engine pods, crisp cruciform fins)
+        root.add(new THREE.Mesh(zeppelinHullGeo, hullMat));
+
+        // 4 Crisp Rigid Cruciform Tail Fins
+        for (let f = 0; f < 4; f++) {
+          const finHolder = new THREE.Group();
+          finHolder.position.set(0, 0, -1.86);
+          finHolder.rotation.z = (f * Math.PI) / 2;
+          const fin = new THREE.Mesh(zepFinGeo, finMat);
+          fin.position.set(0, 0.16, 0);
+          finHolder.add(fin);
+          root.add(finHolder);
+        }
+
+        // Forward control car tucked under nose with glowing panoramic bridge
+        const ctrlCar = new THREE.Mesh(gondolaGeo, darkTrimMat);
+        ctrlCar.scale.set(0.88, 0.80, 1.05);
+        ctrlCar.position.set(0, -0.64, 1.32);
+        const bridgeWin = new THREE.Mesh(windowStripGeo, cabinGlowMat);
+        bridgeWin.scale.set(0.92, 0.86, 0.92);
+        bridgeWin.position.set(0, -0.62, 1.38);
+        root.add(ctrlCar, bridgeWin);
+
+        // 2 pairs of streamlined side engine gondolas + spinning pusher props
+        for (const ez of [0.18, -0.96]) {
+          for (const sx of [-0.52, 0.52]) {
+            const pod = new THREE.Mesh(nacelleGeo, brassMetalMat);
+            pod.scale.set(1.25, 1.25, 1.35);
+            pod.position.set(sx, -0.44, ez);
+            const strut = new THREE.Mesh(riggingCableGeo, darkTrimMat);
+            strut.scale.set(1.4, 0.34, 1.4);
+            strut.position.set(sx * 0.72, -0.34, ez);
+            strut.rotation.z = sx > 0 ? 0.62 : -0.62;
+            const propPivot = new THREE.Group();
+            propPivot.position.set(sx, -0.44, ez - 0.18);
+            const b1 = new THREE.Mesh(propBladeGeo, brassMetalMat);
+            const b2 = new THREE.Mesh(propBladeGeo, brassMetalMat);
+            b2.rotation.z = Math.PI * 0.5;
+            propPivot.add(b1, b2);
+            root.add(pod, strut, propPivot);
+            props.push(propPivot);
+          }
+        }
+
+      } else if (bc.kind === 'caquot') {
+        // 3. WWI "CAQUOT" SAUSAGE OBSERVATION BLIMP (blunt sausage + 3 big inflated tail lobes + wicker basket)
+        root.add(new THREE.Mesh(caquotHullGeo, hullMat));
+
+        // 3 Huge Inflated Pillowy Stabilizer Lobes in authentic inverted-Y (bottom + upper-left + upper-right)
+        const lobeAngles = [Math.PI, Math.PI / 3, -Math.PI / 3];
+        for (let l = 0; l < lobeAngles.length; l++) {
+          const lobeHolder = new THREE.Group();
+          lobeHolder.position.set(0, 0, -1.16);
+          lobeHolder.rotation.z = lobeAngles[l];
+          const lobe = new THREE.Mesh(caquotLobeGeo, finMat);
+          lobe.position.set(0, 0.50, -0.10);
+          lobe.rotation.x = 0.16; // Gently flares outward toward aft tail
+          lobeHolder.add(lobe);
+          root.add(lobeHolder);
+        }
+
+        // Hanging Wicker Observation Basket + warm observer lantern + 4 suspension ropes
+        const basket = new THREE.Mesh(basketGeo, darkTrimMat);
+        basket.position.set(0, -1.12, 0.24);
+        const basketRim = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.02, 6, 12), brassMetalMat);
+        basketRim.rotation.x = Math.PI * 0.5;
+        basketRim.position.set(0, -1.01, 0.24);
+        const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), cabinGlowMat);
+        lantern.position.set(0, -0.96, 0.24);
+        root.add(basket, basketRim, lantern);
+
+        for (const [cx, cz] of [[-0.12, 0.12], [0.12, 0.12], [-0.12, 0.36], [0.12, 0.36]]) {
+          const rope = new THREE.Mesh(riggingCableGeo, brassMetalMat);
+          rope.scale.set(0.95, 0.56, 0.95);
+          rope.position.set(cx * 1.45, -0.78, cz);
+          rope.rotation.z = cx > 0 ? -0.22 : 0.22;
+          root.add(rope);
+        }
+
+        // Compact rear engine nacelle + pusher prop below aft belly
+        const rearNac = new THREE.Mesh(nacelleGeo, darkTrimMat);
+        rearNac.position.set(0, -0.68, -0.32);
+        const propPivot = new THREE.Group();
+        propPivot.position.set(0, -0.68, -0.45);
+        const b1 = new THREE.Mesh(propBladeGeo, brassMetalMat);
+        const b2 = new THREE.Mesh(propBladeGeo, brassMetalMat);
+        b2.rotation.z = Math.PI * 0.5;
+        propPivot.add(b1, b2);
+        root.add(rearNac, propPivot);
+        props.push(propPivot);
+
+      } else if (bc.kind === 'semirigid') {
+        // 4. 1920s SEMI-RIGID ARCTIC AIRSHIP (Norge — pointed metal nose cone + full-length keel spine)
+        root.add(new THREE.Mesh(semirigidHullGeo, hullMat));
+
+        // Signature Pointed Metallic Nose Cone seated seamlessly at +Z
+        const noseCone = new THREE.Mesh(noseConeGeo, brassMetalMat);
+        noseCone.position.set(0, 0, 1.98);
+        root.add(noseCone);
+
+        // Full-Length Underside Structural Keel Ridge + integrated forward command cabin
+        const keel = new THREE.Mesh(semirigidKeelGeo, brassMetalMat);
+        keel.position.set(0, -0.56, 0.0);
+        const cabin = new THREE.Mesh(gondolaGeo, darkTrimMat);
+        cabin.scale.set(0.84, 0.78, 0.92);
+        cabin.position.set(0, -0.78, 0.52);
+        const win = new THREE.Mesh(windowStripGeo, cabinGlowMat);
+        win.scale.set(0.86, 0.80, 0.86);
+        win.position.set(0, -0.76, 0.56);
+        root.add(keel, cabin, win);
+
+        // 4 Slept Cruciform Tail Fins
+        for (let f = 0; f < 4; f++) {
+          const finHolder = new THREE.Group();
+          finHolder.position.set(0, 0, -1.28);
+          finHolder.rotation.z = (f * Math.PI) / 2;
+          const fin = new THREE.Mesh(blimpFinGeo, finMat);
+          fin.scale.set(0.92, 0.88, 0.94);
+          fin.position.set(0, 0.14, 0);
+          finHolder.add(fin);
+          root.add(finHolder);
+        }
+
+        // Twin mid-aft outboard engine pods along the keel
+        for (const sx of [-0.30, 0.30]) {
+          const nac = new THREE.Mesh(nacelleGeo, darkTrimMat);
+          nac.position.set(sx, -0.76, -0.42);
+          const propPivot = new THREE.Group();
+          propPivot.position.set(sx, -0.76, -0.55);
+          const b1 = new THREE.Mesh(propBladeGeo, brassMetalMat);
+          const b2 = new THREE.Mesh(propBladeGeo, brassMetalMat);
+          b2.rotation.z = Math.PI * 0.5;
+          propPivot.add(b1, b2);
+          root.add(nac, propPivot);
+          props.push(propPivot);
+        }
+
+      } else {
+        // 5. 1930s-40s VINTAGE NAVAL PATROL BLIMP (K-Class — plump teardrop, outrigger engine wing stubs & retro fins)
+        root.add(new THREE.Mesh(navalHullGeo, hullMat));
+
+        // 4 Cruciform tail stabilizer fins (swept cleanly aft along -Z)
+        for (let f = 0; f < 4; f++) {
+          const finHolder = new THREE.Group();
+          finHolder.position.set(0, 0, -1.16);
+          finHolder.rotation.z = (f * Math.PI) / 2;
+          const fin = new THREE.Mesh(blimpFinGeo, finMat);
+          fin.position.set(0, 0.18, 0);
+          finHolder.add(fin);
+          root.add(finHolder);
+        }
+
+        // Under-slung enclosed patrol control car + warm panoramic windows + twin K-Class outrigger wing stubs
+        const gondola = new THREE.Mesh(gondolaGeo, darkTrimMat);
+        gondola.position.set(0, -0.78, 0.18);
+        const winStrip = new THREE.Mesh(windowStripGeo, cabinGlowMat);
+        winStrip.position.set(0, -0.75, 0.22);
+        const outriggerWing = new THREE.Mesh(outriggerGeo, brassMetalMat);
+        outriggerWing.position.set(0, -0.76, 0.04);
+        root.add(gondola, winStrip, outriggerWing);
+
+        for (const sx of [-0.36, 0.36]) {
+          const nac = new THREE.Mesh(nacelleGeo, darkTrimMat);
+          nac.scale.set(1.15, 1.15, 1.18);
+          nac.position.set(sx, -0.76, 0.04);
+          const propPivot = new THREE.Group();
+          propPivot.position.set(sx, -0.76, 0.18); // Classic K-Class forward tractor props!
+          const b1 = new THREE.Mesh(propBladeGeo, brassMetalMat);
+          const b2 = new THREE.Mesh(propBladeGeo, brassMetalMat);
+          b2.rotation.z = Math.PI * 0.5;
+          propPivot.add(b1, b2);
+          root.add(nac, propPivot);
+          props.push(propPivot);
+        }
       }
 
       root.scale.setScalar(bc.scale);
       this.skywardStages[2].add(root);
-      this.skyBlimps.push({ root, props, mats, ...bc });
+      this.skyBlimps.push({ root, props, rudderPivot, mats, ...bc });
     }
 
     // ------------------------------------------------------------
@@ -25944,27 +26378,31 @@ export class DreamscapeEngine {
         }
       }
 
-      // ---- STAGE 3: Serene Floating Blimps Drifting Across High Sky ----
+      // ---- STAGE 3: 5-Ship Historical Airship Fleet Drifting Across High Sky ----
       const vis2 = wSkyward * stageWeight(2);
       this.skywardStages[2].visible = vis2 > 0.005;
       if (this.skywardStages[2].visible) {
-        const spanX = 12.2 * stageScaleX;
+        const spanX = 13.4 * stageScaleX;
         for (let i = 0; i < this.skyBlimps.length; i++) {
           const bl = this.skyBlimps[i];
-          const p = ((t * bl.speed * 0.042 + bl.phase * 0.17) % 1.0 + 1.0) % 1.0;
+          const p = ((t * bl.speed * 0.044 + bl.phase) % 1.0 + 1.0) % 1.0;
           const bx = THREE.MathUtils.lerp(-spanX, spanX, bl.dir > 0 ? p : 1.0 - p);
-          const by = bl.baseY + Math.sin(t * 0.24 + bl.phase) * 0.46;
-          const bz = bl.z + Math.cos(t * 0.16 + bl.phase) * 0.65;
+          const bobPhase = t * 0.24 + bl.phase * 6.283;
+          const by = bl.baseY + Math.sin(bobPhase) * 0.42;
+          const bz = bl.z + Math.cos(t * 0.16 + bl.phase * 6.283) * 0.62;
           bl.root.position.set(bx, by, bz);
           bl.root.rotation.set(
-            Math.cos(t * 0.24 + bl.phase) * 0.045,
+            -Math.cos(bobPhase) * 0.042,
             bl.dir > 0 ? Math.PI * 0.5 - 0.14 : -Math.PI * 0.5 + 0.14,
-            Math.sin(t * 0.19 + bl.phase) * 0.035
+            Math.sin(t * 0.19 + bl.phase * 6.283) * 0.032
           );
           for (let pr = 0; pr < bl.props.length; pr++) {
             bl.props[pr].rotation.z = t * 18.0 + pr * 1.4;
           }
-          const edgeFade = THREE.MathUtils.smoothstep(p, 0.0, 0.14) * THREE.MathUtils.smoothstep(1.0 - p, 0.0, 0.14);
+          if (bl.rudderPivot) {
+            bl.rudderPivot.rotation.y = Math.sin(t * 0.55 + bl.phase * 6.283) * 0.16;
+          }
+          const edgeFade = THREE.MathUtils.smoothstep(p, 0.0, 0.13) * THREE.MathUtils.smoothstep(1.0 - p, 0.0, 0.13);
           applyMats(bl.mats, vis2 * edgeFade);
         }
       }
