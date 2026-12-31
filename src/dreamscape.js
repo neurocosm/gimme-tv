@@ -14,6 +14,11 @@
 
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {
+  BACKDROP_VERTEX_SHADER,
+  FALLBACK_LAYER1_FRAGMENT_SHADER,
+} from './dreamscape/layer1/common.js';
+import { LAYER1_WORLD_LOADERS } from './dreamscape/layer1/index.js';
 
 // Rotating poetic mode names
 const MODE_NAMES = ['AETHER', 'LUCID', 'PRISM', 'REVERIE', 'DRIFT'];
@@ -458,2298 +463,8 @@ function createCurvedLeafGeometry() {
 }
 
 // ============================================================
-// LAYER 1: FULL-SCREEN MORPHING GLSL BACKDROP SHADER (11 WORLDS)
+// LAYER 1: MODULAR PER-WORLD BACKDROP SHADERS (src/dreamscape/layer1/)
 // ============================================================
-const BACKDROP_VERTEX_SHADER = `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = vec4(position.xy, 0.9999, 1.0);
-  }
-`;
-
-const BACKDROP_FRAGMENT_SHADER = `
-  precision highp float;
-
-  varying vec2 vUv;
-
-  uniform float uTime;
-  uniform float uBgTime;
-  uniform float uColorTime;
-  uniform vec2 uMoonPos;
-  uniform vec2 uResolution;
-  uniform float uSceneA;
-  uniform float uSceneB;
-  uniform float uMorph;
-  uniform float uTwist;
-  uniform float uKaleido;
-  uniform float uQuality;
-  uniform float uUnderwater;
-  uniform vec3 uPalA;
-  uniform vec3 uPalB;
-  uniform vec3 uPalC;
-  uniform vec3 uPalD;
-  uniform vec4 uFocal0;
-  uniform vec4 uFocal1;
-  uniform vec4 uFocal2;
-  uniform float uHudMask;
-  uniform sampler2D uSplatterMap;
-  uniform float uSplatterWallDark;
-  uniform float uSplatterAct;
-  uniform sampler2D uCropMap;
-  uniform float uCropMood;
-  uniform float uCropFieldFade;
-  uniform vec3 uCropOrb0;
-  uniform vec3 uCropOrb1;
-  uniform vec3 uCropOrb2;
-
-  #define PI 3.14159265359
-  #define TAU 6.28318530718
-
-  mat2 rot(float a) {
-    float c = cos(a), s = sin(a);
-    return mat2(c, -s, s, c);
-  }
-
-  vec3 palette(float t) {
-    return clamp(uPalA + uPalB * cos(TAU * (uPalC * t + uPalD)), 0.0, 1.35);
-  }
-
-  float hash21(vec2 p) {
-    p = fract(p * vec2(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return fract(p.x * p.y);
-  }
-
-  vec2 hash22(vec2 p) {
-    vec3 a = fract(p.xyx * vec3(123.34, 234.34, 345.65));
-    a += dot(a, a + 34.45);
-    return fract(vec2(a.x * a.y, a.y * a.z));
-  }
-
-  float vnoise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
-      mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
-      u.y
-    );
-  }
-
-  float fbm(vec2 p) {
-    float v = 0.0;
-    float a = 0.5;
-    mat2 m = mat2(0.8, 0.6, -0.6, 0.8);
-    int oct = uQuality > 0.65 ? 5 : (uQuality > 0.30 ? 4 : 3);
-    for (int i = 0; i < 5; i++) {
-      if (i >= oct) break;
-      v += a * vnoise(p);
-      p = m * p * 2.02 + vec2(0.13, -0.17);
-      a *= 0.5;
-    }
-    return v;
-  }
-
-  // Lightweight 2- and 3-octave FBM helpers for fast painterly granulation & washes
-  float fbm2(vec2 p) {
-    mat2 m = mat2(0.8, 0.6, -0.6, 0.8);
-    float v = 0.55 * vnoise(p);
-    p = m * p * 2.02 + vec2(0.13, -0.17);
-    v += 0.32 * vnoise(p);
-    return v;
-  }
-
-  float fbm3(vec2 p) {
-    mat2 m = mat2(0.8, 0.6, -0.6, 0.8);
-    float v = 0.52 * vnoise(p);
-    p = m * p * 2.02 + vec2(0.13, -0.17);
-    v += 0.28 * vnoise(p);
-    p = m * p * 2.02 + vec2(0.13, -0.17);
-    v += 0.16 * vnoise(p);
-    return v;
-  }
-
-  // World 0: Velvet Silk Julia Fractal (zoomed-in, off-center drifting gossamer filaments over smoky obsidian core)
-  vec3 renderJulia(vec2 p, float t) {
-    // Zoom in (~1.9x) and glide slowly along a sweeping off-center spiral arm instead of a dead-center knot
-    vec2 drift = vec2(-0.30 + sin(t * 0.026) * 0.24, 0.14 + cos(t * 0.021) * 0.18);
-    vec2 z = p * (0.62 + 0.08 * sin(t * 0.062)) * rot(t * 0.022) + drift;
-    vec2 c = vec2(-0.742, 0.184) + 0.030 * vec2(cos(t * 0.045), sin(t * 0.039));
-
-    float trapMin = 10.0;
-    float trapLine = 10.0;
-    float iterSmooth = 0.0;
-    float didEscape = 0.0;
-    int maxIter = uQuality > 0.65 ? 42 : (uQuality > 0.30 ? 32 : 24);
-
-    for (int i = 0; i < 42; i++) {
-      if (i >= maxIter) break;
-      z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
-      float r2 = dot(z, z);
-      trapMin = min(trapMin, r2);
-      trapLine = min(trapLine, abs(z.x * z.y));
-      if (r2 > 24.0) {
-        iterSmooth = float(i) - log2(log2(r2)) + 4.0;
-        didEscape = 1.0;
-        break;
-      }
-      iterSmooth = float(i);
-    }
-
-    float n = clamp(iterSmooth / float(maxIter), 0.0, 1.0);
-    float trapGlow = exp(-3.4 * sqrt(trapMin));
-    float trapSilk = exp(-8.5 * trapLine);
-
-    // Exterior: soft misty twilight wash that blooms into delicate gossamer filaments along the fractal shoreline
-    vec3 extBase = palette(n * 1.15 + uColorTime * 0.012 + 0.12);
-    vec3 extRim  = palette(n * 0.85 + trapGlow * 0.35 + uColorTime * 0.014 + 0.38);
-    float outerWash = pow(n, 0.92) * 0.42;
-    float shoreMist = smoothstep(0.18, 0.86, n) * (1.0 - smoothstep(0.86, 1.0, n) * 0.45);
-    vec3 extCol = vec3(0.012, 0.015, 0.026)
-      + extBase * (0.06 + outerWash)
-      + extRim * (shoreMist * 0.34 + trapGlow * 0.18 + trapSilk * 0.16);
-
-    // Interior: deep velvety midnight obsidian with faint whisper-thin internal silk veins (never blown-out solid cyan)
-    vec3 intTint = palette(trapGlow * 0.55 + uColorTime * 0.012 + 0.25);
-    vec3 intCol = vec3(0.014, 0.017, 0.030)
-      + intTint * (0.07 + trapGlow * 0.19 + trapSilk * 0.17);
-
-    // Seamless blend between velvet interior and smoky exterior shoreline
-    vec3 col = mix(intCol, extCol, didEscape);
-
-    // Gentle TV-safe desaturation & photographic highlight shoulder so Layer 2 & 3 stay crisp and restful
-    float luma = dot(col, vec3(0.299, 0.587, 0.114));
-    col = mix(col, vec3(luma), 0.24);
-    col = col / (1.0 + col * 0.82);
-    return col * 0.72;
-  }
-
-  // World 1: Sacred Kaleidoscope Mandala (softly backlit silk tones, easy on the eyes)
-  vec3 renderKaleidoscope(vec2 p, float t) {
-    vec2 q = p * rot(t * 0.024);
-    float r = length(q);
-    float a = atan(q.y, q.x);
-    float petals = 6.0 + 2.0 * floor(0.5 + 0.5 * sin(t * 0.04) * 2.0 + 1.0);
-    float seg = TAU / max(petals, 6.0);
-    a = mod(a + PI, seg);
-    a = abs(a - seg * 0.5);
-    vec2 kp = vec2(cos(a), sin(a)) * r;
-
-    vec2 w1 = vec2(fbm(kp * 2.1 + t * 0.035), fbm(kp * 2.1 - t * 0.030 + 4.2));
-    float field = fbm(kp * 2.8 + w1 * 1.65 - vec2(t * 0.025, 0.0));
-    float rings = 0.5 + 0.5 * sin(r * 9.5 - t * 0.14 + field * 5.2);
-    float filigree = pow(1.0 - abs(sin(kp.y * 12.0 + field * 3.5)), 5.0);
-
-    vec3 col = palette(field * 1.15 + r * 0.30 + uColorTime * 0.013);
-    col *= (0.32 + 0.46 * rings);
-    col += palette(field + 0.38) * filigree * 0.24;
-    col *= smoothstep(1.95, 0.15, r * 0.85);
-    float luma = dot(col, vec3(0.299, 0.587, 0.114));
-    col = mix(col, vec3(luma), 0.20);
-    col = col / (1.0 + col * 0.65);
-    return col * 0.72;
-  }
-
-  // World 2: Luminous Stained Glass Cathedral
-  vec3 renderStainedGlass(vec2 p, float t) {
-    vec2 q = p * rot(t * 0.018);
-    float r = length(q);
-    float a = atan(q.y, q.x);
-    float fold = TAU / 8.0;
-    vec2 rose = vec2(cos(abs(mod(a + PI, fold) - fold * 0.5)), sin(abs(mod(a + PI, fold) - fold * 0.5))) * r;
-    vec2 uv = mix(q, rose, 0.42 + 0.25 * sin(t * 0.05)) * 2.75;
-    uv += vec2(sin(t * 0.04) * 0.4, cos(t * 0.035) * 0.4);
-
-    vec2 n = floor(uv);
-    vec2 f = fract(uv);
-
-    float md1 = 8.0;
-    float md2 = 8.0;
-    vec2 bestCell = vec2(0.0);
-
-    for (int j = -1; j <= 1; j++) {
-      for (int i = -1; i <= 1; i++) {
-        vec2 g = vec2(float(i), float(j));
-        vec2 o = hash22(n + g);
-        o = 0.5 + 0.42 * sin(t * 0.18 + TAU * o);
-        vec2 diff = g + o - f;
-        float d = length(diff);
-        if (d < md1) {
-          md2 = md1;
-          md1 = d;
-          bestCell = n + g;
-        } else if (d < md2) {
-          md2 = d;
-        }
-      }
-    }
-
-    float edge = md2 - md1;
-    float leadLine = smoothstep(0.025, 0.095, edge);
-    float bevelGlow = exp(-edge * 14.0) * 0.55;
-    float cellId = hash21(bestCell);
-    float glassLight = 0.55 + 0.45 * sin(md1 * 5.0 - t * 0.2 + cellId * TAU);
-
-    vec3 glassCol = palette(cellId * 1.15 + r * 0.25 + uColorTime * 0.014);
-    float shimmer = fbm(uv * 1.8 + vec2(t * 0.06, -t * 0.04));
-    glassCol *= (0.55 + 0.72 * glassLight * (0.7 + 0.5 * shimmer));
-    glassCol += palette(cellId + 0.5) * bevelGlow;
-    vec3 col = mix(vec3(0.02, 0.02, 0.04), glassCol, leadLine);
-    col *= (0.7 + 0.55 * exp(-r * 0.95));
-    return col * 0.88;
-  }
-
-  // World 3: Cosmic Nebula & Supernova Shockwave
-  vec3 renderNebula(vec2 p, float t) {
-    vec2 q = p * rot(t * 0.015);
-    float r = length(q);
-
-    vec2 warp1 = vec2(
-      fbm(q * 1.45 + vec2(t * 0.024, -t * 0.018)),
-      fbm(q * 1.45 + vec2(-t * 0.02, t * 0.026) + 5.2)
-    );
-    vec2 warp2 = vec2(
-      fbm(q * 2.1 + warp1 * 1.7 + vec2(1.7, 9.2) + t * 0.015),
-      fbm(q * 2.1 + warp1 * 1.7 + vec2(8.3, 2.8) - t * 0.014)
-    );
-    float cloud = fbm(q * 1.8 + warp2 * 1.65);
-
-    float wavePhase = fract(t * 0.018);
-    float waveR = wavePhase * 1.75;
-    float shock = exp(-pow((r - waveR) * 8.5, 2.0)) * (1.0 - wavePhase) * (0.5 + 0.8 * cloud);
-    float core = exp(-r * 2.6) * (0.65 + 0.5 * warp1.x);
-
-    vec3 col = palette(cloud * 1.4 + warp2.x * 0.45 + uColorTime * 0.014);
-    col *= smoothstep(0.18, 0.88, cloud) * 0.95;
-    col += palette(warp1.y + 0.35) * shock * 0.9;
-    col += palette(0.15 + uColorTime * 0.014) * core * 0.72;
-
-    vec2 sg = floor(q * 28.0);
-    vec2 sf = fract(q * 28.0) - 0.5;
-    float rnd = hash21(sg);
-    if (rnd > 0.965) {
-      float twinkle = 0.55 + 0.45 * sin(uTime * 1.8 + rnd * 90.0);
-      float star = smoothstep(0.14, 0.01, length(sf)) * twinkle;
-      col += vec3(0.95, 0.97, 1.0) * star * 0.85;
-    }
-
-    return col;
-  }
-
-  // World 4: Underwater Bioluminescent Caustics & Ocean Wave Current
-  vec3 renderCaustics(vec2 p, float t) {
-    vec2 waveOffset = vec2(
-      sin(p.y * 2.6 + t * 0.36) * 0.045 + cos(p.x * 1.8 - t * 0.24) * 0.025,
-      cos(p.x * 2.2 + t * 0.30) * 0.035
-    );
-    vec2 q = (p + waveOffset) * 1.32;
-    q.y -= t * 0.024;
-    vec2 drift = vec2(sin(t * 0.05) * 0.34, cos(t * 0.04) * 0.22);
-
-    vec2 c1 = q * 2.35 + drift;
-    vec2 c2 = (q * rot(0.52)) * 2.85 - drift * 1.18;
-
-    float w1 = fbm(c1 + vec2(fbm(c1 + t * 0.065), fbm(c1 - t * 0.052)));
-    float w2 = fbm(c2 + vec2(fbm(c2 - t * 0.058), fbm(c2 + t * 0.048)));
-    float caustic = pow(1.0 - abs(w1 - w2) * 1.9, 5.0);
-    float deepWater = fbm(q * 1.15 + vec2(0.0, t * 0.032));
-
-    float rayAngle = p.x * 4.4 + p.y * 1.35 + sin(t * 0.14) * 0.85;
-    float rays = pow(0.5 + 0.5 * sin(rayAngle + fbm(p * 1.4 + t * 0.045) * 3.4), 4.0);
-    rays *= smoothstep(-0.95, 0.98, p.y);
-    float surfaceGlow = exp(-pow((1.05 - p.y) * 2.2, 2.0)) * (0.35 + 0.65 * caustic);
-
-    vec3 abyss = palette(0.68 + deepWater * 0.35 + uColorTime * 0.012) * (0.26 + 0.40 * deepWater);
-    vec3 web = palette(0.22 + caustic * 0.45 + uColorTime * 0.014) * caustic * 0.96;
-    vec3 rayCol = palette(0.40 + uColorTime * 0.013) * (rays * 0.38 + surfaceGlow * 0.45);
-    return abyss + web + rayCol;
-  }
-
-  // World 5: Silk Aurora Curtains
-  vec3 renderAurora(vec2 p, float t) {
-    vec3 col = palette(0.75 + p.y * 0.18 + uColorTime * 0.010) * (0.14 + 0.16 * smoothstep(-1.0, 0.9, p.y));
-
-    for (int i = 0; i < 3; i++) {
-      float fi = float(i);
-      float xFlow = p.x * (1.25 + fi * 0.38) + sin(t * 0.055 + fi * 2.1) * 0.45;
-      float ribbonCurve = sin(xFlow * 1.9 + t * (0.11 + fi * 0.025)) * 0.28
-        + cos(xFlow * 0.85 - t * 0.07 + fi) * 0.18;
-      float yRel = (p.y - ribbonCurve + 0.12 - fi * 0.16);
-
-      float fold = fbm(vec2(xFlow * 2.6 + t * 0.04, yRel * 0.65 - t * 0.025));
-      float curtain = exp(-abs(yRel - fold * 0.32) * (3.6 + fi * 0.7));
-      float upwardTrail = smoothstep(-0.45, 0.25, yRel) * exp(-max(yRel, 0.0) * 1.45);
-      float shimmer = 0.55 + 0.45 * sin(xFlow * 11.0 + fold * 7.0 - t * 0.22);
-
-      vec3 ribbonCol = palette(0.18 + fi * 0.27 + fold * 0.55 + yRel * 0.35 + uColorTime * 0.014);
-      col += ribbonCol * (curtain * 0.55 + upwardTrail * fold * 0.42) * shimmer * (0.72 - fi * 0.12);
-    }
-
-    float horizon = exp(-pow((p.y + 0.82) * 3.0, 2.0));
-    col += palette(0.35 + uColorTime * 0.012) * horizon * 0.22;
-    return col * 0.92;
-  }
-
-  // World 6: Liquid Oil & Iridescent Mercury
-  vec3 renderLiquidOil(vec2 p, float t) {
-    vec2 q = p * 1.18;
-    vec2 v1 = vec2(
-      fbm(q * 1.35 + vec2(t * 0.032, -t * 0.024)),
-      fbm(q * 1.35 + vec2(-t * 0.028, t * 0.034) + 3.7)
-    );
-    vec2 v2 = vec2(
-      fbm(q * 1.9 + v1 * 2.4 + vec2(t * 0.02, 5.1)),
-      fbm(q * 1.9 + v1 * 2.4 + vec2(8.4, -t * 0.022))
-    );
-    float pool = fbm(q * 1.65 + v2 * 2.2);
-
-    float contour = 0.5 + 0.5 * sin(pool * 13.5 + v1.x * 5.0 - t * 0.14);
-    float ridge = pow(smoothstep(0.45, 0.96, contour), 3.0);
-    float sheen = pow(max(0.0, 1.0 - abs(v2.x - v2.y) * 2.8), 4.0);
-
-    vec3 base = palette(pool * 1.55 + v1.y * 0.55 + uColorTime * 0.014);
-    vec3 irid = palette(pool * 2.2 + 0.42 + v2.x * 0.5);
-    vec3 col = base * (0.44 + 0.62 * contour) + irid * (ridge * 0.42 + sheen * 0.58);
-    return col * 0.86;
-  }
-
-  // World 7: Prism Crystal Geode
-  vec3 renderPrismGeode(vec2 p, float t) {
-    vec2 q = p * rot(t * 0.014) * 2.35;
-    q += vec2(sin(t * 0.035) * 0.35, cos(t * 0.03) * 0.35);
-
-    vec2 n = floor(q);
-    vec2 f = fract(q);
-    float md1 = 8.0;
-    float md2 = 8.0;
-    vec2 bestVec = vec2(0.0);
-    vec2 bestCell = vec2(0.0);
-
-    for (int j = -1; j <= 1; j++) {
-      for (int i = -1; i <= 1; i++) {
-        vec2 g = vec2(float(i), float(j));
-        vec2 o = hash22(n + g);
-        o = 0.5 + 0.38 * sin(t * 0.11 + TAU * o);
-        vec2 diff = g + o - f;
-        float d = dot(diff, diff);
-        if (d < md1) {
-          md2 = md1;
-          md1 = d;
-          bestVec = diff;
-          bestCell = n + g;
-        } else if (d < md2) {
-          md2 = d;
-        }
-      }
-    }
-
-    float d1 = sqrt(md1);
-    float d2 = sqrt(md2);
-    float facetEdge = d2 - d1;
-    float cellId = hash21(bestCell);
-
-    vec2 facetN = normalize(bestVec + vec2(0.0001));
-    vec2 beamDir = vec2(cos(t * 0.16), sin(t * 0.13));
-    float spec = pow(max(0.0, dot(facetN, beamDir)), 3.2);
-    float edgeHighlight = exp(-facetEdge * 18.0);
-
-    vec3 facetCol = palette(cellId * 1.3 + dot(facetN, vec2(0.5, 0.8)) * 0.22 + uColorTime * 0.013);
-    vec3 prismSpark = palette(cellId + spec * 0.55 + 0.33);
-    vec3 col = facetCol * (0.34 + 0.44 * (1.0 - d1 * 0.62))
-      + prismSpark * (spec * 0.36 + edgeHighlight * 0.28);
-
-    float depthVignette = smoothstep(2.15, 0.2, length(p));
-    col *= (0.58 + 0.42 * depthVignette);
-    float luma = dot(col, vec3(0.299, 0.587, 0.114));
-    col = mix(col, vec3(luma), 0.18);
-    col = col / (1.0 + col * 0.60);
-    return col * 0.74;
-  }
-
-  // World 8: Luminous Mycelial Web (pulsing organic bioluminescent fungal network)
-  vec3 renderMycelium(vec2 p, float t) {
-    vec2 q = p * 2.15 + vec2(sin(t * 0.028) * 0.4, cos(t * 0.022) * 0.35);
-    vec2 warp = vec2(fbm(q * 0.85 + t * 0.024), fbm(q * 0.85 - t * 0.021 + 4.8));
-    vec2 uv = q + warp * 1.35;
-
-    vec2 n = floor(uv);
-    vec2 f = fract(uv);
-    float md1 = 8.0;
-    float md2 = 8.0;
-    vec2 bestCell = vec2(0.0);
-
-    for (int j = -1; j <= 1; j++) {
-      for (int i = -1; i <= 1; i++) {
-        vec2 g = vec2(float(i), float(j));
-        vec2 o = hash22(n + g);
-        o = 0.5 + 0.42 * sin(t * 0.12 + TAU * o);
-        vec2 diff = g + o - f;
-        float d = length(diff);
-        if (d < md1) {
-          md2 = md1;
-          md1 = d;
-          bestCell = n + g;
-        } else if (d < md2) {
-          md2 = d;
-        }
-      }
-    }
-
-    // Primary thick mycelium filaments + fine secondary root tendrils
-    float ridge = md2 - md1;
-    float strandMain = exp(-ridge * 14.5);
-    float strandSoft = exp(-ridge * 4.5);
-    float fineThreads = pow(1.0 - abs(fbm(uv * 2.4 + t * 0.03) * 2.0 - 1.0), 5.0);
-
-    // Slow travelling bioluminescent nutrient pulses gliding along the fungal web
-    float pulse = 0.45 + 0.55 * sin(length(p) * 3.8 - t * 0.34 + warp.x * 5.0);
-    float sporeNode = exp(-md1 * 7.0) * (0.5 + 0.5 * sin(t * 0.42 + hash21(bestCell) * TAU));
-
-    vec3 soil = palette(0.72 + warp.y * 0.32 + uColorTime * 0.010) * (0.16 + 0.24 * warp.x);
-    vec3 webCol = palette(0.24 + warp.x * 0.5 + pulse * 0.28 + uColorTime * 0.014);
-    vec3 col = soil
-      + webCol * (strandMain * (0.75 + 0.65 * pulse) + strandSoft * 0.28)
-      + palette(0.55 + warp.y * 0.4) * (fineThreads * 0.42 + sporeNode * 0.85);
-    return col * 0.90;
-  }
-
-  // World 9: Unfurling Fractal Fern Canopy (golden-angle botanical spirals & sunlit foliage)
-  vec3 renderCanopy(vec2 p, float t) {
-    vec2 q = p * rot(sin(t * 0.035) * 0.14);
-    float r = length(q);
-    float a = atan(q.y, q.x);
-
-    // Layered botanical logarithmic fern spiral + frond ribs
-    float spiral1 = sin(log(max(r, 0.02)) * 7.5 - a * 5.0 - t * 0.22);
-    float spiral2 = sin(log(max(r, 0.02)) * 12.0 + a * 8.0 + t * 0.16);
-    float sway = fbm(q * 1.9 + vec2(t * 0.03, -t * 0.025));
-
-    // Delicate feather-like fern leaflet venation
-    float leafCoord = (a * 6.0 + log(max(r, 0.02)) * 4.0 + sway * 2.6);
-    float frond = pow(0.5 + 0.5 * sin(leafCoord), 2.5);
-    float pinnae = pow(0.5 + 0.5 * sin(r * 24.0 + spiral1 * 2.4 - t * 0.3), 3.0);
-    float veins = frond * (0.45 + 0.55 * pinnae);
-
-    // Dappled forest sunlight beams piercing through moving leaves
-    float sunDapple = pow(fbm(q * 2.3 + vec2(sin(t * 0.04) * 0.6, cos(t * 0.035) * 0.5)), 2.2) * 1.6;
-    float bokeh = exp(-abs(spiral1 + spiral2 * 0.5) * 3.2) * 0.45;
-
-    vec3 foliage = palette(0.32 + sway * 0.52 + veins * 0.35 + uColorTime * 0.013) * (0.30 + 0.72 * veins);
-    vec3 sunlit = palette(0.12 + sunDapple * 0.4 + uColorTime * 0.015) * (sunDapple * 0.55 + bokeh * 0.55);
-    return (foliage + sunlit) * 0.88;
-  }
-
-  // World 10: Drifting Volumetric Cloudscape & Sunlit Mist
-  vec3 renderCloudscape(vec2 p, float t) {
-    // Slow wind-driven multi-depth cloud layers (high cirrus + billowing cumulus)
-    vec2 windSlow = vec2(t * 0.026, sin(t * 0.018) * 0.06);
-    vec2 windFast = vec2(t * 0.048, -cos(t * 0.015) * 0.05);
-
-    vec2 q1 = p * vec2(0.85, 1.25) - windSlow;
-    vec2 warp = vec2(fbm(q1 * 1.15 + 1.4), fbm(q1 * 1.15 + 6.7));
-    float cumulus = fbm(q1 * 1.55 + warp * 1.35);
-
-    vec2 q2 = p * vec2(1.35, 1.95) - windFast;
-    float cirrus = fbm(q2 * 1.85 + vec2(warp.y * 0.9, -warp.x * 0.7));
-
-    // Soft backlit silver-lining rim along cloud tops
-    float lightSample = fbm((q1 + vec2(-0.08, 0.10)) * 1.55 + warp * 1.35);
-    float silverLining = clamp((cumulus - lightSample) * 4.2, 0.0, 1.0);
-    float cloudMask = smoothstep(0.30, 0.82, cumulus);
-    float wispMask = smoothstep(0.42, 0.85, cirrus) * 0.55;
-
-    // Sky twilight vertical gradient
-    vec3 sky = palette(0.68 + p.y * 0.22 + uColorTime * 0.012) * (0.28 + 0.26 * smoothstep(-1.0, 1.0, p.y));
-    vec3 cloudBody = palette(0.28 + cumulus * 0.55 + uColorTime * 0.014) * (0.45 + 0.65 * cloudMask);
-    vec3 rimGlow = palette(0.08 + uColorTime * 0.015) * (silverLining * 0.78 + wispMask * 0.45);
-
-    vec3 col = mix(sky, cloudBody, cloudMask * 0.82) + rimGlow;
-    return col * 0.92;
-  }
-
-  // World 11: Silk Fire / Solar Flames (slow-motion undulating liquid flame ribbons rising into dark velvet sky)
-  vec3 renderSilkFire(vec2 p, float t) {
-    float rise1 = t * 0.14;
-    float rise2 = t * 0.21;
-
-    // Gentle upward vertical fade so upper screen remains calm and open
-    float heightFade = smoothstep(1.05, -0.82, p.y);
-    float emberBase = smoothstep(0.35, -1.05, p.y);
-
-    // Two layered slow-motion warped silk ribbons
-    vec2 q1 = vec2(p.x * 1.15 + sin(p.y * 1.6 - rise1) * 0.18, p.y * 0.9 - rise1);
-    float w1 = fbm(q1 * 1.65 + vec2(fbm(q1 * 1.2 + 2.3), -rise1 * 0.4));
-
-    vec2 q2 = vec2(p.x * 1.65 - cos(p.y * 2.0 - rise2) * 0.14, p.y * 1.15 - rise2);
-    float w2 = fbm(q2 * 2.05 + vec2(-w1 * 0.85, w1 * 0.55));
-
-    float flameVeil = smoothstep(0.28, 0.84, w1 * 0.62 + w2 * 0.52) * heightFade;
-    float hotCore = pow(clamp(flameVeil * (0.65 + 0.55 * emberBase), 0.0, 1.0), 2.1);
-    float silkEdge = smoothstep(0.42, 0.72, w2) * smoothstep(0.92, -0.55, p.y) * 0.45;
-
-    // Velvety dark backdrop enriched by active palette warmed toward molten amber/crimson
-    vec3 deepBg = palette(0.74 + p.y * 0.14 + uColorTime * 0.010) * (0.14 + 0.16 * emberBase);
-    vec3 fireMid = mix(palette(0.18 + w1 * 0.45 + uColorTime * 0.013), vec3(0.95, 0.34, 0.12), 0.36);
-    vec3 fireGold = mix(palette(0.06 + w2 * 0.25 + uColorTime * 0.015), vec3(1.0, 0.78, 0.38), 0.42);
-
-    vec3 col = deepBg + fireMid * flameVeil * 0.78 + fireGold * (hotCore * 0.85 + silkEdge * 0.42);
-    return col * 0.92;
-  }
-
-  // World 12: Deep Storm & Silent Heat Lightning (side-flank angled strikes, sky crawlers, twin leaders & sheet glow)
-  vec3 renderStormLightning(vec2 p, float t) {
-    vec2 drift1 = vec2(t * 0.024, sin(t * 0.014) * 0.04);
-    vec2 drift2 = vec2(t * 0.042, -cos(t * 0.012) * 0.03);
-
-    vec2 q1 = p * vec2(0.88, 1.25) - drift1;
-    vec2 warp = vec2(fbm(q1 * 1.1 + 3.1), fbm(q1 * 1.1 + 7.9));
-    float cloudA = fbm(q1 * 1.6 + warp * 1.25);
-    float cloudB = fbm((p * vec2(1.4, 1.9) - drift2) * 1.7 + warp * 0.65);
-
-    // Organic non-metronomic storm rhythm (~7–10s per cycle on real uTime so lightning remains crisp & natural)
-    float cycle = uTime * 0.122 + sin(uTime * 0.043) * 0.34;
-    float epoch = floor(cycle);
-    float phase = fract(cycle);
-
-    float hSpecies = hash21(vec2(epoch, 7.13));
-    float hSide = hash21(vec2(epoch, 19.7));
-    float hPos = hash21(vec2(epoch, 31.4));
-    float hAng = hash21(vec2(epoch, 47.9));
-    float hJag = hash21(vec2(epoch, 61.2));
-    float hTint = hash21(vec2(epoch, 83.6));
-
-    // Vary dwell & fade profile subtly per strike (never harsh strobing)
-    float peakEnd = 0.44 + hJag * 0.20;
-    float arcEnv = smoothstep(0.05, 0.19, phase) * (1.0 - smoothstep(0.22, peakEnd, phase));
-    float afterglow = smoothstep(0.03, 0.24, phase) * (1.0 - smoothstep(0.24, 0.84, phase));
-
-    // Push origins away from dead center onto the left or right flanks (wide-screen composition)
-    float sideSign = hSide < 0.56 ? -1.0 : 1.0;
-    float flankX = sideSign * (0.64 + hPos * 0.78);
-
-    // 4 Distinct Lightning Species:
-    //   A (< 0.36): Angled side-flank spider bolt with 2 distinct branches
-    //   B (< 0.64): High horizontal / shallow-angled cloud-to-cloud anvil crawler
-    //   C (< 0.85): Steeper diagonal twin-leader ribbon bolt on the outer wing
-    //   D (>= 0.85): Distant silent sheet-lightning cloud-belly bloom (no harsh bolt)
-    bool isCrawler = (hSpecies >= 0.36 && hSpecies < 0.64);
-    bool isTwin = (hSpecies >= 0.64 && hSpecies < 0.85);
-    bool isSheet = (hSpecies >= 0.85);
-
-    vec2 origin;
-    float theta;
-    float boltLen;
-    if (isCrawler) {
-      // Sweep horizontally or at a shallow diagonal across upper/mid clouds inward from a side edge
-      origin = vec2(sideSign * (1.08 + hPos * 0.42), 0.18 + hAng * 0.68);
-      theta = -sideSign * (1.12 + hAng * 0.38);
-      boltLen = 1.25 + hJag * 0.55;
-    } else if (isTwin) {
-      origin = vec2(flankX, 0.82 + hAng * 0.24);
-      theta = -sideSign * (0.28 + hAng * 0.42);
-      boltLen = 1.35 + hJag * 0.42;
-    } else {
-      origin = vec2(flankX, 0.86 + hAng * 0.20);
-      float inward = (hAng - 0.35) * 0.88;
-      theta = -sideSign * (0.22 + abs(inward) * 0.58) * (hAng > 0.78 ? -1.0 : 1.0);
-      boltLen = 1.28 + hJag * 0.48;
-    }
-
-    // Transform pixel into rotated local bolt coordinates (along = travel axis, across = lateral offset)
-    vec2 lp = rot(theta) * (p - origin);
-    float along = -lp.y;
-    float across = lp.x;
-    float uAlong = clamp(along / max(boltLen, 0.01), 0.0, 1.0);
-    float spanMask = smoothstep(-0.06, 0.14, along) * smoothstep(boltLen + 0.12, boltLen * 0.72, along);
-
-    // Per-strike randomized jaggedness frequency, kink amplitude, and core crispness
-    float jagFreq = 2.8 + hJag * 3.2;
-    float jagAmp = (isCrawler ? 0.34 : 0.24) + hPos * 0.26;
-    float jagCoarse = (fbm(vec2(along * jagFreq + epoch * 4.7, epoch * 1.9)) - 0.5) * jagAmp;
-    float jagFine = (vnoise(vec2(along * jagFreq * 2.5 + epoch * 2.3, 3.7)) - 0.5) * (jagAmp * 0.32);
-    float boltPath = (jagCoarse + jagFine) * smoothstep(0.0, 0.22, uAlong);
-    float dMain = abs(across - boltPath);
-
-    float coreSharp = 30.0 + hPos * 26.0;
-    float mainCore = exp(-dMain * coreSharp) * spanMask;
-    float mainAura = exp(-dMain * (5.2 + hJag * 3.0)) * spanMask;
-
-    // Fork 1 (primary side branch splitting at randomized height & angle)
-    float f1Start = 0.18 + hash21(vec2(epoch, 9.1)) * 0.28;
-    float f1Dir = hash21(vec2(epoch, 63.2)) > 0.5 ? 1.0 : -1.0;
-    float f1Len = 0.34 + hash21(vec2(epoch, 27.5)) * 0.32;
-    float f1T = uAlong - f1Start;
-    float f1Mask = smoothstep(0.0, 0.05, f1T) * smoothstep(f1Len, 0.02, f1T) * spanMask;
-    float f1Jag = (vnoise(vec2(along * 6.4 + epoch * 3.1, 2.7)) - 0.5) * 0.17;
-    float f1Path = boltPath + f1Dir * max(f1T, 0.0) * (0.58 + hAng * 0.45) + f1Jag * smoothstep(0.0, 0.16, f1T);
-    float fork1Core = exp(-abs(across - f1Path) * (coreSharp * 1.28)) * f1Mask;
-
-    // Fork 2 (secondary opposing or trailing tendril — especially expressive on spider & crawler strikes)
-    float f2Start = 0.42 + hash21(vec2(epoch, 51.8)) * 0.24;
-    float f2Dir = -f1Dir;
-    float f2Len = 0.24 + hash21(vec2(epoch, 74.1)) * 0.28;
-    float f2T = uAlong - f2Start;
-    float f2Mask = smoothstep(0.0, 0.05, f2T) * smoothstep(f2Len, 0.02, f2T) * spanMask;
-    float f2Jag = (vnoise(vec2(along * 7.8 + epoch * 5.9, 8.1)) - 0.5) * 0.14;
-    float f2Path = boltPath + f2Dir * max(f2T, 0.0) * (0.48 + hJag * 0.42) + f2Jag * smoothstep(0.0, 0.14, f2T);
-    float fork2Core = exp(-abs(across - f2Path) * (coreSharp * 1.45)) * f2Mask;
-
-    // Twin leader partner filament (for Species C twin-ribbon bolts)
-    float twinCore = 0.0;
-    if (isTwin) {
-      float sep = (0.09 + 0.11 * sin(uAlong * 4.2 + epoch)) * smoothstep(0.0, 0.25, uAlong);
-      float twinJag = (vnoise(vec2(along * (jagFreq * 1.4) + epoch * 6.3, 9.4)) - 0.5) * 0.14;
-      float dTwin = abs(across - (boltPath + f1Dir * sep + twinJag));
-      twinCore = exp(-dTwin * (coreSharp * 1.15)) * spanMask * 0.78;
-    }
-
-    float boltEnergy = isSheet
-      ? 0.0
-      : (mainAura * 0.40 + (mainCore + fork1Core * 0.72 + fork2Core * 0.52 + twinCore) * 1.08) * arcEnv;
-
-    // Internal cloud scatter positioned along the active flank (sheet lightning gets twin lush cloud-belly blooms)
-    vec2 midCloud = origin + vec2(sin(theta), -cos(theta)) * (boltLen * 0.45);
-    float cloudScatter = exp(-length(p - midCloud) * 1.18) * (0.42 + 0.68 * cloudA);
-    if (isSheet) {
-      vec2 sheetLobeB = vec2(flankX * 0.85, -0.15 + hAng * 0.72);
-      cloudScatter += exp(-length(p - sheetLobeB) * 1.05) * (0.45 + 0.72 * cloudB) * 0.85;
-    }
-
-    vec3 twilightSky = palette(0.76 + p.y * 0.18 + uColorTime * 0.010) * 0.22;
-    vec3 stormClouds = palette(0.54 + cloudA * 0.32 + cloudB * 0.16) * (0.20 + 0.38 * smoothstep(0.28, 0.82, cloudA));
-    vec3 spectralShift = mix(vec3(0.78, 0.90, 1.0), vec3(0.95, 0.84, 1.0), hTint);
-    vec3 boltTint = mix(palette(0.14 + hTint * 0.18 + uColorTime * 0.012), spectralShift, 0.54);
-
-    vec3 col = mix(twilightSky, stormClouds, 0.78);
-    col += boltTint * cloudScatter * afterglow * (isSheet ? 0.86 : 0.64);
-    col += boltTint * boltEnergy;
-    return col * 0.90;
-  }
-
-  // World 13: Desert Heat Dunes (layered wind-sculpted twilight sand ridges & gentle thermal horizon shimmer)
-  vec3 renderDesertDunes(vec2 p, float t) {
-    // Subtle rising heat-mirage shimmer close to the horizon
-    float mirageZone = exp(-abs(p.y + 0.08) * 3.8);
-    vec2 sp = p;
-    sp.x += sin(p.y * 18.0 - t * 1.15 + p.x * 3.0) * 0.012 * mirageZone;
-
-    // Warm desert twilight sky gradient with a soft glowing horizon band
-    float skyT = smoothstep(-0.25, 1.0, sp.y);
-    vec3 skyTop = palette(0.72 + uColorTime * 0.010) * 0.28;
-    vec3 skyHorizon = mix(palette(0.14 + uColorTime * 0.012), vec3(0.98, 0.64, 0.34), 0.36) * 0.78;
-    vec3 col = mix(skyHorizon, skyTop, pow(skyT, 0.78));
-
-    // Soft low desert sun/moon aura gliding steadily right-to-left across the twilight sky
-    float sunDist = length(sp - vec2(uMoonPos.x, max(0.22, uMoonPos.y - 0.10)));
-    col += mix(palette(0.08), vec3(1.0, 0.86, 0.56), 0.48) * exp(-sunDist * 2.9) * 0.45;
-
-    // 4 parallax receding sculpted sand ridges with wind-ripple shading
-    for (int i = 0; i < 4; i++) {
-      float fi = float(i);
-      float drift = t * (0.014 + fi * 0.011);
-      float xCoord = sp.x * (0.85 + fi * 0.32) + drift + fi * 2.1;
-      float ridgeY = 0.06 - fi * 0.24
-        + sin(xCoord * 1.35) * (0.14 - fi * 0.015)
-        + cos(xCoord * 2.45 + fi * 1.4) * 0.055
-        + (fbm(vec2(xCoord * 0.9, fi * 3.1)) - 0.5) * 0.08;
-
-      float mask = smoothstep(ridgeY + 0.022, ridgeY - 0.012, sp.y);
-      float crestRim = exp(-abs(sp.y - ridgeY) * 24.0) * smoothstep(ridgeY + 0.05, ridgeY - 0.02, sp.y);
-      float slopeShadow = smoothstep(ridgeY, ridgeY - 0.42, sp.y);
-      float ripples = 0.88 + 0.12 * sin((sp.x * 16.0 + sp.y * 28.0) * (1.0 + fi * 0.2) + fbm(sp * 4.5 + fi) * 4.0);
-
-      vec3 duneTone = mix(
-        mix(palette(0.24 + fi * 0.11 + uColorTime * 0.010), vec3(0.76, 0.42, 0.22), 0.35),
-        palette(0.68 + fi * 0.06) * 0.22,
-        slopeShadow * 0.72 + (3.0 - fi) * 0.08
-      ) * ripples;
-      vec3 rimLight = mix(palette(0.08 + uColorTime * 0.012), vec3(1.0, 0.82, 0.50), 0.42) * crestRim * (0.35 + fi * 0.12);
-
-      col = mix(col, duneTone + rimLight, mask);
-    }
-
-    return col * 0.92;
-  }
-
-  // World 14: Ink-in-Water Wash (calm painterly sumi-e & watercolor plumes unfurling in liquid light)
-  vec3 renderInkWash(vec2 p, float t) {
-    float slow = t * 0.052;
-    vec2 q = p * 0.78;
-    // Double domain-warped liquid ink diffusion
-    vec2 warp1 = vec2(
-      fbm(q * 1.25 + vec2(slow, -slow * 0.6) + 1.7),
-      fbm(q * 1.25 + vec2(-slow * 0.7, slow * 0.5) + 5.2)
-    );
-    vec2 warp2 = vec2(
-      fbm(q * 1.75 + warp1 * 1.65 + vec2(0.0, slow * 0.4)),
-      fbm(q * 1.75 + warp1 * 1.65 + vec2(3.4, -slow * 0.35))
-    );
-    float plume = fbm(q * 1.45 + warp2 * 1.85);
-    float veil = fbm(q * 2.2 - warp1 * 1.15 + slow * 0.25);
-
-    // Delicate dark sumi ink core surrounded by luminous watercolor bloom edges
-    float inkDensity = smoothstep(0.34, 0.78, plume);
-    float pigmentEdge = smoothstep(0.28, 0.48, plume) * (1.0 - smoothstep(0.50, 0.74, plume));
-    float washSilk = smoothstep(0.38, 0.82, veil) * 0.55;
-
-    vec3 paperLight = palette(0.78 + p.y * 0.12 + uColorTime * 0.010) * 0.26 + vec3(0.04, 0.05, 0.08);
-    vec3 inkCore = palette(0.62 + warp2.x * 0.25) * 0.16;
-    vec3 bloomTint = palette(0.16 + warp1.y * 0.48 + uColorTime * 0.013) * (0.72 + 0.35 * washSilk);
-    vec3 goldVein = palette(0.05 + veil * 0.25) * pow(pigmentEdge, 1.4) * 0.78;
-
-    vec3 col = mix(paperLight, bloomTint, smoothstep(0.24, 0.66, plume) * 0.75);
-    col = mix(col, inkCore, inkDensity * 0.58);
-    col += goldVein + bloomTint * washSilk * 0.28;
-    return col * 0.94;
-  }
-
-  // World 15: Sunlit Cathedral Beams (diagonal volumetric god-rays streaming gently through deep atmospheric haze)
-  vec3 renderCathedralBeams(vec2 p, float t) {
-    // Rotate coordinates to align with serene diagonal light shafts drifting slowly across the wide nave
-    vec2 rp = rot(-0.56) * (p - vec2(uFocal1.x * 0.52, 0.55));
-
-    // Multi-scale parallel shaft bands softly undulating in slow motion
-    float shaftA = 0.5 + 0.5 * sin(rp.x * 5.8 + sin(t * 0.12) * 0.9);
-    float shaftB = 0.5 + 0.5 * sin(rp.x * 11.4 - t * 0.16 + fbm(vec2(rp.x * 2.2, t * 0.04)) * 2.2);
-    float shaftC = 0.5 + 0.5 * cos(rp.x * 3.1 + t * 0.08);
-    float beams = pow(shaftA * 0.55 + shaftB * 0.30 + shaftC * 0.15, 2.2);
-
-    // Distance attenuation along the ray axis + atmospheric dust haze modulation
-    float alongRay = smoothstep(-1.45, 0.85, rp.y);
-    float haze = 0.55 + 0.45 * fbm(p * 1.45 + vec2(t * 0.025, -t * 0.018));
-    float rayIntensity = beams * alongRay * haze;
-
-    // Deep velvety cathedral interior backdrop
-    vec3 deepAir = palette(0.74 + p.y * 0.18 + uColorTime * 0.010) * (0.16 + 0.14 * smoothstep(-1.0, 1.0, p.y));
-    vec3 warmShaft = mix(palette(0.10 + shaftC * 0.18 + uColorTime * 0.012), vec3(1.0, 0.88, 0.62), 0.44);
-    vec3 haloBounce = palette(0.32 + haze * 0.3) * 0.22 * alongRay;
-
-    vec3 col = deepAir + haloBounce + warmShaft * rayIntensity * 0.98;
-    return col * 0.92;
-  }
-
-  // Shared fast fine-art cold-press cotton / mulberry paper tooth helper (1 vnoise + analytical fiber)
-  float paperGrain(vec2 p) {
-    float coarse = vnoise(p * 24.0) * 0.72;
-    float fiber = (0.5 + 0.5 * sin(p.x * 130.0 + sin(p.y * 42.0))) * 0.28;
-    return (coarse + fiber) - 0.5;
-  }
-
-  // World 16: Wet-on-Wet Watercolor Misty Mountains (twilight cold-press paper & layered bleeding ridges)
-  vec3 renderWatercolorMountains(vec2 p, float t) {
-    float grain = paperGrain(p);
-    float skyT = smoothstep(-0.35, 1.05, p.y);
-
-    // Damp twilight cold-press paper base with soft wet-on-wet sky pigment washes
-    float skyWash = fbm3(p * vec2(1.15, 1.45) + vec2(t * 0.014, -t * 0.008));
-    float skyBloom = smoothstep(0.32, 0.72, skyWash);
-    float skyTideEdge = exp(-abs(skyWash - 0.52) * 14.0) * 0.32;
-
-    vec3 paperSkyLow = mix(palette(0.16 + uColorTime * 0.010), vec3(0.46, 0.38, 0.44), 0.30) * 0.62;
-    vec3 paperSkyHigh = palette(0.72 + uColorTime * 0.008) * 0.28;
-    vec3 col = mix(paperSkyLow, paperSkyHigh, pow(skyT, 0.78));
-    col = mix(col, palette(0.28 + skyWash * 0.25 + uColorTime * 0.011) * 0.54, skyBloom * 0.38);
-    // Subtle darker capillary tide-mark where upper wet sky wash pools
-    col *= (1.0 - skyTideEdge * 0.24);
-
-    // Soft watercolor moon/sun bleed gliding right-to-left through damp mist
-    vec2 sunPos = uMoonPos;
-    float sunWash = exp(-length(p - sunPos) * 2.25);
-    col += mix(palette(0.08 + uColorTime * 0.011), vec3(1.0, 0.88, 0.72), 0.48) * sunWash * 0.40;
-
-    // Shared wet paper granulation evaluated once outside the ridge loop
-    float sharedGran = fbm2(p * 3.1 + vec2(t * 0.014, -t * 0.008));
-
-    // 4 Layered wet-on-wet watercolor mountain ridges fading downward into misty valleys
-    for (int i = 0; i < 4; i++) {
-      float fi = float(i);
-      float drift = t * (0.010 + fi * 0.007) * (mod(fi, 2.0) < 0.5 ? 1.0 : -1.0);
-      float xCoord = p.x * (0.72 + fi * 0.24) + drift + fi * 4.3;
-      float ridge = 0.26 - fi * 0.26
-        + (fbm2(vec2(xCoord, fi * 2.1 + 1.3)) - 0.42) * (0.48 - fi * 0.06)
-        + sin(xCoord * 1.4 + fi) * 0.06;
-
-      // Soft bleeding wet ridge edge (fuzzier in back, crisper in foreground)
-      float bleedW = 0.065 - fi * 0.011;
-      float underRidge = smoothstep(ridge + bleedW, ridge - bleedW, p.y);
-      // Authentic darker watercolor pigment tide-mark along the upper crest
-      float crestRim = exp(-abs(p.y - ridge) * (24.0 + fi * 8.0));
-      // Pigment fades softly into pale valley fog near the foot of each ridge
-      float depthBelow = clamp((ridge - p.y) * 2.4, 0.0, 1.0);
-      float valleyMist = smoothstep(0.18, 0.95, depthBelow) * (0.55 - fi * 0.10);
-      float wetGran = 0.84 + 0.30 * (0.5 + 0.5 * sin(sharedGran * 5.0 + fi * 1.9 + p.x * 1.6));
-
-      vec3 ridgePigment = palette(0.56 + fi * 0.11 + uColorTime * 0.010) * (0.48 - fi * 0.085) * wetGran;
-      vec3 mistTone = mix(palette(0.24 + uColorTime * 0.009), vec3(0.76, 0.80, 0.92), 0.35) * 0.42;
-      vec3 layerCol = mix(ridgePigment, mistTone, valleyMist);
-      layerCol *= (1.0 - crestRim * 0.36);
-
-      col = mix(col, layerCol, underRidge * (0.76 + fi * 0.07));
-    }
-
-    col *= (1.0 + grain * 0.14);
-    return col * 0.94;
-  }
-
-  // World 17: Watercolor Coastal Horizon (Turner-inspired wet dusk sky melting into tidal reflections)
-  vec3 renderWatercolorCoast(vec2 p, float t) {
-    float grain = paperGrain(p);
-    float horizonY = -0.06 + sin(p.x * 0.6 + t * 0.04) * 0.018;
-    float isWater = smoothstep(horizonY + 0.045, horizonY - 0.045, p.y);
-
-    // Wide horizontal wet-on-wet sky washes
-    vec2 skyP = vec2(p.x * 0.65 - t * 0.018, p.y * 1.65);
-    float washA = fbm3(skyP * 1.35 + 2.1);
-    float washB = fbm2(skyP * 2.4 - vec2(t * 0.025, 4.7));
-    float skyBand = smoothstep(-0.1, 0.95, p.y);
-
-    vec3 duskZenith = palette(0.74 + uColorTime * 0.009) * 0.28;
-    vec3 duskAmber = mix(palette(0.12 + washA * 0.16 + uColorTime * 0.011), vec3(0.95, 0.66, 0.48), 0.34) * 0.72;
-    vec3 cloudPigment = palette(0.44 + washB * 0.22 + uColorTime * 0.009) * 0.46;
-
-    vec3 skyCol = mix(duskAmber, duskZenith, pow(skyBand, 0.72));
-    skyCol = mix(skyCol, cloudPigment, smoothstep(0.38, 0.76, washA) * 0.48);
-    float cloudEdge = exp(-abs(washA - 0.56) * 16.0);
-    skyCol *= (1.0 - cloudEdge * 0.22);
-
-    // Glowing twilight sun/moon wash gliding right-to-left above horizon
-    float glowX = uMoonPos.x;
-    float sunGlow = exp(-length(vec2((p.x - glowX) * 0.78, (p.y - max(horizonY + 0.20, uMoonPos.y - 0.08)) * 1.15)) * 2.1);
-    vec3 warmBloom = mix(palette(0.08 + uColorTime * 0.012), vec3(1.0, 0.86, 0.66), 0.45);
-    skyCol += warmBloom * sunGlow * 0.46;
-
-    // Wet reflected coastal tidebands below the horizon with soft horizontal brush streaks
-    float waterDepth = clamp(horizonY - p.y, 0.0, 1.2);
-    vec2 wUv = vec2(p.x * 0.55 + t * 0.022, waterDepth * 5.2 - t * 0.05);
-    float tideStreak = fbm2(wUv + vec2(washB * 0.6, 0.0));
-    float rippleBrush = 0.5 + 0.5 * sin(waterDepth * 38.0 - t * 0.36 + tideStreak * 5.2);
-
-    vec3 seaDeep = palette(0.66 + waterDepth * 0.18 + uColorTime * 0.010) * (0.34 - waterDepth * 0.12);
-    vec3 seaRefl = mix(duskAmber * 0.72, cloudPigment * 0.85, smoothstep(0.0, 0.65, waterDepth));
-    vec3 waterCol = mix(seaRefl, seaDeep, 0.38 + 0.48 * smoothstep(0.05, 0.95, waterDepth));
-    waterCol += warmBloom * exp(-abs(p.x - glowX) * (1.85 - waterDepth * 0.65)) * (0.22 + 0.42 * rippleBrush) * exp(-waterDepth * 1.15);
-    waterCol *= (0.88 + 0.24 * tideStreak);
-
-    float horizonBleed = exp(-abs(p.y - horizonY) * 16.0);
-    vec3 col = mix(skyCol, waterCol, isWater);
-    col = mix(col, mix(duskAmber, warmBloom, 0.35) * 0.68, horizonBleed * 0.36);
-
-    col *= (1.0 + grain * 0.15);
-    return col * 0.94;
-  }
-
-  // World 18: Nocturnal Wet-on-Wet Pigment Blooms (drops of watercolor bleeding across damp paper from 3 off-center spots)
-  vec3 renderWatercolorBlooms(vec2 p, float t) {
-    float grain = paperGrain(p);
-    vec3 col = palette(0.76 + p.y * 0.10 + uColorTime * 0.008) * (0.17 + 0.05 * grain);
-
-    // Shared organic domain-warp & granulation computed once outside loop for 60fps smoothness
-    vec2 baseWarp = vec2(
-      fbm2(p * 1.45 + vec2(t * 0.024, 3.7)),
-      fbm2(p * 1.45 + vec2(-t * 0.020, 7.1))
-    ) - 0.44;
-    float baseGran = fbm2(p * 3.1 + baseWarp * 1.4);
-
-    // 3 asynchronous off-center pigment blooms driven by uFocal0..2
-    for (int i = 0; i < 3; i++) {
-      float fi = float(i);
-      vec4 foc = (i == 0) ? uFocal0 : ((i == 1) ? uFocal1 : uFocal2);
-      vec2 center = foc.xy;
-      float swell = foc.z;
-      vec2 d = p - center;
-
-      vec2 warp = rot(fi * 2.1) * baseWarp;
-      float warpedR = length(d + warp * 0.56);
-      float targetRadius = 0.52 + swell * 0.54;
-
-      // Soft translucent pigment interior + concentrated capillary wet-edge ring
-      float inside = smoothstep(targetRadius + 0.16, targetRadius - 0.20, warpedR);
-      float wetEdge = exp(-pow((warpedR - targetRadius * 0.92) / 0.095, 2.0));
-      float granulation = 0.74 + 0.38 * (0.5 + 0.5 * sin(baseGran * 6.0 + fi * 2.2));
-
-      vec3 washTint = palette(0.14 + fi * 0.28 + warp.x * 0.18 + uColorTime * 0.012);
-      vec3 bodyCol = washTint * (0.42 + 0.22 * swell) * granulation;
-      vec3 edgeCol = mix(washTint * 0.85, palette(0.05 + fi * 0.30 + uColorTime * 0.012), 0.35) * 0.78;
-
-      col = mix(col, col * 0.52 + bodyCol, inside * 0.72);
-      col += edgeCol * wetEdge * (0.34 + 0.26 * swell);
-    }
-
-    float backrun = smoothstep(0.54, 0.78, baseGran);
-    col += palette(0.32 + uColorTime * 0.011) * backrun * 0.14;
-    col *= (1.0 + grain * 0.16);
-    return col * 0.94;
-  }
-
-  // World 19: Swirling Impasto Oil Brushstrokes (meditative thick palette-knife sky on woven linen)
-  vec3 renderImpastoSky(vec2 p, float t) {
-    vec2 flow = vec2(0.45, 0.08 * sin(p.x * 1.5 + t * 0.08));
-    vec2 d0 = p - uFocal0.xy;
-    vec2 d1 = p - uFocal1.xy;
-    float r0 = length(d0) + 0.18;
-    float r1 = length(d1) + 0.18;
-    flow += vec2(-d0.y, d0.x) * (0.75 * exp(-r0 * 1.05));
-    flow -= vec2(-d1.y, d1.x) * (0.68 * exp(-r1 * 1.10));
-    float ang = atan(flow.y, flow.x);
-
-    vec2 sp = rot(-ang) * p;
-    vec2 strokeUv = vec2(sp.x * 7.5 - t * 0.12, sp.y * 26.0);
-    vec2 cellId = floor(strokeUv);
-    vec2 cellF = fract(strokeUv);
-
-    float hStroke = hash21(cellId);
-    float hShift = hash21(cellId + 19.3);
-    float dabMask = smoothstep(0.04, 0.20, cellF.x) * smoothstep(0.96, 0.78, cellF.x)
-                  * smoothstep(0.06, 0.28, cellF.y) * smoothstep(0.94, 0.72, cellF.y);
-    float bristles = 0.5 + 0.5 * sin(cellF.y * 22.0 + hShift * 6.28);
-    float ridgeLight = smoothstep(0.45, 0.88, cellF.y) * (0.55 + 0.45 * bristles) * dabMask;
-
-    vec2 strokeUv2 = vec2(sp.x * 5.2 + 3.7 - t * 0.08, sp.y * 18.0 + 4.1);
-    vec2 cellId2 = floor(strokeUv2);
-    vec2 cellF2 = fract(strokeUv2);
-    float hStroke2 = hash21(cellId2 + 31.7);
-    float dabMask2 = smoothstep(0.05, 0.22, cellF2.x) * smoothstep(0.95, 0.76, cellF2.x)
-                   * smoothstep(0.08, 0.30, cellF2.y) * smoothstep(0.92, 0.70, cellF2.y);
-
-    float swirlEnergy = exp(-r0 * 1.25) + exp(-r1 * 1.30);
-    vec3 baseCoat = palette(0.72 + fbm2(p * 1.1 + t * 0.015) * 0.24 + uColorTime * 0.010) * 0.26;
-    vec3 dabCol1 = palette(0.14 + hStroke * 0.42 + swirlEnergy * 0.24 + uColorTime * 0.011) * (0.48 + 0.38 * swirlEnergy);
-    vec3 dabCol2 = palette(0.32 + hStroke2 * 0.38 + p.y * 0.15 + uColorTime * 0.011) * (0.42 + 0.32 * swirlEnergy);
-
-    vec3 col = mix(baseCoat, dabCol2, dabMask2 * 0.62);
-    col = mix(col, dabCol1, dabMask * 0.76);
-    col += mix(dabCol1, vec3(1.0, 0.94, 0.80), 0.38) * ridgeLight * 0.26;
-    float linen = (sin(p.x * 140.0) * sin(p.y * 140.0)) * 0.035;
-    col *= (1.0 + linen);
-    return col * 0.92;
-  }
-
-  // Fast single-pass 3x3 Voronoi (9 iterations total) returning (edgeDist = d2-d1, d1, cellHash)
-  vec3 voronoiFast(vec2 x, float t) {
-    vec2 n = floor(x);
-    vec2 f = fract(x);
-    float d1 = 8.0;
-    float d2 = 8.0;
-    float cellHash = 0.0;
-
-    for (int j = -1; j <= 1; j++) {
-      for (int i = -1; i <= 1; i++) {
-        vec2 g = vec2(float(i), float(j));
-        float h1 = hash21(n + g);
-        float h2 = hash21(n + g + 37.2);
-        vec2 o = 0.5 + 0.42 * sin(t * 0.065 + TAU * vec2(h1, h2));
-        vec2 r = g + o - f;
-        float d = dot(r, r);
-        if (d < d1) {
-          d2 = d1;
-          d1 = d;
-          cellHash = h1;
-        } else if (d < d2) {
-          d2 = d;
-        }
-      }
-    }
-    float s1 = sqrt(d1);
-    float s2 = sqrt(d2);
-    return vec3(s2 - s1, s1, cellHash);
-  }
-
-  // World 20: Antique Gold-Leaf Kintsugi & Lacquer Wash (deep ceramic pigment shards joined by subtle burnished gold hairlines)
-  vec3 renderKintsugiLacquer(vec2 p, float t) {
-    float grain = paperGrain(p);
-    vec2 warp = vec2(
-      fbm2(p * 1.4 + vec2(t * 0.015, 2.1)),
-      fbm2(p * 1.4 + vec2(-t * 0.012, 8.7))
-    ) - 0.44;
-    vec2 kp = p * 1.65 + warp * 0.46;
-    vec3 vMain = voronoiFast(kp, t);
-    float seamD = vMain.x;
-    float cellId = vMain.z;
-
-    // Fast ridged hairline craquelure (replaces a second heavy Voronoi loop)
-    float glazeMottle = fbm2(p * 2.8 + cellId * 5.0 + vec2(t * 0.01, -t * 0.008));
-    float fineRidge = abs(glazeMottle - 0.44);
-
-    vec3 plateCol = palette(0.54 + cellId * 0.28 + glazeMottle * 0.14 + uColorTime * 0.010) * (0.17 + 0.15 * glazeMottle);
-    plateCol *= smoothstep(0.0, 0.08, seamD) * 0.62 + 0.38;
-
-    // Slow diagonal raking light so seams rest dim and only catch a soft gallery glint as light drifts across
-    float rakingLight = pow(0.5 + 0.5 * sin(p.x * 1.45 - p.y * 0.95 - t * 0.14 + warp.y * 2.2), 2.6);
-    float microGlint = 0.5 + 0.5 * sin(p.x * 4.2 + p.y * 3.1 - t * 0.32 + warp.x * 3.5);
-
-    float mainVein = exp(-seamD * 64.0) * (0.34 + 0.46 * rakingLight * (0.65 + 0.35 * microGlint));
-    float mainHalo = exp(-seamD * 22.0) * (0.04 + 0.06 * rakingLight);
-    float hairlineVein = exp(-fineRidge * 78.0) * (0.06 + 0.08 * rakingLight * microGlint);
-
-    vec3 goldBase = mix(vec3(0.54, 0.38, 0.17), palette(0.14 + uColorTime * 0.011), 0.38);
-    vec3 goldGlint = mix(vec3(0.76, 0.59, 0.30), palette(0.08 + uColorTime * 0.011), 0.32);
-    vec3 seamCol = mix(goldBase, goldGlint, rakingLight);
-
-    vec3 col = plateCol + goldBase * mainHalo + seamCol * (mainVein * 0.72 + hairlineVein);
-    col *= (1.0 + grain * 0.09);
-    return col * 0.92;
-  }
-
-  // World 21: Ukiyo-e Woodblock Mist & Waves (layered Japanese woodblock swells on mulberry washi paper)
-  vec3 renderUkiyoeWaves(vec2 p, float t) {
-    float grain = paperGrain(p * vec2(0.75, 1.45));
-    // Soft twilight mulberry washi sky with classic woodblock bokashi gradient
-    float skyGrad = smoothstep(-0.25, 1.0, p.y);
-    vec3 skyLow = mix(palette(0.16 + uColorTime * 0.010), vec3(0.74, 0.66, 0.58), 0.28) * 0.56;
-    vec3 skyHigh = palette(0.70 + uColorTime * 0.009) * 0.26;
-    vec3 col = mix(skyLow, skyHigh, pow(skyGrad, 0.76));
-
-    // Pale woodblock moon/sun disc gliding right-to-left behind horizontal mist bands
-    vec2 discPos = uMoonPos;
-    float discMask = smoothstep(0.30, 0.275, length(p - discPos));
-    vec3 discCol = mix(vec3(0.96, 0.88, 0.74), palette(0.08 + uColorTime * 0.011), 0.24) * 0.86;
-    col = mix(col, discCol, discMask * 0.82);
-
-    // Classic horizontal drifting woodblock mist ribbons (kasumi) across upper sky
-    float mistBand1 = exp(-pow((p.y - 0.34 - sin(p.x * 0.8 + t * 0.06) * 0.03) / 0.085, 2.0))
-                    * smoothstep(-0.2, 0.7, sin(p.x * 1.15 - t * 0.08 + 1.0));
-    float mistBand2 = exp(-pow((p.y - 0.14 - cos(p.x * 0.9 - t * 0.05) * 0.025) / 0.070, 2.0))
-                    * smoothstep(-0.3, 0.7, cos(p.x * 1.35 + t * 0.06));
-    vec3 kasumiCol = mix(palette(0.22 + uColorTime * 0.010), vec3(0.84, 0.82, 0.78), 0.36) * 0.54;
-    col = mix(col, kasumiCol, clamp(mistBand1 * 0.44 + mistBand2 * 0.38, 0.0, 0.55));
-
-    // 4 Layered stylized rolling Ukiyo-e woodblock ocean swells with crisp ink crest lines & pale foam lace
-    for (int i = 0; i < 4; i++) {
-      float fi = float(i);
-      float dir = mod(fi, 2.0) < 0.5 ? 1.0 : -1.0;
-      float phase = p.x * (1.85 + fi * 0.42) - t * (0.20 + fi * 0.06) * dir + fi * 2.4;
-      // Characteristic asymmetric curling woodblock wave silhouette (sharp crests, wide troughs)
-      float swell = sin(phase) + 0.30 * sin(phase * 2.0 - 0.65 * dir) + 0.10 * sin(phase * 3.0);
-      float waveY = 0.04 - fi * 0.25 + swell * (0.11 + fi * 0.015);
-
-      float belowWave = smoothstep(waveY + 0.012, waveY - 0.012, p.y);
-      float depthInWave = clamp((waveY - p.y) * 3.4, 0.0, 1.0);
-      // Curved interior woodblock water-rib striations following the wave contour
-      float woodblockRibs = 0.5 + 0.5 * sin((waveY - p.y) * 44.0 + sin(phase) * 1.4);
-
-      vec3 waveTop = mix(palette(0.46 + fi * 0.08 + uColorTime * 0.010), vec3(0.32, 0.54, 0.68), 0.32) * (0.58 - fi * 0.06);
-      vec3 waveDeep = palette(0.68 + fi * 0.06 + uColorTime * 0.010) * (0.28 - fi * 0.03);
-      vec3 waveCol = mix(waveTop, waveDeep, smoothstep(0.0, 0.85, depthInWave));
-      waveCol *= (0.90 + 0.16 * woodblockRibs);
-
-      // Pale woodblock foam trim & fine dark sumi ink outline right along each wave crest
-      float foamTrim = smoothstep(0.055, 0.010, abs(p.y - (waveY - 0.018))) * smoothstep(0.15, 0.85, swell);
-      float inkLine = exp(-abs(p.y - waveY) * 105.0);
-      vec3 foamCol = mix(vec3(0.95, 0.93, 0.88), palette(0.10 + uColorTime * 0.011), 0.16) * 0.84;
-
-      vec3 layerCol = mix(waveCol, foamCol, foamTrim * 0.72);
-      layerCol = mix(layerCol, vec3(0.05, 0.07, 0.12), inkLine * 0.75);
-      col = mix(col, layerCol, belowWave);
-    }
-
-    // Subtle fibrous mulberry washi paper tooth
-    col *= (1.0 + grain * 0.15);
-    return col * 0.94;
-  }
-
-  // World 22: Aged / Peeled Layered Paint Patina (weathered multi-coat overpainted strata with meditative
-  // time-lapse peeling fronts, gentle wall pan, living craquelure, sweeping raking-light shadows & rust blooms)
-  float peeledElevation(vec2 wp, float rt, float crackEdge) {
-    vec2 evo = vec2(rt * 0.024, -rt * 0.018);
-    vec2 warp = vec2(
-      fbm2(wp * 1.15 + evo + vec2(3.1, 7.4)),
-      fbm2(wp * 1.15 - evo * 0.82 + vec2(11.3, 2.6))
-    ) - 0.45;
-    float broadPeel = fbm3(wp * 1.32 + warp * 0.66 + vec2(0.0, rt * 0.015));
-    float fineFlake = fbm2(wp * 4.3 + warp * 0.88 - evo * 1.15);
-    // Vertical weathered wood/metal grain pull so peels tear naturally along weathered streaks
-    float verticalGrain = fbm2(vec2(wp.x * 5.4 + warp.x * 0.42, wp.y * 1.05 + rt * 0.012));
-    // Fractures pull the elevation sharply downward along Voronoi craquelure fissures
-    float fissureCut = smoothstep(0.0, 0.13, crackEdge);
-    return broadPeel * 0.62 + fineFlake * 0.23 + verticalGrain * 0.15 - (1.0 - fissureCut) * 0.17;
-  }
-
-  vec3 renderPeeledPaint(vec2 p, float t) {
-    // Use real seconds (uTime) so meditative weathering rhythms (~25-40s) stay clearly alive within a ~2m scene stay
-    float rt = uTime;
-
-    // Gentle meditative gallery-wall pan + organic micro-sway so endless weathered strata glide slowly past
-    vec2 wallPan = vec2(
-      rt * 0.018 + sin(rt * 0.048) * 0.055,
-      -rt * 0.011 + cos(rt * 0.040) * 0.045
-    );
-    vec2 wp = p + wallPan;
-
-    float grain = paperGrain(wp * 1.35);
-    float colShift = rt * 0.022;
-
-    // Living craquelure / alligatoring paint-flake fracture web (~34s meditative flex cycle)
-    vec2 crackWarp = vec2(
-      fbm2(wp * 1.55 + vec2(rt * 0.022, 4.2)),
-      fbm2(wp * 1.55 + vec2(-rt * 0.018, 9.5))
-    ) - 0.45;
-    vec3 vCrack = voronoiFast(wp * 3.05 + crackWarp * 0.58, rt * 2.8);
-    float crackEdge = vCrack.x;
-    float flakeId = vCrack.z;
-
-    // Slowly sweeping oblique raking sunlight (~34s arc) so cast shadows & lifted edges breathe in 3D relief
-    float lightAng = 2.35 + sin(rt * 0.185) * 0.64;
-    float shadowReach = 0.029 + 0.011 * cos(rt * 0.145);
-    vec2 lightOffset = vec2(cos(lightAng), sin(lightAng)) * shadowReach;
-
-    // Sample peel height at wp AND along the sweeping raking-light vector
-    float h = peeledElevation(wp, rt, crackEdge);
-    float hShadow = peeledElevation(wp + lightOffset, rt, crackEdge);
-    float facingLight = clamp(0.55 + (h - hShadow) * 4.2, 0.28, 1.35);
-
-    // Evolving rust & moisture discoloration fields (~24-35s blooming crawl)
-    float rustStain = fbm2(vec2(wp.x * 3.6 + crackWarp.x * 0.55, wp.y * 1.25 - rt * 0.028));
-    float waterMottle = fbm2(wp * 2.35 - vec2(rt * 0.024, -rt * 0.020));
-
-    // Organic time-lapse weathering fronts sweeping across the wall (~28-38s meditative peel-and-reveal waves)
-    float peelWave = sin(wp.x * 1.08 - wp.y * 0.68 + rt * 0.21) * 0.115
-                   + cos(wp.x * 0.64 + wp.y * 1.15 - rt * 0.165 + 1.4) * 0.088;
-    float localErode = peelWave * (0.68 + 0.52 * waterMottle);
-
-    float thCoat1 = 0.34 + localErode * 0.85;
-    float thCoat2 = 0.50 + localErode * 0.92 + cos(rt * 0.175 + 1.1) * 0.048;
-    float thCoat3 = 0.63 - localErode * 0.78 + sin(rt * 0.155 + 2.3) * 0.052;
-
-    // 4 Weather-worn geological paint strata blending authentic patina tones with the active palette
-    // Layer 0 (deepest exposed substrate): oxidized iron-oxide rust, aged timber & dark scorched mineral base
-    vec3 rustBase = mix(vec3(0.17, 0.075, 0.052), vec3(0.45, 0.165, 0.075), smoothstep(0.26, 0.76, rustStain));
-    vec3 substrateCol = mix(rustBase, palette(0.76 + colShift) * 0.34, 0.30);
-
-    // Layer 1 (aged undercoat): weathered verdigris / oxidized slate-teal / mineral plaster stain
-    vec3 underNatural = mix(vec3(0.19, 0.38, 0.36), vec3(0.45, 0.36, 0.24), smoothstep(0.30, 0.72, waterMottle));
-    vec3 coat1Col = mix(underNatural, palette(0.56 + colShift + flakeId * 0.09) * 0.60, 0.44);
-
-    // Layer 2 (bold weathered mid pigment coat): sun-baked vermilion / aged cobalt-ochre enamel (~33s hue wave)
-    float midShift = 0.5 + 0.5 * sin(rt * 0.19 + wp.x * 0.55 - wp.y * 0.30);
-    vec3 midNatural = mix(vec3(0.64, 0.20, 0.12), vec3(0.22, 0.45, 0.54), midShift);
-    vec3 coat2Col = mix(midNatural, palette(0.26 + colShift + flakeId * 0.10) * 0.68, 0.46);
-    // Sun-faded discoloration bloom drifting across mid coat
-    coat2Col = mix(coat2Col, coat2Col * vec3(0.84, 0.78, 0.68), smoothstep(0.40, 0.78, waterMottle) * 0.48);
-
-    // Layer 3 (flaking outer cream / parchment / pale enamel crust)
-    vec3 topNatural = mix(vec3(0.75, 0.69, 0.57), vec3(0.57, 0.64, 0.62), smoothstep(0.34, 0.74, rustStain));
-    vec3 coat3Col = mix(topNatural, palette(0.10 + colShift + flakeId * 0.06) * 0.78, 0.34);
-
-    // Gently breathing fine internal alligatoring crack lines inside dried enamel coats
-    float crackTight = 24.0 + 7.5 * sin(rt * 0.22 + wp.y * 0.85);
-    float fineCrackle = exp(-crackEdge * crackTight);
-    coat3Col = mix(coat3Col, substrateCol * 0.52, fineCrackle * 0.64);
-    coat2Col = mix(coat2Col, substrateCol * 0.60, fineCrackle * 0.36);
-
-    // Crisp peel step masks (tight anti-aliased edge for authentic torn paint flakes)
-    float m1 = smoothstep(thCoat1 - 0.014, thCoat1 + 0.014, h);
-    float m2 = smoothstep(thCoat2 - 0.014, thCoat2 + 0.014, h);
-    float m3 = smoothstep(thCoat3 - 0.014, thCoat3 + 0.014, h);
-
-    // Sweeping oblique cast drop-shadows from overhanging lifted paint coats onto the lower exposed layer
-    float s1 = smoothstep(thCoat1 - 0.012, thCoat1 + 0.022, hShadow) * (1.0 - m1);
-    float s2 = smoothstep(thCoat2 - 0.012, thCoat2 + 0.022, hShadow) * (1.0 - m2);
-    float s3 = smoothstep(thCoat3 - 0.012, thCoat3 + 0.022, hShadow) * (1.0 - m3);
-
-    // Breathing burned / scorched dark patina hugging each receding peel border
-    float scorchPulse = 0.78 + 0.28 * sin(rt * 0.24 + wp.x * 0.9);
-    float scorch1 = exp(-abs(h - thCoat1) * 32.0) * (0.45 + 0.55 * waterMottle) * scorchPulse;
-    float scorch2 = exp(-abs(h - thCoat2) * 32.0) * (0.45 + 0.55 * rustStain) * scorchPulse;
-    float scorch3 = exp(-abs(h - thCoat3) * 36.0) * (0.45 + 0.55 * waterMottle) * scorchPulse;
-
-    // Bright chipped-paint curl highlight catching the sweeping raking sunlight along each lifted lip
-    float lip1 = smoothstep(0.019, 0.0, abs(h - (thCoat1 + 0.012))) * m1 * facingLight;
-    float lip2 = smoothstep(0.019, 0.0, abs(h - (thCoat2 + 0.012))) * m2 * facingLight;
-    float lip3 = smoothstep(0.021, 0.0, abs(h - (thCoat3 + 0.013))) * m3 * facingLight;
-
-    // Composite strata bottom-to-top with sweeping cast shadows, scorched rims & chipped highlights
-    vec3 col = substrateCol;
-    col *= (1.0 - s1 * 0.60);
-    col = mix(col, coat1Col, m1);
-    col = mix(col, vec3(0.05, 0.035, 0.03), clamp(scorch1 * 0.54, 0.0, 0.82));
-    col += vec3(0.15, 0.13, 0.10) * lip1 * 0.58;
-
-    col *= (1.0 - s2 * 0.64);
-    col = mix(col, coat2Col, m2);
-    col = mix(col, vec3(0.06, 0.035, 0.025), clamp(scorch2 * 0.58, 0.0, 0.85));
-    col += vec3(0.19, 0.16, 0.12) * lip2 * 0.62;
-
-    col *= (1.0 - s3 * 0.68);
-    col = mix(col, coat3Col, m3);
-    col = mix(col, vec3(0.07, 0.04, 0.03), clamp(scorch3 * 0.60, 0.0, 0.86));
-    col += vec3(0.25, 0.22, 0.18) * lip3 * 0.74;
-
-    // Slowly blooming iron-oxide rust bleed stains & aged mineral chalkiness across exposed strata
-    float rustBreath = 0.72 + 0.34 * sin(rt * 0.20 + wp.y * 0.8);
-    float rustBleed = smoothstep(0.58, 0.86, rustStain) * (1.0 - m3 * 0.52) * rustBreath;
-    col = mix(col, vec3(0.48, 0.17, 0.06), clamp(rustBleed * 0.32, 0.0, 0.55));
-
-    // Tactile plaster / flaky mineral tooth anchored to the gliding wall
-    col *= (1.0 + grain * 0.16);
-    return col * 0.86;
-  }
-
-  // Helper: Signed distance to a soft-cornered vintage indicator rectangle/square
-  float sdRoundedBox(vec2 p, vec2 b, float r) {
-    vec2 q = abs(p) - b + vec2(r);
-    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-  }
-
-  // World 23: Mid-Century Thinking Mainframe Bokeh ("Relay")
-  // Soft-focus 1950s–60s wall of frosted rectangular & square indicator tiles in dull greens, reds, blues & smoked amber,
-  // contemplating calmly across a dimly lit nocturnal room with creamy lens bokeh haze.
-  vec3 renderMainframeBokeh(vec2 p, float breathPool, float t) {
-    float rt = uTime;
-
-    // Very gentle contemplative camera drift across the darkened mainframe room
-    vec2 wp = p * 1.05 + vec2(rt * 0.018 + sin(rt * 0.031) * 0.12, cos(rt * 0.024) * 0.08);
-
-    // Subtle dark matte enamel wall & warm nocturnal room haze
-    vec3 palHint = palette(0.22 + uColorTime * 0.012);
-    float roomHaze = fbm2(wp * 0.95 + vec2(rt * 0.008, -rt * 0.005));
-    vec3 col = mix(vec3(0.020, 0.024, 0.029), vec3(0.036, 0.042, 0.048), roomHaze);
-    col += palHint * (0.028 + 0.022 * roomHaze);
-
-    // Whispered out-of-focus console rack bays in the darkness (never sharp hardware)
-    float baySeamX = smoothstep(0.06, 0.0, abs(fract(wp.x * 0.42) - 0.5));
-    float baySeamY = smoothstep(0.08, 0.0, abs(fract(wp.y * 0.52) - 0.5));
-    col *= (1.0 - baySeamX * 0.24 - baySeamY * 0.18);
-
-    // 1. Far-background creamy bokeh layer (deeper darkened hall banks out of focus)
-    vec2 farGrid = wp * vec2(2.1, 3.1) + vec2(4.7, -2.3);
-    vec2 farId = floor(farGrid);
-    vec2 farLocal = fract(farGrid) - 0.5;
-    float farRnd = hash21(farId + vec2(19.3, 7.1));
-    float farCycle = 7.5 + farRnd * 9.0;
-    float farPhase = fract(rt / farCycle + hash21(farId * 1.7 + 3.1));
-    float farPulse = smoothstep(0.0, 0.26, farPhase) * (1.0 - smoothstep(0.38, 0.88, farPhase));
-    float farActive = step(0.58, hash21(farId + vec2(floor(rt / farCycle) * 1.37, 5.2)));
-    float farDist = sdRoundedBox(farLocal, vec2(0.34, 0.24), 0.10);
-    float farBokeh = exp(-max(farDist, 0.0) * 5.2) * (0.06 + 0.22 * farPulse * farActive);
-    vec3 farTint = farRnd < 0.34
-      ? vec3(0.28, 0.58, 0.38)
-      : (farRnd < 0.64 ? vec3(0.66, 0.22, 0.20) : vec3(0.24, 0.44, 0.72));
-    col += mix(farTint, palHint, 0.18) * farBokeh * 0.42;
-
-    // 2. Main soft-focus vintage rectangular & square indicator tile wall (3x3 bokeh neighborhood gather)
-    // Rows alternate organically between square register lamps & wider vintage status rectangles
-    float rowScale = 4.6;
-    float gy = wp.y * rowScale;
-    float baseRow = floor(gy);
-
-    // Soft-focus depth-of-field: breathing pools bring regions gently closer to soft focus while shadows stay creamier bokeh
-    float localDefocus = mix(0.24, 0.115, clamp(breathPool * 0.78, 0.0, 1.0));
-    vec3 lightAccum = vec3(0.0);
-
-    for (int dy = -1; dy <= 1; dy++) {
-      float rIdx = baseRow + float(dy);
-      float rowHash = hash21(vec2(rIdx * 1.37, 11.7));
-
-      // Quiet dark console-divider bands every ~5th row for authentic mid-century bay rhythm
-      float isDividerRow = step(0.86, fract(rowHash * 4.3));
-      if (isDividerRow > 0.5) continue;
-
-      // Mix of vintage horizontal status rectangles (~55%) and square register tiles (~45%)
-      float isWideRect = step(0.45, rowHash);
-      float colScale = mix(4.35, 2.55, isWideRect);
-      vec2 tileHalf = mix(vec2(0.27, 0.26), vec2(0.33, 0.22), isWideRect);
-      float cornerR = mix(0.075, 0.065, isWideRect);
-
-      // Slow horizontal binary-register wave sweeping gently along each row
-      float rowSpeed = (rowHash < 0.5 ? 1.0 : -1.0) * (0.18 + fract(rowHash * 7.3) * 0.26);
-      float rowWavePos = rt * rowSpeed + rowHash * 23.0;
-
-      float gx = wp.x * colScale + rowHash * 0.7;
-      float baseCol = floor(gx);
-
-      for (int dx = -1; dx <= 1; dx++) {
-        float cIdx = baseCol + float(dx);
-        vec2 cellId = vec2(cIdx, rIdx);
-        float h1 = hash21(cellId + vec2(3.7, 9.1));
-        float h2 = hash21(cellId * 1.91 + vec2(17.3, 2.9));
-
-        // Occasional unpopulated bezel spaces (~14%) so indicator banks feel organic
-        if (h1 < 0.14) continue;
-
-        // Cell-local coordinates in [-1.5..1.5] so bokeh halos bleed cleanly into neighboring cells!
-        vec2 localPos = vec2(gx - (cIdx + 0.5), gy - (rIdx + 0.5));
-        // Normalize box aspect so bokeh halo spreads symmetrically in screen space
-        vec2 aspectFix = vec2(rowScale / colScale, 1.0);
-        vec2 dVec = localPos * aspectFix;
-        vec2 boxHalf = tileHalf * aspectFix;
-        float dBox = sdRoundedBox(dVec, boxHalf, cornerR);
-
-        // Distinct color "personalities" grouped in small 3-tile cognitive banks (dull greens, reds, blues, smoked amber)
-        vec2 bankId = vec2(floor(cIdx / 3.0), rIdx);
-        float bankHue = hash21(bankId + vec2(29.4, 5.8));
-        // 22% chance a single tile carries its own contrasting personality accent
-        float personaSeed = h2 > 0.78 ? fract(bankHue + 0.37) : bankHue;
-
-        vec3 dullGreen = vec3(0.30, 0.66, 0.43);
-        vec3 dullRed   = vec3(0.76, 0.25, 0.21);
-        vec3 dullBlue  = vec3(0.25, 0.49, 0.78);
-        vec3 dullAmber = vec3(0.76, 0.58, 0.31);
-
-        vec3 tileCol = dullGreen;
-        if (personaSeed < 0.30) {
-          tileCol = mix(dullGreen, vec3(0.24, 0.58, 0.50), h2 * 0.35);
-        } else if (personaSeed < 0.57) {
-          tileCol = mix(dullRed, vec3(0.72, 0.34, 0.22), h2 * 0.30);
-        } else if (personaSeed < 0.84) {
-          tileCol = mix(dullBlue, vec3(0.32, 0.56, 0.74), h2 * 0.35);
-        } else {
-          tileCol = dullAmber;
-        }
-        // Subtle 14% harmony with active Dreamscape palette so transitions always feel cohesive
-        tileCol = mix(tileCol, palHint * 0.88, 0.14);
-
-        // "Slowly thinking..." cognitive rhythm:
-        // Combine an unhurried individual tungsten cycle (5s..14s) + gentle horizontal register ripples
-        float period = 5.2 + h1 * 8.8;
-        float cycleTime = rt + h2 * 41.0;
-        float epoch = floor(cycleTime / period);
-        float fracC = fract(cycleTime / period);
-
-        // Not every epoch fires — quiet contemplative pauses make each illumination feel deliberate
-        float willThink = smoothstep(0.46, 0.62, hash21(vec2(epoch * 1.13 + cIdx * 0.71, rIdx * 2.17 + h1 * 9.0)));
-        // Authentic tungsten thermal attack (~0.9s glow-up, calm hold, slow lingering ember decay)
-        float tungstenEnv = smoothstep(0.0, 0.17, fracC) * (1.0 - smoothstep(0.42, 0.94, fracC));
-
-        // Subtle horizontal register ripple passing thoughtfully across adjacent cells
-        float rippleWave = exp(-pow(sin((cIdx - rowWavePos) * 0.42), 2.0) * 14.0)
-                         * (0.5 + 0.5 * sin(rt * 0.22 + rIdx * 1.9));
-        float bankRipple = smoothstep(0.45, 0.92, rippleWave) * 0.58;
-
-        // Sleepy resting ember floor (~0.04..0.11) + active thinking bloom
-        float filamentHum = 0.96 + 0.04 * sin(rt * 2.4 + h1 * 37.0);
-        float restGlow = 0.035 + 0.075 * step(0.62, h2);
-        float thinkIntensity = clamp(restGlow + (willThink * tungstenEnv * 0.84 + bankRipple) * filamentHum, 0.0, 1.0);
-
-        // Creamy out-of-focus bokeh lens disc + soft frosted inner tungsten core + wide atmospheric room bleed
-        float bokehBody = 1.0 - smoothstep(-localDefocus * 0.45, localDefocus * 1.05, dBox);
-        float warmCore = 1.0 - smoothstep(-0.08, localDefocus * 0.55, dBox);
-        float wideHalo = exp(-max(dBox, 0.0) / (0.18 + localDefocus * 1.35));
-
-        // Slight warm incandescent brightening in the very center of active frosted tiles
-        vec3 litTile = tileCol * (bokehBody * 0.72 + wideHalo * 0.34)
-                     + mix(tileCol, vec3(0.95, 0.88, 0.74), 0.32) * warmCore * thinkIntensity * 0.28;
-
-        lightAccum += litTile * thinkIntensity;
-      }
-    }
-
-    col += lightAccum * 0.78;
-
-    // Gentle vignette & soft atmospheric room-dust depth so edges dissolve gracefully into darkness
-    float vig = smoothstep(2.25, 0.35, length(p * vec2(0.75, 0.95)));
-    col *= (0.64 + 0.36 * vig);
-    return col;
-  }
-
-  // Helper: Dedicated 6-pigment palette lookup for World 24 (Tilted Spectral Spiral Vortex)
-  // 0 = New England Autumn, 1 = Independence Day, 2 = Cinco de Mayo, 3 = Arizona Dusk
-  void getVortexPalette(
-    float idx,
-    out vec3 cDeep,
-    out vec3 cRich,
-    out vec3 cMid,
-    out vec3 cBright,
-    out vec3 cCloud,
-    out vec3 cDust
-  ) {
-    if (idx < 0.5) {
-      // 0: New England Autumn — maple crimson, mulled apple-cider orange, golden birch, pine-slate dusk
-      cDeep   = vec3(0.14, 0.18, 0.13);
-      cRich   = vec3(0.75, 0.18, 0.11);
-      cMid    = vec3(0.84, 0.42, 0.13);
-      cBright = vec3(0.90, 0.70, 0.28);
-      cCloud  = vec3(0.68, 0.46, 0.34);
-      cDust   = vec3(0.45, 0.58, 0.66);
-    } else if (idx < 1.5) {
-      // 1: Independence Day — July twilight navy, bunting crimson, rocket cobalt, sparkler silver-gold
-      cDeep   = vec3(0.08, 0.14, 0.36);
-      cRich   = vec3(0.78, 0.16, 0.22);
-      cMid    = vec3(0.20, 0.44, 0.82);
-      cBright = vec3(0.92, 0.87, 0.74);
-      cCloud  = vec3(0.56, 0.68, 0.88);
-      cDust   = vec3(0.78, 0.66, 0.38);
-    } else if (idx < 2.5) {
-      // 2: Cinco de Mayo — hibiscus/papel-picado magenta, fresh lime emerald, marigold gold, Talavera turquoise
-      cDeep   = vec3(0.06, 0.22, 0.21);
-      cRich   = vec3(0.82, 0.17, 0.38);
-      cMid    = vec3(0.18, 0.66, 0.38);
-      cBright = vec3(0.90, 0.68, 0.16);
-      cCloud  = vec3(0.25, 0.72, 0.72);
-      cDust   = vec3(0.82, 0.42, 0.54);
-    } else {
-      // 3: Arizona Dusk — Sedona terracotta, prickly-pear rose, apricot sunset, desert turquoise, Sonoran violet
-      cDeep   = vec3(0.18, 0.09, 0.29);
-      cRich   = vec3(0.76, 0.27, 0.18);
-      cMid    = vec3(0.80, 0.32, 0.48);
-      cBright = vec3(0.90, 0.60, 0.33);
-      cCloud  = vec3(0.32, 0.66, 0.65);
-      cDust   = vec3(0.58, 0.46, 0.80);
-    }
-  }
-
-  // World 24: Tilted Spectral Spiral Universe Vortex
-  // Oblique 3D perspective-tilted flocculent spiral galaxy painted in velvety splatter-paint clouds,
-  // dark cosmic dust lanes, and fine aerosol stipple—cycling smoothly through New England Autumn,
-  // Independence Day, Cinco de Mayo, and Arizona Dusk during its timed journey.
-  vec3 renderSplatterVortex(vec2 p, float breathPool, float t) {
-    float rt = uTime;
-
-    // 1. Smoothly cycle through all 4 seasonal/regional palettes across the ~137s stay (~32s per palette:
-    //    ~19s pure showcase + ~13s silky crossfade into the next)
-    float cyc = mod(rt / 32.0, 4.0);
-    float idxA = floor(cyc);
-    float idxB = mod(idxA + 1.0, 4.0);
-    float palMix = smoothstep(0.58, 1.0, fract(cyc));
-
-    vec3 aDeep, aRich, aMid, aBright, aCloud, aDust;
-    vec3 bDeep, bRich, bMid, bBright, bCloud, bDust;
-    getVortexPalette(idxA, aDeep, aRich, aMid, aBright, aCloud, aDust);
-    getVortexPalette(idxB, bDeep, bRich, bMid, bBright, bCloud, bDust);
-
-    vec3 cDeep   = mix(aDeep,   bDeep,   palMix);
-    vec3 cRich   = mix(aRich,   bRich,   palMix);
-    vec3 cMid    = mix(aMid,    bMid,    palMix);
-    vec3 cBright = mix(aBright, bBright, palMix);
-    vec3 cCloud  = mix(aCloud,  bCloud,  palMix);
-    vec3 cDust   = mix(aDust,   bDust,   palMix);
-
-    // 2. Deep obsidian cosmic void & crisp multi-scale background starfield
-    vec3 col = vec3(0.007, 0.008, 0.013);
-
-    vec2 starGrid1 = p * 44.0 + vec2(rt * 0.008, -rt * 0.006);
-    vec2 sId1 = floor(starGrid1);
-    vec2 sUv1 = fract(starGrid1) - 0.5;
-    float sHash1 = hash21(sId1 + 3.1);
-    if (sHash1 > 0.905) {
-      vec2 sOff = vec2(hash21(sId1 + 11.7), hash21(sId1 + 29.3)) - 0.5;
-      float sDist = length(sUv1 - sOff * 0.62);
-      float twinkle = 0.58 + 0.42 * sin(rt * (1.1 + fract(sHash1 * 19.0) * 1.6) + sHash1 * 47.0);
-      float starCore = exp(-sDist * 15.0) * twinkle;
-      vec3 starCol = sHash1 > 0.968 ? mix(vec3(0.96, 0.94, 0.88), cBright, 0.40)
-                   : (sHash1 > 0.938 ? mix(vec3(0.84, 0.91, 1.0), cCloud, 0.38) : mix(cDust, vec3(0.90), 0.35));
-      col += starCol * starCore * 0.72;
-    }
-
-    vec2 starGrid2 = p * 88.0 + vec2(-rt * 0.006, rt * 0.005);
-    vec2 sId2 = floor(starGrid2);
-    vec2 sUv2 = fract(starGrid2) - 0.5;
-    float sHash2 = hash21(sId2 + 51.4);
-    if (sHash2 > 0.93) {
-      float sDist2 = length(sUv2);
-      float twinkle2 = 0.52 + 0.48 * sin(rt * 1.7 + sHash2 * 63.0);
-      col += mix(vec3(0.88, 0.90, 0.96), cMid, 0.28) * exp(-sDist2 * 17.0) * twinkle2 * 0.42;
-    }
-
-    // Fine chalky / aerosol overspray stipple grain (keeps the painterly splatter-cloud texture alive!)
-    float stippleFine = hash21(floor(p * 230.0) + floor(rt * 0.30) * 0.07);
-    float stippleMed  = hash21(floor(p * 115.0) + 17.3);
-    float grain = paperGrain(p * 1.45);
-    float sprayDither = (stippleFine * 0.65 + stippleMed * 0.35) - 0.5;
-
-    // 3. Oblique 3D Perspective-Tilted Galactic Plane Projection (inspired by Hubble NGC 4414)
-    // Gently offset slightly left to balance the right-side TV HUD (auto-centers to 0.0 when HUD is hidden)
-    vec2 center = vec2(-0.12 * uHudMask + sin(rt * 0.036) * 0.05, 0.02 + cos(rt * 0.029) * 0.035);
-    vec2 q = p - center;
-
-    float rollAngle = 0.42 + sin(rt * 0.022) * 0.07; // Diagonal major axis (top-left to bottom-right)
-    vec2 qr = q * rot(rollAngle);
-
-    float tiltInc = 0.96 + sin(rt * 0.028) * 0.07; // ~55 deg oblique view (clearly tilted, never straight-on)
-    float cosTilt = max(cos(tiltInc), 0.36);
-
-    // Perspective foreshortening: near rim (qr.y < 0) sweeps closer/wider; far rim (qr.y > 0) recedes into space
-    float persp = 1.0 / max(0.54, 1.0 - qr.y * 0.24);
-    vec2 disk = vec2(qr.x * persp, (qr.y / cosTilt) * persp);
-    // Near-to-far 3D depth factor (1.0 = near sweeping edge, 0.0 = far receding horizon)
-    float depthZ = clamp(0.54 - qr.y * 0.62, 0.0, 1.0);
-
-    float r = length(disk);
-    float ang = atan(disk.y, disk.x);
-
-    // 4. Flocculent Spectral Spiral Arms & Marbled Paint-Pour Structure in Tilted Disk Space
-    // Logarithmic spiral twist with slow majestic galactic rotation
-    float logR = log(r + 0.14);
-    float spiralAngle = ang + logR * 4.45 - rt * 0.11;
-    vec2 sp = vec2(cos(spiralAngle), sin(spiralAngle)) * r;
-
-    // Organic domain warp so arms break into feathered cosmic filaments & wispy paint clouds
-    vec2 armWarp = vec2(
-      fbm2(sp * 2.15 + vec2(rt * 0.018, 2.3)),
-      fbm2(sp * 2.15 + vec2(-rt * 0.015, 7.9))
-    ) - 0.5;
-    vec2 spWarped = sp + armWarp * (0.28 + 0.18 * r);
-
-    // Multi-scale flocculent spiral density (2 grand sweeping arms + finer patchy secondary filaments)
-    float grandArms = 0.5 + 0.5 * sin(spiralAngle * 2.0 + fbm2(spWarped * 2.4) * 3.1);
-    float subArms   = 0.5 + 0.5 * sin(spiralAngle * 4.0 + 1.4 + fbm2(spWarped * 3.8) * 2.6);
-    float clumpTex  = fbm2(spWarped * 4.6 + vec2(1.7, -3.1));
-    float fineFloc  = fbm2(spWarped * 9.5 + armWarp * 1.4);
-
-    // Elliptical galactic halo envelope + billowy outer splatter-cloud rim
-    float rimNoise = fbm2(vec2(cos(ang * 2.0), sin(ang * 2.0)) * 1.7 + armWarp * 1.5);
-    float outerBound = 1.18 + 0.26 * rimNoise;
-    float diskHalo = exp(-r * r * 1.12);
-    float diskEnv = (1.0 - smoothstep(outerBound * 0.42, outerBound * 1.08, r + sprayDither * 0.11));
-
-    // Combined flocculent cloud mass (richly textured like NGC 4414's wispy star-cloud arms)
-    float armDensity = (grandArms * 0.52 + subArms * 0.26 + clumpTex * 0.42) * (0.58 + 0.52 * fineFloc);
-    float galaxyBody = smoothstep(0.24, 0.82, armDensity + diskHalo * 0.42 + sprayDither * 0.09) * diskEnv;
-
-    // Sculptural dark cosmic dust lanes weaving along the inner trailing edge of the spiral arms
-    float dustRidge = 0.5 + 0.5 * sin(spiralAngle * 2.0 - 1.25 + fbm2(spWarped * 3.1 + 4.2) * 3.4);
-    float dustVeins = smoothstep(0.46, 0.84, dustRidge * clumpTex * 1.35)
-                    * smoothstep(0.12, 0.36, r) * (1.0 - smoothstep(0.72, 1.22, r));
-
-    // Radial spectral pigment transition: warm luminous core -> rich marbled mid-arms -> dreamy outer cloud wings
-    float coreProx = exp(-r * 2.6);
-    float midBand  = smoothstep(0.14, 0.48, r) * (1.0 - smoothstep(0.68, 1.15, r));
-    float outerBand = smoothstep(0.44, 1.05, r);
-
-    vec3 galaxyCol = mix(cDeep, cRich, smoothstep(0.20, 0.78, grandArms * 0.65 + clumpTex * 0.45));
-    galaxyCol = mix(galaxyCol, cMid, smoothstep(0.32, 0.84, subArms * 0.6 + fineFloc * 0.5) * (0.65 + 0.35 * midBand));
-    galaxyCol = mix(galaxyCol, cCloud, smoothstep(0.38, 0.84, clumpTex) * outerBand * 0.85);
-    galaxyCol = mix(galaxyCol, cBright, smoothstep(0.45, 0.90, fineFloc * armDensity) * (0.35 + 0.55 * coreProx));
-
-    // Carve dark velvety dust lanes into the tilted arms (dramatic 3D depth like the Hubble reference)
-    galaxyCol = mix(galaxyCol, cDeep * 0.22 + vec3(0.025, 0.015, 0.012), dustVeins * 0.68);
-
-    // Subtle atmospheric outer splatter-fog halo extending gently beyond the main spiral wings
-    float outerMist = smoothstep(0.34, 0.86, fbm2(disk * 1.65 + armWarp * 1.1) + sprayDither * 0.14)
-                    * smoothstep(0.42, 0.88, r) * (1.0 - smoothstep(0.95, 1.68, r));
-    vec3 mistCol = mix(cDust, cCloud, 0.52) * 0.42;
-    col += mistCol * outerMist * (0.65 + 0.35 * depthZ);
-
-    // Composite tilted spiral galaxy with subtle near-to-far 3D perspective luminance
-    float depthShade = 0.78 + 0.28 * depthZ;
-    col = mix(col, galaxyCol * depthShade * (0.86 + 0.14 * breathPool), clamp(galaxyBody * 0.92, 0.0, 0.95));
-
-    // 5. Star-Forming Spectral Paint Knots sparkling along the tilted spiral ridges
-    vec2 knotGrid = spWarped * 18.0;
-    vec2 kId = floor(knotGrid);
-    vec2 kUv = fract(knotGrid) - 0.5;
-    float kHash = hash21(kId + 13.7);
-    if (kHash > 0.76) {
-      float kDist = length(kUv);
-      float knotGlow = exp(-kDist * 9.5) * smoothstep(0.38, 0.80, armDensity) * diskEnv * smoothstep(0.14, 0.38, r);
-      vec3 knotCol = kHash > 0.89 ? mix(vec3(0.96, 0.93, 0.86), cBright, 0.55) : mix(cCloud, cMid, 0.45);
-      col += knotCol * knotGlow * (0.32 + 0.22 * depthZ);
-    }
-
-    // 6. Luminous Spectral Galactic Bulge + Subtle Swirling Vortex Heart (softly capped so TV never glares)
-    float bulgeGlow = exp(-r * r * 14.5);
-    float innerHalo = exp(-r * 3.8) * (0.48 + 0.52 * fineFloc);
-    vec3 coreCol = mix(cBright, vec3(0.94, 0.89, 0.78), 0.42);
-    col += coreCol * (bulgeGlow * 0.58 + innerHalo * 0.26);
-
-    // Subtle hypnotic spiral singularity swirl right inside the tilted core
-    float coreEye = exp(-r * r * 115.0);
-    float coreSwirl = pow(0.5 + 0.5 * sin(ang + logR * 8.5 - rt * 0.34), 4.0);
-    col = mix(col, cDeep * 0.16, coreEye * 0.45);
-    col += mix(cBright, cMid, 0.35) * coreSwirl * exp(-r * r * 26.0) * 0.24;
-
-    // Velvety painterly tooth & gentle TV-safe headroom so Layer 3 glides cleanly above the tilted universe
-    col *= (1.0 + grain * 0.09);
-    return col * 0.90;
-  }
-
-  // Helper: Exact smooth organic heart signed distance field (visual center shifted to origin, lobes at +-0.25, +0.20)
-  float sdHeartArt(vec2 hp) {
-    vec2 q = hp + vec2(0.0, 0.54);
-    q.x = abs(q.x);
-    if (q.y + q.x > 1.0) {
-      return sqrt(dot(q - vec2(0.25, 0.75), q - vec2(0.25, 0.75))) - 0.35355339;
-    }
-    vec2 m = q - vec2(0.5 * max(q.x + q.y, 0.0));
-    vec2 c = q - vec2(0.0, 1.0);
-    return sqrt(min(dot(c, c), dot(m, m))) * sign(q.x - q.y);
-  }
-
-  // Helper: 4 Curated Painting-Inspired Palettes for World 25 (Heartflow)
-  // 0 = Sunburst Carnival, 1 = Midnight Halo (bold dark navy/charcoal stroke), 2 = Orchid Pulse, 3 = Turquoise & Amber
-  void getHeartVortexPalette(
-    float idx,
-    out vec3 cGround,
-    out vec3 cWashWarm,
-    out vec3 cWashCool,
-    out vec3 cCore,
-    out vec3 cAccent,
-    out vec3 cStroke,
-    out float strokeAmt
-  ) {
-    if (idx < 0.5) {
-      // 0: Sunburst Carnival — warm lemon-peach center, strawberry crimson & magenta wash, cerulean turquoise arcs
-      cGround   = vec3(0.16, 0.09, 0.22);
-      cWashWarm = vec3(0.84, 0.20, 0.36);
-      cWashCool = vec3(0.14, 0.56, 0.68);
-      cCore     = vec3(0.95, 0.80, 0.38);
-      cAccent   = vec3(0.92, 0.44, 0.22);
-      cStroke   = vec3(0.28, 0.08, 0.24);
-      strokeAmt = 0.18;
-    } else if (idx < 1.5) {
-      // 1: Midnight Halo — luminous pale-gold core embraced by bold Prussian-navy/charcoal calligraphic sweep
-      cGround   = vec3(0.09, 0.15, 0.22);
-      cWashWarm = vec3(0.76, 0.16, 0.24);
-      cWashCool = vec3(0.10, 0.38, 0.48);
-      cCore     = vec3(0.94, 0.86, 0.54);
-      cAccent   = vec3(0.88, 0.46, 0.16);
-      cStroke   = vec3(0.03, 0.05, 0.12);
-      strokeAmt = 0.92;
-    } else if (idx < 2.5) {
-      // 2: Orchid Pulse — velvety royal purple & luminous fuchsia spirals with canary-gold & sky-cerulean wash
-      cGround   = vec3(0.14, 0.06, 0.24);
-      cWashWarm = vec3(0.86, 0.16, 0.56);
-      cWashCool = vec3(0.28, 0.52, 0.84);
-      cCore     = vec3(0.94, 0.82, 0.34);
-      cAccent   = vec3(0.56, 0.18, 0.72);
-      cStroke   = vec3(0.14, 0.04, 0.22);
-      strokeAmt = 0.26;
-    } else {
-      // 3: Turquoise & Amber — sunlit golden-ochre, coral-rose & olive-emerald sweeps interlaced with aqua ribbons
-      cGround   = vec3(0.10, 0.18, 0.16);
-      cWashWarm = vec3(0.80, 0.28, 0.34);
-      cWashCool = vec3(0.14, 0.68, 0.68);
-      cCore     = vec3(0.92, 0.78, 0.32);
-      cAccent   = vec3(0.46, 0.60, 0.24);
-      cStroke   = vec3(0.08, 0.22, 0.26);
-      strokeAmt = 0.22;
-    }
-  }
-
-  // Helper: Organic meditative heart-breath / pulse wave (~10.5s tranquil inhale -> soft echo -> serene rest)
-  float heartPulseWave(float tSec) {
-    float ph = fract(tSec / 10.5);
-    float primary = smoothstep(0.0, 0.22, ph) * (1.0 - smoothstep(0.22, 0.56, ph));
-    float echoBeat = smoothstep(0.22, 0.35, ph) * (1.0 - smoothstep(0.35, 0.68, ph)) * 0.42;
-    return clamp(primary + echoBeat, 0.0, 1.0);
-  }
-
-  // Helper: Pick one of 3 well-separated anchor positions inside a quadrant pocket (zero overlap)
-  vec2 pickPocketAnchor(float cycleId, vec2 a0, vec2 a1, vec2 a2) {
-    float sel = mod(cycleId, 3.0);
-    if (sel < 0.5) return a0;
-    if (sel < 1.5) return a1;
-    return a2;
-  }
-
-  // Helper: Soft hand-painted blooming concentric spiral ring with flowing pigment & wispy marbled trails
-  vec3 paintSpiralRing(
-    vec2 p,
-    vec2 center,
-    float radius,
-    float spinDir,
-    float rt,
-    float bloom,
-    float melt,
-    float localEcho,
-    vec2 marbleVec,
-    vec2 marbleFlow,
-    float wispFilament,
-    vec3 colOuter,
-    vec3 colInner,
-    vec3 colEye,
-    vec3 colStroke,
-    float strokeAmt,
-    vec3 baseCol
-  ) {
-    if (bloom < 0.005) return baseCol;
-
-    // Sympathetic swell from the hero heart's echoing pulse + blossoming scale
-    float effRadius = radius * (0.78 + 0.22 * bloom) * (1.0 + localEcho * 0.045);
-    vec2 d = p - center;
-    float r = length(d);
-    if (r > effRadius * 2.15) return baseCol;
-
-    float nr = r / effRadius;
-    float ang = atan(d.y, d.x);
-
-    // 1. Wispy wet-on-wet pigment trails teased off the outer edge by the marbled current
-    vec2 trailOffset = marbleFlow * (0.58 + melt * 0.95);
-    float rTrail = length(d - trailOffset) / effRadius;
-    float rTrailFar = length(d - trailOffset * 1.85) / effRadius;
-    float wispNear = exp(-max(rTrail - 0.58, 0.0) * 3.1) * smoothstep(0.35, 0.95, nr);
-    float wispFar  = exp(-max(rTrailFar - 0.52, 0.0) * 2.3) * smoothstep(0.55, 1.25, nr);
-    float ringWisps = (wispNear * 0.58 + wispFar * 0.34) * wispFilament * bloom * (0.85 + 0.55 * melt + 0.25 * localEcho);
-    vec3 trailCol = mix(colOuter, colInner, 0.45 + 0.35 * sin(ang + rt * 0.18));
-    vec3 outCol = mix(baseCol, trailCol, clamp(ringWisps * 0.55, 0.0, 0.48));
-
-    if (r > effRadius * 1.48) return outCol;
-
-    // 2. Organic hand-painted wobble + flowing marble advection (softens outward as it melts)
-    float wobble = (fbm2(vec2(ang * 2.2, nr * 2.4) + marbleVec * (0.9 + melt * 0.6)) - 0.5) * (0.14 + melt * 0.10);
-    float rW = max(0.001, nr + wobble);
-
-    // Animated pigment flowing along the swirling spiral path
-    float spiralPhase = ang * spinDir + rW * 13.5 - rt * 0.28 * spinDir;
-    float rings = 0.5 + 0.5 * sin(spiralPhase + marbleVec.x * 2.2);
-    float pigmentFlow = 0.5 + 0.5 * sin(ang * spinDir * 2.0 - rt * 0.52 * spinDir + rW * 5.5 + marbleVec.y * 2.4);
-    float bristle = 0.5 + 0.5 * sin(ang * 16.0 * spinDir + rW * 24.0 - rt * 0.36 * spinDir + marbleVec.y * 3.5);
-    float mask = smoothstep(1.18, 0.34, rW) * (0.64 + 0.36 * rings) * bloom;
-
-    vec3 ringPigment = mix(colOuter, colInner, clamp(smoothstep(0.95, 0.26, rW) * (0.78 + 0.32 * pigmentFlow), 0.0, 1.0));
-    ringPigment = mix(ringPigment, colEye, exp(-rW * rW * 5.0) * (0.74 + 0.22 * localEcho));
-    // Animated flowing dry-brush spiral contour
-    float arcStroke = smoothstep(0.58 - 0.08 * pigmentFlow, 0.90, rings) * smoothstep(1.08, 0.52, rW) * smoothstep(0.16, 0.44, rW);
-    ringPigment = mix(ringPigment, colStroke, arcStroke * (0.15 + 0.38 * strokeAmt) * (0.58 + 0.42 * bristle) * (0.75 + 0.35 * pigmentFlow));
-
-    return mix(outCol, ringPigment, mask * 0.74);
-  }
-
-  // Helper: Soft blooming companion mini-heart with flowing contour pigment & wispy marbled bleeding
-  vec3 paintMiniHeart(
-    vec2 p,
-    vec2 center,
-    float baseScale,
-    float tilt,
-    float rt,
-    float bloom,
-    float melt,
-    float localEcho,
-    vec2 heartWarp,
-    vec2 marbleFlow,
-    float marble,
-    float wispFilament,
-    vec3 cWashWarm,
-    vec3 cWashCool,
-    vec3 cCore,
-    vec3 cAccent,
-    vec3 cStroke,
-    float strokeAmt,
-    vec3 baseCol
-  ) {
-    if (bloom < 0.005) return baseCol;
-
-    float effScale = baseScale * (0.76 + 0.24 * bloom) * (1.0 + localEcho * 0.05);
-    vec2 mp = ((p - center) * rot(tilt)) / effScale;
-    if (length(mp) > 2.25) return baseCol;
-
-    float dMini = sdHeartArt(mp + heartWarp * (0.75 + melt * 0.55));
-    float mAng = atan(mp.y, mp.x);
-
-    // 1. Wispy wet-on-wet color trails teased off the mini-heart by the marbled canvas currents
-    vec2 mFlow = (marbleFlow * rot(tilt)) / effScale;
-    float dTrail1 = sdHeartArt(mp - mFlow * (0.85 + melt * 1.15) + heartWarp * 0.65);
-    float dTrail2 = sdHeartArt(mp - mFlow * (1.65 + melt * 1.85) + heartWarp * 0.95);
-    float mWisp = (exp(-max(dTrail1, 0.0) * 3.0) * 0.55 + exp(-max(dTrail2, 0.0) * 2.1) * 0.32)
-                * smoothstep(-0.04, 0.26, dMini) * wispFilament * bloom * (0.82 + 0.55 * melt + 0.25 * localEcho);
-    vec3 mWispCol = mix(cAccent, cWashWarm, 0.52 + 0.35 * sin(mAng - rt * 0.24));
-    vec3 outCol = mix(baseCol, mWispCol, clamp(mWisp * 0.58, 0.0, 0.50));
-
-    if (length(mp) > 1.42) return outCol;
-
-    // 2. Soft glowing halo & marbled interior with animated flowing pigment
-    float miniInside = smoothstep(0.14, -0.10, dMini) * bloom;
-    float miniHalo = exp(-max(dMini, 0.0) * 3.3) * (0.40 + 0.22 * localEcho) * bloom;
-    float mFlowWave = 0.5 + 0.5 * sin(mAng * 2.0 - rt * 0.44 + marble * 3.8);
-    vec3 miniCol = mix(cWashCool, cWashWarm, 0.48 + 0.48 * sin(mp.x * 2.5 + marble * 4.0 - rt * 0.20));
-    miniCol = mix(miniCol, cAccent, mFlowWave * 0.26);
-    miniCol = mix(miniCol, cCore, exp(-dot(mp, mp) * 4.2) * (0.60 + 0.28 * localEcho));
-
-    outCol = mix(outCol, mix(cAccent, cWashWarm, 0.5), miniHalo * 0.65);
-    outCol = mix(outCol, miniCol, miniInside * 0.85);
-
-    // Flowing painterly contour stroke
-    float strokeW = 0.052 + 0.018 * mFlowWave;
-    float bristle = 0.72 + 0.28 * sin(mAng * 22.0 - rt * 0.48 + dMini * 34.0);
-    float miniOutline = exp(-pow(dMini / strokeW, 2.0)) * (0.22 + 0.56 * strokeAmt) * bristle * bloom;
-    outCol = mix(outCol, cStroke, miniOutline * 0.82);
-    return outCol;
-  }
-
-  // World 25: Heartflow — Living Expressionist Spiral-Heart Marbled Pigment Wash
-  // Combines silky double-domain-warped fluid marbling, an organic heart-pulse & delayed radial echo ripple,
-  // animated pigment flowing along curved brushstrokes, wispy wet-on-wet marbled trails, and asynchronously
-  // blooming & dissolving non-overlapping companion mini-hearts & spiral rings across 4 painting palettes.
-  vec3 renderHeartVortex(vec2 p, float breathPool, float t) {
-    float rt = uTime;
-
-    // 1. Smoothly cycle through all 4 painting-inspired palettes (~32s per theme with silky crossfade)
-    float cyc = mod(rt / 32.0, 4.0);
-    float idxA = floor(cyc);
-    float idxB = mod(idxA + 1.0, 4.0);
-    float palMix = smoothstep(0.56, 1.0, fract(cyc));
-
-    vec3 aGnd, aWarm, aCool, aCore, aAcc, aStr;
-    vec3 bGnd, bWarm, bCool, bCore, bAcc, bStr;
-    float aStrAmt, bStrAmt;
-    getHeartVortexPalette(idxA, aGnd, aWarm, aCool, aCore, aAcc, aStr, aStrAmt);
-    getHeartVortexPalette(idxB, bGnd, bWarm, bCool, bCore, bAcc, bStr, bStrAmt);
-
-    vec3 cGround   = mix(aGnd,  bGnd,  palMix);
-    vec3 cWashWarm = mix(aWarm, bWarm, palMix);
-    vec3 cWashCool = mix(aCool, bCool, palMix);
-    vec3 cCore     = mix(aCore, bCore, palMix);
-    vec3 cAccent   = mix(aAcc,  bAcc,  palMix);
-    vec3 cStroke   = mix(aStr,  bStr,  palMix);
-    float strokeAmt = mix(aStrAmt, bStrAmt, palMix);
-
-    // 2. Unified Silky "Washy" Fluid-Marble Canvas (calm, subtle flowing oil/watercolor advection)
-    vec2 mq = p * 0.92;
-    vec2 mw1 = vec2(
-      fbm(mq * 1.15 + vec2(rt * 0.017, -rt * 0.013)),
-      fbm(mq * 1.15 + vec2(-rt * 0.015, rt * 0.019) + 3.9)
-    );
-    vec2 mw2 = vec2(
-      fbm(mq * 1.55 + mw1 * 2.05 + vec2(rt * 0.011, 5.7)),
-      fbm(mq * 1.55 + mw1 * 2.05 + vec2(8.6, -rt * 0.012))
-    );
-    float marble = fbm(mq * 1.28 + mw2 * 1.85);
-    float marbleVein = 0.5 + 0.5 * sin(marble * 9.5 + mw1.x * 3.8 - rt * 0.10);
-
-    // Local liquid current vector & silky wispy filament field for teasing wet pigment off motif edges
-    vec2 marbleFlow = (mw2 - 0.5) * 0.30 + (mw1 - 0.5) * 0.16;
-    float wispFilament = smoothstep(0.26, 0.84, fbm2(p * 3.0 - marbleFlow * 4.2 + vec2(rt * 0.026, -rt * 0.018)));
-
-    // Base unified marbled wash across the full widescreen canvas
-    vec3 col = mix(cGround, cWashCool, smoothstep(0.24, 0.76, marble) * 0.72);
-    col = mix(col, cWashWarm, smoothstep(0.42, 0.88, mw2.x) * 0.52);
-    col = mix(col, cAccent, smoothstep(0.55, 0.92, marbleVein * mw2.y) * 0.36);
-
-    // Subtle canvas weave & soft translucent wash grain
-    float canvasTooth = (hash21(floor(p * 185.0)) - 0.5) * 0.055;
-    float softMist = fbm2(p * 2.6 + mw1 * 1.2);
-
-    // 3. HERO SPIRAL-HEART & LIVING HEART-PULSE ECHO WAVE
-    vec2 heroCenter = vec2(-0.12 + sin(rt * 0.068) * 0.032, -0.02 + cos(rt * 0.052) * 0.024);
-    float corePulse = heartPulseWave(rt);
-    float distFromHero = length(p - heroCenter);
-    // Delayed luminous heart-pulse wave traveling softly outward across the marbled wash (~0.60 units/sec)
-    float ripplePulse = heartPulseWave(rt - distFromHero * 1.65);
-    float rippleRing = ripplePulse * exp(-distFromHero * 0.72) * smoothstep(0.18, 0.55, distFromHero);
-
-    // Gentle luminous wash carried outward through the marbled background by the heart's echo wave
-    vec3 echoWashCol = mix(cAccent, cCore, 0.55);
-    col = mix(col, echoWashCol, rippleRing * (0.14 + 0.12 * wispFilament));
-
-    float heroTilt = 0.14 + sin(rt * 0.058) * 0.035;
-    float heroBreath = 1.0 + corePulse * 0.042 + sin(rt * 0.09) * 0.015;
-    vec2 hp = ((p - heroCenter) * rot(heroTilt)) / (0.89 * heroBreath);
-
-    // Gently marble-warp the heart field so edges bleed like wet pigment rather than rigid vectors
-    vec2 heartWarp = (mw2 - 0.5) * 0.11 + (mw1 - 0.5) * 0.055;
-    float dHeart = sdHeartArt(hp + heartWarp);
-    float dHeartClean = sdHeartArt(hp + heartWarp * 0.55);
-
-    // 3A. Wispy wet-on-wet pigment trails teased off the hero heart's outer halo along the marbled current
-    vec2 hFlow = (marbleFlow * rot(heroTilt)) / (0.89 * heroBreath);
-    float dHeroTrail1 = sdHeartArt(hp - hFlow * 0.78 + heartWarp * 0.85);
-    float dHeroTrail2 = sdHeartArt(hp - hFlow * 1.55 + heartWarp * 1.15);
-    float heroTrailMask = (exp(-max(dHeroTrail1, 0.0) * 3.0) * 0.56 + exp(-max(dHeroTrail2, 0.0) * 2.15) * 0.34)
-                        * smoothstep(-0.04, 0.24, dHeart) * wispFilament * (0.80 + 0.36 * ripplePulse);
-    vec3 heroWispCol = mix(cWashWarm, cAccent, smoothstep(0.24, 0.80, marbleVein));
-    heroWispCol = mix(heroWispCol, cWashCool, smoothstep(0.50, 0.92, mw2.y) * 0.45);
-    heroWispCol = mix(heroWispCol, cCore, ripplePulse * 0.28);
-    col = mix(col, heroWispCol, clamp(heroTrailMask * 0.62, 0.0, 0.56));
-
-    // 3B. Radiating sweeping concentric bristle halo with animated pigment flowing along the arcs
-    float heroAng = atan(hp.y, hp.x);
-    float haloBand = exp(-max(dHeart, 0.0) * 2.40) * smoothstep(-0.08, 0.22, dHeart);
-    float sweepArc = 0.5 + 0.5 * sin(dHeart * 15.0 - rt * 0.28 + heroAng * 1.0 + mw1.y * 2.6);
-    float haloPigmentFlow = 0.5 + 0.5 * sin(heroAng * 2.0 - rt * 0.44 - dHeart * 6.0 + mw2.y * 2.2);
-    float bristleComb = 0.5 + 0.5 * sin(heroAng * 22.0 - rt * 0.38 + dHeart * 34.0 + mw2.x * 4.2);
-    vec3 haloPigment = mix(cWashWarm, cAccent, smoothstep(0.22, 0.82, sweepArc * 0.65 + haloPigmentFlow * 0.35));
-    haloPigment = mix(haloPigment, cWashCool, smoothstep(0.52, 0.94, 0.5 + 0.5 * sin(heroAng * 2.0 - dHeart * 7.0 + rt * 0.16)) * 0.56);
-    haloPigment = mix(haloPigment, cCore, clamp(smoothstep(0.66, 0.98, sweepArc * bristleComb) * 0.28 + ripplePulse * 0.24, 0.0, 0.62));
-    col = mix(col, haloPigment, haloBand * (0.48 + 0.34 * sweepArc) * (0.82 + 0.18 * bristleComb));
-
-    // 3C. Soft glowing marbled interior of the hero heart + counter-rotating lobe vortices
-    float insideMask = smoothstep(0.11, -0.09, dHeart);
-    vec2 lobeL = hp - vec2(-0.24, 0.19);
-    vec2 lobeR = hp - vec2(0.24, 0.19);
-    float rL = length(lobeL);
-    float rR = length(lobeR);
-    float swirlL = 0.5 + 0.5 * sin(atan(lobeL.y, lobeL.x) * 2.0 + rL * 18.0 - rt * 0.30 + mw1.x * 2.0);
-    float swirlR = 0.5 + 0.5 * sin(-atan(lobeR.y, lobeR.x) * 2.0 + rR * 18.0 - rt * 0.28 + mw1.y * 2.0);
-    float lobePattern = mix(swirlL, swirlR, smoothstep(-0.12, 0.12, hp.x));
-    float lobeGlow = exp(-rL * rL * 7.5) + exp(-rR * rR * 7.5);
-    float innerFlow = 0.5 + 0.5 * sin(heroAng * 1.0 - rt * 0.34 + marble * 4.2);
-
-    vec3 innerCol = mix(cWashWarm, cCore, smoothstep(0.0, -0.34, dHeart) * (0.68 + 0.14 * corePulse) + marble * 0.20);
-    innerCol = mix(innerCol, cWashCool, smoothstep(0.56, 0.94, lobePattern) * 0.36 * smoothstep(-0.28, -0.02, dHeart));
-    innerCol = mix(innerCol, cAccent, smoothstep(0.32, 0.85, marbleVein * 0.65 + innerFlow * 0.35) * 0.30);
-    // Warm luminous moonlit core right in the heart's cradling center — blooms gently on each heart-pulse
-    float coreCenter = exp(-dot(hp - vec2(0.0, -0.04), hp - vec2(0.0, -0.04)) * (8.2 - 1.4 * corePulse));
-    innerCol = mix(innerCol, cCore, clamp(coreCenter * (0.76 + 0.22 * corePulse) + lobeGlow * (0.22 + 0.10 * corePulse), 0.0, 0.94));
-    col = mix(col, innerCol, insideMask * 0.90);
-
-    // 3D. Expressive sweeping calligraphic heart brushstroke with animated pigment flowing along the contour
-    float cleftAccent = exp(-dot(hp - vec2(0.0, 0.42), hp - vec2(0.0, 0.42)) * 9.5);
-    float strokeFlow = 0.5 + 0.5 * sin(heroAng * 2.0 - rt * 0.46 + mw1.x * 2.4);
-    float strokeSurge = 0.5 + 0.5 * sin(heroAng - rt * 0.28 + mw2.y * 2.2);
-    float strokeWidth = 0.034 + 0.020 * strokeFlow + 0.010 * strokeSurge + cleftAccent * 0.016;
-    float bristleSplit = 0.70 + 0.30 * sin(heroAng * 38.0 - rt * 0.42 + dHeartClean * 65.0 + mw1.x * 5.0);
-    float mainStroke = exp(-pow(dHeartClean / strokeWidth, 2.0)) * bristleSplit;
-    // Feathered secondary sweeping tail with wet pigment gliding downward along the inner cleft curve
-    float tailFlow = 0.5 + 0.5 * sin(hp.y * 7.5 + rt * 0.52 + mw1.y * 2.4);
-    float innerTail = exp(-pow((dHeartClean + 0.09) / (0.024 + 0.010 * tailFlow), 2.0)) * smoothstep(-0.22, 0.55, hp.y) * (0.48 + 0.28 * tailFlow);
-    float totalStroke = clamp((mainStroke + innerTail * (0.5 + 0.5 * softMist)) * strokeAmt * (0.86 + 0.22 * strokeSurge), 0.0, 0.94);
-    vec3 liveStrokeCol = mix(cStroke, mix(cStroke, cAccent, 0.28), strokeFlow * (1.0 - strokeAmt * 0.65));
-    col = mix(col, liveStrokeCol, totalStroke);
-
-    // 4. ASYNCHRONOUSLY BLOOMING & DISSOLVING NON-OVERLAPPING COMPANION POCKETS (4 Open Quadrants)
-    // Each pocket gently blooms out of the marbled wash, swells sympathetically to the hero's echoing pulse,
-    // and softly melts back into wispy liquid trails before re-emerging at a fresh non-overlapping spot.
-
-    // Pocket 0 (Lower-Left): Blooming Companion Mini-Heart (~38s lifecycle)
-    float p0Raw = rt / 38.0 + 0.22;
-    float p0Life = fract(p0Raw);
-    float p0Cyc  = floor(p0Raw);
-    float p0Bloom = smoothstep(0.0, 0.24, p0Life) * (1.0 - smoothstep(0.74, 1.0, p0Life));
-    float p0Melt  = smoothstep(0.68, 0.98, p0Life);
-    vec2 p0Base = pickPocketAnchor(p0Cyc, vec2(-1.24, -0.44), vec2(-1.08, -0.54), vec2(-1.34, -0.30));
-    vec2 p0Pos  = p0Base + vec2(sin(rt * 0.062 + 1.4) * 0.032, cos(rt * 0.048 + 0.8) * 0.024);
-    float p0Echo = heartPulseWave(rt - length(p0Pos - heroCenter) * 1.65);
-    col = paintMiniHeart(
-      p, p0Pos, 0.34, -0.18 + cos(rt * 0.05) * 0.035, rt, p0Bloom, p0Melt, p0Echo,
-      heartWarp, marbleFlow, marble, wispFilament,
-      cWashWarm, cWashCool, cCore, cAccent, cStroke, strokeAmt, col
-    );
-
-    // Pocket 1 (Upper-Right): Alternates each bloom between a Spiral Ring & a second Mini-Heart (~44s lifecycle)
-    float p1Raw = rt / 44.0 + 0.48;
-    float p1Life = fract(p1Raw);
-    float p1Cyc  = floor(p1Raw);
-    float p1Bloom = smoothstep(0.0, 0.24, p1Life) * (1.0 - smoothstep(0.74, 1.0, p1Life));
-    float p1Melt  = smoothstep(0.68, 0.98, p1Life);
-    vec2 p1Base = pickPocketAnchor(p1Cyc, vec2(1.02, 0.46), vec2(1.22, 0.36), vec2(0.88, 0.54));
-    vec2 p1Pos  = p1Base + vec2(cos(rt * 0.058 + 0.5) * 0.034, sin(rt * 0.046) * 0.024);
-    float p1Echo = heartPulseWave(rt - length(p1Pos - heroCenter) * 1.65);
-    if (mod(p1Cyc, 2.0) < 0.5) {
-      col = paintSpiralRing(
-        p, p1Pos, 0.29, 1.0, rt, p1Bloom, p1Melt, p1Echo,
-        mw2, marbleFlow, wispFilament,
-        cWashCool, cWashWarm, cCore, cStroke, strokeAmt, col
-      );
-    } else {
-      col = paintMiniHeart(
-        p, p1Pos, 0.31, 0.20 + sin(rt * 0.052 + 1.1) * 0.035, rt, p1Bloom, p1Melt, p1Echo,
-        heartWarp, marbleFlow, marble, wispFilament,
-        cAccent, cWashCool, cCore, cWashWarm, cStroke, strokeAmt, col
-      );
-    }
-
-    // Pocket 2 (Lower-Right): Blooming Counter-Clockwise Spiral Ring (~34s lifecycle)
-    float p2Raw = rt / 34.0 + 0.72;
-    float p2Life = fract(p2Raw);
-    float p2Cyc  = floor(p2Raw);
-    float p2Bloom = smoothstep(0.0, 0.24, p2Life) * (1.0 - smoothstep(0.74, 1.0, p2Life));
-    float p2Melt  = smoothstep(0.68, 0.98, p2Life);
-    vec2 p2Base = pickPocketAnchor(p2Cyc, vec2(1.10, -0.44), vec2(0.92, -0.54), vec2(1.26, -0.32));
-    vec2 p2Pos  = p2Base + vec2(sin(rt * 0.054 + 2.3) * 0.030, cos(rt * 0.060) * 0.024);
-    float p2Echo = heartPulseWave(rt - length(p2Pos - heroCenter) * 1.65);
-    col = paintSpiralRing(
-      p, p2Pos, 0.26, -1.0, rt, p2Bloom, p2Melt, p2Echo,
-      mw1, marbleFlow, wispFilament,
-      cWashWarm, cAccent, cCore, cStroke, strokeAmt, col
-    );
-
-    // Pocket 3 (Upper-Left): Blooming Clockwise Spiral Ring (~41s lifecycle, gently emerging on entry)
-    float p3Raw = rt / 41.0 + 0.08;
-    float p3Life = fract(p3Raw);
-    float p3Cyc  = floor(p3Raw);
-    float p3Bloom = smoothstep(0.0, 0.24, p3Life) * (1.0 - smoothstep(0.74, 1.0, p3Life));
-    float p3Melt  = smoothstep(0.68, 0.98, p3Life);
-    vec2 p3Base = pickPocketAnchor(p3Cyc, vec2(-1.20, 0.48), vec2(-1.04, 0.56), vec2(-1.34, 0.34));
-    vec2 p3Pos  = p3Base + vec2(cos(rt * 0.048 + 4.1) * 0.030, sin(rt * 0.056) * 0.024);
-    float p3Echo = heartPulseWave(rt - length(p3Pos - heroCenter) * 1.65);
-    col = paintSpiralRing(
-      p, p3Pos, 0.23, 1.0, rt, p3Bloom, p3Melt, p3Echo,
-      mw2, marbleFlow, wispFilament,
-      cAccent, cWashCool, cCore, cStroke, strokeAmt, col
-    );
-
-    // 5. Soft painterly breath & gentle TV-safe ceiling so Layer 2/3 shine cleanly above
-    col *= (0.86 + 0.16 * breathPool) * (1.0 + canvasTooth);
-    // Soft highlight rolloff preserves rich pigment saturation without white glare
-    col = col / (1.0 + col * 0.16);
-    return col * 0.92;
-  }
-
-  // ------------------------------------------------------------
-  // Layer 1 World 26: Paint Splatter — Living 3-Act Studio Wall + 3D Wet-Paint Drip Relief
-  // Act 1: Warm Venetian Gallery Plaster + Calm Palette-Matched Paint
-  // Act 2: Moody Twilight Concrete + Pollock Whip-Streaks & Aerosol Mist
-  // Act 3: Midnight Charcoal Slate Wall + Vivid Multi-Color Neon-Gloss Drips
-  // ------------------------------------------------------------
-  vec3 renderPaintSplatter(vec2 uv, vec2 pHorizon, float breathPool, float t) {
-    // 1. Procedural Venetian gallery plaster -> twilight concrete -> obsidian charcoal wall
-    float plasterMacro = fbm2(pHorizon * 1.85 + vec2(3.1, -1.7));
-    float plasterFine = fbm2(pHorizon * 11.5 + vec2(-2.4, 5.2));
-    float trowelStroke = fbm2(vec2(pHorizon.x * 4.2 + plasterMacro * 0.9, pHorizon.y * 1.6));
-    float wallGrain = (plasterMacro - 0.5) * 0.12 + (plasterFine - 0.5) * 0.065 + (trowelStroke - 0.5) * 0.06;
-
-    // Moody gallery-lit plaster (Act 1) smoothly transitioning to deep obsidian charcoal slate (Act 3)
-    vec3 palAmbient = palette(0.22 + uColorTime * 0.05) * 0.18;
-    vec3 warmPlaster = vec3(0.175, 0.162, 0.150) + palAmbient * 0.26 + vec3(wallGrain * 0.55);
-    vec3 darkSlate = vec3(0.038, 0.044, 0.058) + palAmbient * 0.18 + vec3(wallGrain * 0.30);
-    vec3 wallCol = mix(warmPlaster, darkSlate, clamp(uSplatterWallDark, 0.0, 1.0));
-
-    // Soft overhead museum gallery spotlight (shifts gently across the wall)
-    vec2 spotPos = vec2(-0.18 + sin(t * 0.08) * 0.14, 0.42 + cos(t * 0.06) * 0.08);
-    float spotDist = length((pHorizon - spotPos) * vec2(0.72, 1.05));
-    float gallerySpot = exp(-spotDist * spotDist * 0.85);
-    wallCol *= (0.72 + 0.36 * gallerySpot + 0.08 * breathPool);
-
-    // 2. Sample live accumulated paint splatter + slow gravity drips texture (RGB = pigment, A = wet freshness)
-    vec4 paint = texture2D(uSplatterMap, uv);
-    float hC = paint.a;
-
-    // Compute raised 3D wet-paint surface normal & subtle drop shadow via finite-difference height taps
-    vec2 tx = vec2(1.45 / 1024.0, 1.45 / 576.0);
-    float hL = texture2D(uSplatterMap, uv - vec2(tx.x, 0.0)).a;
-    float hR = texture2D(uSplatterMap, uv + vec2(tx.x, 0.0)).a;
-    float hD = texture2D(uSplatterMap, uv - vec2(0.0, tx.y)).a;
-    float hU = texture2D(uSplatterMap, uv + vec2(0.0, tx.y)).a;
-    // Soft downward contact shadow cast just beneath fresh thick paint edges & drip tips
-    float shadowTap = texture2D(uSplatterMap, uv + vec2(-tx.x * 1.0, tx.y * 1.9)).a;
-    float dropShadow = clamp((shadowTap - hC) * 1.1, 0.0, 1.0) * (1.0 - smoothstep(0.16, 0.60, hC));
-    wallCol *= (1.0 - dropShadow * 0.34);
-
-    // Age-aware drying: newest throws (high alpha) stay glossy & wet; older layers dry matte & recede into wall
-    float wetness = smoothstep(0.54, 0.94, hC);
-    vec3 paintNorm = normalize(vec3((hL - hR) * 3.1, (hD - hU) * 3.1, 0.48));
-    vec3 lightDir = normalize(vec3(-0.36, 0.68, 0.64));
-    vec3 viewDir = vec3(0.0, 0.0, 1.0);
-    vec3 halfVec = normalize(lightDir + viewDir);
-
-    float diff = 0.72 + 0.30 * max(dot(paintNorm, lightDir), 0.0);
-    float wetSpec = pow(max(dot(paintNorm, halfVec), 0.0), 30.0) * wetness;
-    float broadSheen = pow(max(dot(paintNorm, halfVec), 0.0), 7.0) * 0.11 * wetness;
-
-    // Rich gallery oil/jewel pigment (un-premultiplied so edges stay crisp & halo-free on plaster)
-    vec3 pigment = clamp(paint.rgb / max(paint.a, 0.04), 0.0, 1.0);
-    float lum = dot(pigment, vec3(0.299, 0.587, 0.114));
-    // Older drying paint softly softens saturation into atmospheric patina
-    pigment = mix(vec3(lum), pigment, mix(0.58, 0.96, wetness));
-
-    // Gentle center-stage & HUD composure so Layer 3 subjects & Clock/Weather HUD shine cleanly in front
-    vec2 stageCenter = vec2(mix(0.50, 0.44, uHudMask), 0.50);
-    float stageDist = length((uv - stageCenter) * vec2(1.18, 1.0));
-    float centerCalm = mix(0.68, 1.0, smoothstep(0.10, 0.44, stageDist));
-    float hudCalm = 1.0 - uHudMask * 0.34 * smoothstep(0.68, 0.85, uv.x) * smoothstep(0.30, 0.56, uv.y);
-    float composure = centerCalm * hudCalm;
-
-    vec3 paintCol = pigment * diff * (0.62 + 0.08 * uSplatterWallDark) * composure;
-    paintCol += vec3(1.0, 0.98, 0.94) * (wetSpec * 0.44 + broadSheen) * composure;
-
-    // Smooth opacity ramp so aging splatters melt softly back into the textured gallery wall
-    float cover = smoothstep(0.05, 0.72, hC) * (0.76 + 0.12 * wetness) * mix(0.84, 1.0, composure);
-    vec3 finalCol = mix(wallCol, paintCol, cover);
-    // Calm ambient TV tonal rolloff matching Gimme TV's other Layer 1 worlds
-    finalCol = finalCol / (1.0 + finalCol * 0.18);
-    return finalCol * 0.84;
-  }
-
-  // ------------------------------------------------------------
-  // Layer 1 World 27: Crop Circles — Moonlit Aerial Wiltshire Wheat Field
-  // Wind-rippled standing grain, parallel tractor tramlines, combed spiral crop circles
-  // with 3D raking cut-bank shadows, and glowing plasma orbs pressing patterns live!
-  // ------------------------------------------------------------
-  vec3 renderCropCircles(vec2 uv, vec2 pHorizon, float breathPool, float t) {
-    vec2 aspect = vec2(uResolution.x / max(uResolution.y, 1.0), 1.0);
-
-    // 1. Sample live crop-flattening map (R = flattened depth, G = combed spiral sheen)
-    vec4 cm = texture2D(uCropMap, uv);
-    float pressed = smoothstep(0.06, 0.72, cm.r) * uCropFieldFade;
-    float swirlSheen = cm.g;
-
-    // 2. Topographic 3D bank shadow & moonlit rim along the step-edge between tall wheat & pressed floor
-    vec2 tx = vec2(1.8 / 1024.0, 1.8 / 576.0);
-    float hLight = smoothstep(0.06, 0.72, texture2D(uCropMap, uv + vec2(-tx.x * 1.4, tx.y * 1.7)).r) * uCropFieldFade;
-    float hDark  = smoothstep(0.06, 0.72, texture2D(uCropMap, uv + vec2( tx.x * 1.4,-tx.y * 1.7)).r) * uCropFieldFade;
-    // Tall grain at upper-left casts a crisp shadow onto the flattened interior edge
-    float cutShadow = clamp((pressed - hLight) * 1.35, 0.0, 1.0);
-    // Standing grain bank at lower-right catches a silver-golden raking rim highlight
-    float litBank   = clamp((hLight - pressed) * 1.15, 0.0, 1.0);
-    float softRim   = clamp((pressed - hDark) * 0.75, 0.0, 1.0);
-
-    // 3. Procedural aerial wheat field: wind waves rolling across fine stalks + subtle farmer tramlines
-    vec2 fieldP = pHorizon * rot(0.22); // Slight diagonal countryside orientation
-    float windWave1 = fbm2(vec2(fieldP.x * 1.85 - t * 0.34, fieldP.y * 2.65 + t * 0.14));
-    float windWave2 = fbm2(vec2(fieldP.x * 4.2 - t * 0.52, fieldP.y * 5.8 + windWave1 * 0.9));
-    float windGust  = (windWave1 * 0.62 + windWave2 * 0.38);
-
-    // Fine directional grain stalks (sway softly in standing wheat, stay combed & still when flattened)
-    vec2 stalkUv = fieldP * vec2(26.0, 74.0) + vec2(windWave1 * 1.8, windWave2 * 1.1) * (1.0 - pressed);
-    float stalkGrain = vnoise(stalkUv) * 0.55 + vnoise(fieldP * 118.0 + vec2(windWave1 * 2.2, 0.0)) * 0.45;
-
-    // Signature parallel Wiltshire farmer tractor tramlines (faint double wheel ruts across the field)
-    float rowPhase = fract(fieldP.y * 1.75 + 0.35);
-    float rutDA = (rowPhase - 0.18) * 62.0;
-    float rutDB = (rowPhase - 0.24) * 62.0;
-    float rutA = exp(-rutDA * rutDA);
-    float rutB = exp(-rutDB * rutDB);
-    float tramline = clamp(rutA + rutB, 0.0, 1.0) * 0.26 * (1.0 - pressed * 0.75);
-
-    // Smooth atmospheric lighting mood: Golden Harvest Dusk (0.0) -> Silver-Indigo Moonlight (0.65) -> Mystical Night (1.0)
-    vec3 palTint = palette(0.28 + uColorTime * 0.04);
-    vec3 goldenWheat = vec3(0.30, 0.235, 0.115) + palTint * 0.07;
-    vec3 moonWheat   = vec3(0.105, 0.135, 0.185) + palTint * 0.085;
-    vec3 wheatBase   = mix(goldenWheat, moonWheat, smoothstep(0.0, 1.0, uCropMood));
-
-    // Standing wheat shading: sunlit/moonlit wind crests + micro stalk sparkle - tramline furrows
-    float windCrest = 0.78 + 0.34 * windGust + (stalkGrain - 0.5) * 0.24;
-    vec3 standingCol = wheatBase * windCrest * (1.0 - tramline);
-    standingCol += mix(vec3(0.24, 0.19, 0.09), vec3(0.16, 0.21, 0.28), uCropMood) * litBank * 0.62;
-
-    // Flattened crop circle floor: darker velvet-combed stalks with silky anisotropic swirl sheen
-    float combedStriation = 0.86 + 0.28 * sin((fieldP.x * 54.0 + fieldP.y * 54.0) + swirlSheen * 11.0);
-    vec3 flatBase = wheatBase * mix(0.42, 0.66, swirlSheen) * combedStriation;
-    // Slight warm golden straw glint inside combed spirals so the geometry reads like museum aerial photography
-    flatBase += mix(vec3(0.14, 0.10, 0.04), vec3(0.09, 0.13, 0.19), uCropMood) * smoothstep(0.55, 0.92, swirlSheen) * 0.55;
-    flatBase *= (1.0 - cutShadow * 0.58);
-    flatBase += mix(vec3(0.12, 0.10, 0.06), vec3(0.08, 0.12, 0.17), uCropMood) * softRim * 0.32;
-
-    vec3 col = mix(standingCol, flatBase, pressed);
-
-    // 4. Soft drifting aerial moonbeam / twilight cloud-break lighting across the field
-    vec2 beamPos = vec2(-0.18 + sin(t * 0.055) * 0.22, 0.10 + cos(t * 0.042) * 0.14);
-    float beamDist = length((pHorizon - beamPos) * vec2(0.68, 0.92));
-    float moonbeam = exp(-beamDist * beamDist * 0.65);
-    col *= (0.74 + 0.38 * moonbeam + 0.10 * breathPool);
-
-    // 5. Mysterious luminous plasma orbs silently gliding & pressing the sacred geometry into the grain!
-    vec3 orbHue = mix(vec3(1.0, 0.93, 0.72), vec3(0.68, 0.92, 1.0), uCropMood) * 0.72 + palTint * 0.36;
-    vec3 orbGlow = vec3(0.0);
-    if (uCropOrb0.z > 0.005) {
-      float d0 = length((uv - uCropOrb0.xy) * aspect);
-      float core0 = exp(-d0 * d0 * 6200.0);
-      float halo0 = exp(-d0 * d0 * 145.0) * 0.52 + exp(-d0 * d0 * 24.0) * 0.18;
-      orbGlow += (vec3(1.0, 0.99, 0.95) * core0 * 1.15 + orbHue * halo0) * uCropOrb0.z;
-    }
-    if (uCropOrb1.z > 0.005) {
-      float d1 = length((uv - uCropOrb1.xy) * aspect);
-      float core1 = exp(-d1 * d1 * 6200.0);
-      float halo1 = exp(-d1 * d1 * 145.0) * 0.52 + exp(-d1 * d1 * 24.0) * 0.18;
-      orbGlow += (vec3(1.0, 0.99, 0.95) * core1 * 1.15 + orbHue * halo1) * uCropOrb1.z;
-    }
-    if (uCropOrb2.z > 0.005) {
-      float d2 = length((uv - uCropOrb2.xy) * aspect);
-      float core2 = exp(-d2 * d2 * 6200.0);
-      float halo2 = exp(-d2 * d2 * 145.0) * 0.52 + exp(-d2 * d2 * 24.0) * 0.18;
-      orbGlow += (vec3(1.0, 0.99, 0.95) * core2 * 1.15 + orbHue * halo2) * uCropOrb2.z;
-    }
-    col += orbGlow;
-
-    // Gentle TV-safe tonal rolloff so Layer 2 Atmospheres & Layer 3 3D Subjects shine cleanly above
-    col = col / (1.0 + col * 0.16);
-    return col * 0.88;
-  }
-
-  vec3 sampleWorld(float id, vec2 pHorizon, vec2 pRadial, float breathPool, float t) {
-    // Radial / organic focal worlds bloom off-center from multiple asynchronous breathing focal spots
-    float radialBreath = 0.64 + 0.46 * breathPool;
-    // Horizon / fluid worlds preserve natural gravity while gently swelling across breathing light pools
-    float horizonBreath = 0.78 + 0.30 * breathPool;
-
-    if (id < 0.5) return renderJulia(pRadial, t) * radialBreath;
-    if (id < 1.5) return renderKaleidoscope(pRadial, t) * radialBreath;
-    if (id < 2.5) return renderStainedGlass(pRadial, t) * radialBreath;
-    if (id < 3.5) return renderNebula(pRadial, t) * radialBreath;
-    if (id < 4.5) return renderCaustics(pHorizon, t) * horizonBreath;
-    if (id < 5.5) return renderAurora(pHorizon, t) * horizonBreath;
-    if (id < 6.5) return renderLiquidOil(pHorizon, t) * horizonBreath;
-    if (id < 7.5) return renderPrismGeode(pRadial, t) * radialBreath;
-    if (id < 8.5) return renderMycelium(pRadial, t) * radialBreath;
-    if (id < 9.5) return renderCanopy(pRadial, t) * radialBreath;
-    if (id < 10.5) return renderCloudscape(pHorizon, t) * horizonBreath;
-    if (id < 11.5) return renderSilkFire(pHorizon, t) * horizonBreath;
-    if (id < 12.5) return renderStormLightning(pHorizon, t) * horizonBreath;
-    if (id < 13.5) return renderDesertDunes(pHorizon, t) * horizonBreath;
-    if (id < 14.5) return renderInkWash(pHorizon, t) * horizonBreath;
-    if (id < 15.5) return renderCathedralBeams(pHorizon, t) * horizonBreath;
-    if (id < 16.5) return renderWatercolorMountains(pHorizon, t) * horizonBreath;
-    if (id < 17.5) return renderWatercolorCoast(pHorizon, t) * horizonBreath;
-    if (id < 18.5) return renderWatercolorBlooms(pHorizon, t) * horizonBreath;
-    if (id < 19.5) return renderImpastoSky(pHorizon, t) * horizonBreath;
-    if (id < 20.5) return renderKintsugiLacquer(pHorizon, t) * horizonBreath;
-    if (id < 21.5) return renderUkiyoeWaves(pHorizon, t) * horizonBreath;
-    if (id < 22.5) return renderPeeledPaint(pHorizon, t) * horizonBreath;
-    if (id < 23.5) return renderMainframeBokeh(pHorizon, breathPool, t) * (0.86 + 0.22 * breathPool);
-    if (id < 24.5) return renderSplatterVortex(pHorizon, breathPool, t) * (0.88 + 0.18 * breathPool);
-    if (id < 25.5) return renderHeartVortex(pHorizon, breathPool, t);
-    if (id < 26.5) return renderPaintSplatter(vUv, pHorizon, breathPool, t);
-    return renderCropCircles(vUv, pHorizon, breathPool, t);
-  }
-
-  void main() {
-    vec2 aspect = vec2(uResolution.x / max(uResolution.y, 1.0), 1.0);
-    vec2 p = (vUv - 0.5) * 2.0 * aspect;
-
-    // Gentle liquid underwater wave sway when aquatic atmosphere is active (calm 2x slower bg tempo)
-    if (uUnderwater > 0.01) {
-      p.x += sin(p.y * 2.8 + uBgTime * 0.48) * 0.028 * uUnderwater;
-      p.y += cos(p.x * 2.3 - uBgTime * 0.38) * 0.020 * uUnderwater;
-    }
-
-    // 3 Asynchronous off-center breathing focal pools (never going fully dark; staggered swells across wide canvas)
-    float d0 = length(p - uFocal0.xy);
-    float d1 = length(p - uFocal1.xy);
-    float d2 = length(p - uFocal2.xy);
-    float b0 = exp(-d0 * d0 * uFocal0.w) * uFocal0.z;
-    float b1 = exp(-d1 * d1 * uFocal1.w) * uFocal1.z;
-    float b2 = exp(-d2 * d2 * uFocal2.w) * uFocal2.z;
-    float breathPool = clamp(b0 + b1 + b2, 0.0, 1.35);
-
-    // Gaussian-weighted nearest breathing focal origin so radial worlds (fractals, mandalas, nebulae)
-    // emerge organically from multiple off-center regions and gently expand/recede at offset tempos
-    float fw0 = exp(-d0 * 1.32) * (0.26 + 0.74 * uFocal0.z);
-    float fw1 = exp(-d1 * 1.32) * (0.26 + 0.74 * uFocal1.z);
-    float fw2 = exp(-d2 * 1.32) * (0.26 + 0.74 * uFocal2.z);
-    float fwSum = fw0 + fw1 + fw2 + 0.0001;
-    vec2 activeCenter = (uFocal0.xy * fw0 + uFocal1.xy * fw1 + uFocal2.xy * fw2) / fwSum;
-    float activeBreath = (uFocal0.z * fw0 + uFocal1.z * fw1 + uFocal2.z * fw2) / fwSum;
-
-    vec2 radialBase = (p - activeCenter) * (1.14 - 0.22 * activeBreath);
-    float rDist = length(radialBase);
-    float twistAngle = uTwist * sin(rDist * 1.35 - uBgTime * 0.065) * 0.45;
-    vec2 wpRadial = radialBase * rot(twistAngle);
-
-    if (uKaleido > 0.01) {
-      float a = atan(wpRadial.y, wpRadial.x);
-      float seg = TAU / 8.0;
-      float fa = abs(mod(a + PI, seg) - seg * 0.5);
-      vec2 kp = vec2(cos(fa), sin(fa)) * length(wpRadial);
-      wpRadial = mix(wpRadial, kp, uKaleido * 0.36);
-    }
-
-    float dist = length(p);
-    vec2 wpHorizon = p * rot(uTwist * 0.20 * sin(dist * 1.15 - uBgTime * 0.055));
-
-    // Keep at most 2 sampleWorld() call sites (instead of 4) so GPU shader compilation stays lean & fast
-    float idA = uMorph > 0.996 ? uSceneB : uSceneA;
-    vec3 colA = sampleWorld(idA, wpHorizon, wpRadial, breathPool, uBgTime);
-    vec3 color = colA;
-    if (uMorph > 0.004 && uMorph < 0.996) {
-      vec3 colB = sampleWorld(uSceneB, wpHorizon, wpRadial, breathPool, uBgTime);
-
-      float maskNoise = fbm2(p * 1.45 + vec2(uBgTime * 0.025, -uBgTime * 0.02));
-      float lumB = dot(colB, vec3(0.299, 0.587, 0.114));
-      float dissolve = smoothstep(
-        uMorph * 1.45 - 0.45,
-        uMorph * 1.45 + 0.10,
-        maskNoise * 0.72 + lumB * 0.28
-      );
-      float blendW = 1.0 - dissolve;
-
-      vec3 baseMix = mix(colA, colB, blendW);
-      float overlapAmt = sin(clamp(uMorph, 0.0, 1.0) * PI);
-      vec3 screenBlend = 1.0 - (1.0 - colA * 0.85) * (1.0 - colB * 0.85);
-      color = mix(baseMix, screenBlend, overlapAmt * 0.42);
-    }
-
-    // Gentle wide-canvas vignette so off-center TV/tablet regions stay bright & open
-    float vig = smoothstep(2.45, 0.45, dist);
-    color *= (0.72 + 0.32 * vig);
-
-    // Gentle HUD legibility guardrail under top-right clock/weather column (fades cleanly to 0 in full-frame mode)
-    float hudMask = smoothstep(0.70, 0.96, vUv.x) * smoothstep(0.22, 0.82, vUv.y);
-    color *= mix(1.0, 0.62, hudMask * uHudMask);
-
-    gl_FragColor = vec4(max(color, 0.0), 1.0);
-  }
-`;
 
 // ============================================================
 // CUSTOM 3D SHADERS
@@ -4294,16 +2009,16 @@ export class DreamscapeEngine {
   _ensurePaintSplatterCanvas() {
     if (this.splatterState) return;
     this._initPaintSplatterCanvas();
-    if (this.backdropMat && this.backdropMat.uniforms && this.splatterTex) {
-      this.backdropMat.uniforms.uSplatterMap.value = this.splatterTex;
+    if (this.backdropUniforms && this.splatterTex) {
+      this.backdropUniforms.uSplatterMap.value = this.splatterTex;
     }
   }
 
   _ensureCropCirclesCanvas() {
     if (this.cropState) return;
     this._initCropCirclesCanvas();
-    if (this.backdropMat && this.backdropMat.uniforms && this.cropTex) {
-      this.backdropMat.uniforms.uCropMap.value = this.cropTex;
+    if (this.backdropUniforms && this.cropTex) {
+      this.backdropUniforms.uCropMap.value = this.cropTex;
     }
   }
 
@@ -4320,25 +2035,35 @@ export class DreamscapeEngine {
 
   _schedulePrewarm(delayMs = 2600) {
     if (this.isDisposed || !this.isRunning || this._prewarmHandle) return;
+    const nextLayer1Id = this.canvasClock && this.canvasClock.next ? this.canvasClock.next.shader : -1;
+    const needsNextLayer1 = (
+      nextLayer1Id >= 0 &&
+      this._layer1Materials &&
+      !this._layer1Materials.has(nextLayer1Id) &&
+      !this._layer1Loading.has(nextLayer1Id)
+    );
     const needsNextAtmos = this.atmosClock && this.atmosClock.next && !this._atmosReady[this.atmosClock.next];
     const nextWorldId = this.subjectClock && this.subjectClock.next ? this.subjectClock.next.world3d : 5;
     const needsNextWorld = nextWorldId !== 5 && !this._worldReady[nextWorldId];
-    const needsSplatter = this.canvasClock && this.canvasClock.next && this.canvasClock.next.shader === 26 && !this.splatterState;
-    const needsCrop = this.canvasClock && this.canvasClock.next && this.canvasClock.next.shader === 27 && !this.cropState;
-    if (!needsNextAtmos && !needsNextWorld && !needsSplatter && !needsCrop) return;
+    const needsSplatter = nextLayer1Id === 26 && !this.splatterState;
+    const needsCrop = nextLayer1Id === 27 && !this.cropState;
+    if (!needsNextLayer1 && !needsNextAtmos && !needsNextWorld && !needsSplatter && !needsCrop) return;
 
     const runStep = () => {
       this._prewarmHandle = 0;
       this._prewarmIsIdle = false;
       if (this.isDisposed || !this.isRunning || document.hidden) return;
       // Warm at most ONE queued scene per idle window so frame pacing stays silky smooth
-      if (this.atmosClock && this.atmosClock.next && !this._atmosReady[this.atmosClock.next]) {
+      const nL1 = this.canvasClock && this.canvasClock.next ? this.canvasClock.next.shader : -1;
+      if (nL1 >= 0 && this._layer1Materials && !this._layer1Materials.has(nL1) && !this._layer1Loading.has(nL1)) {
+        this._ensureLayer1World(nL1, true);
+      } else if (this.atmosClock && this.atmosClock.next && !this._atmosReady[this.atmosClock.next]) {
         this._ensureAtmos(this.atmosClock.next, true);
       } else if (this.subjectClock && this.subjectClock.next && this.subjectClock.next.world3d !== 5 && !this._worldReady[this.subjectClock.next.world3d]) {
         this._ensureWorld(this.subjectClock.next.world3d, true);
-      } else if (this.canvasClock && this.canvasClock.next && this.canvasClock.next.shader === 26 && !this.splatterState) {
+      } else if (nL1 === 26 && !this.splatterState) {
         this._ensurePaintSplatterCanvas();
-      } else if (this.canvasClock && this.canvasClock.next && this.canvasClock.next.shader === 27 && !this.cropState) {
+      } else if (nL1 === 27 && !this.cropState) {
         this._ensureCropCirclesCanvas();
       }
       // If another upcoming scene still needs warming, gently schedule the next idle slice
@@ -4627,55 +2352,151 @@ export class DreamscapeEngine {
     this.glowTex = createSoftGlowTexture();
   }
 
+  _createLayer1Material(fragmentShader) {
+    // transparent: false keeps both planes in opaqueObjects (renderOrder -100 & -99) BEFORE all Layer 2/3 3D meshes,
+    // while CustomBlending enables hardware SrcAlpha / OneMinusSrcAlpha blending for smooth Slot B organic dissolves!
+    return new THREE.ShaderMaterial({
+      vertexShader: BACKDROP_VERTEX_SHADER,
+      fragmentShader,
+      depthTest: false,
+      depthWrite: false,
+      transparent: false,
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.SrcAlphaFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendEquationAlpha: THREE.AddEquation,
+      blendSrcAlpha: THREE.OneFactor,
+      blendDstAlpha: THREE.ZeroFactor,
+      uniforms: {
+        ...this.backdropUniforms,
+        uSlotMorph: { value: 0.0 },
+      },
+    });
+  }
+
+  _verifyLayer1FragmentShader(fragmentShader, worldId) {
+    try {
+      const gl = this.renderer && typeof this.renderer.getContext === 'function'
+        ? this.renderer.getContext()
+        : null;
+      if (!gl || typeof gl.createShader !== 'function') return true;
+      const sh = gl.createShader(gl.FRAGMENT_SHADER);
+      if (!sh) return true;
+      gl.shaderSource(sh, fragmentShader);
+      gl.compileShader(sh);
+      const ok = Boolean(gl.getShaderParameter(sh, gl.COMPILE_STATUS));
+      if (!ok) {
+        const log = gl.getShaderInfoLog(sh) || 'unknown compile error';
+        console.error(`[Dreamscape] Layer 1 shader #${worldId} failed compile (isolated to fallback):`, log);
+      }
+      gl.deleteShader(sh);
+      return ok;
+    } catch (_err) {
+      return true;
+    }
+  }
+
+  _ensureLayer1World(worldId, asyncCompile = false) {
+    if (this._layer1Materials && this._layer1Materials.has(worldId)) {
+      return this._layer1Materials.get(worldId);
+    }
+    if (!this._layer1Loading || this._layer1Loading.has(worldId)) {
+      return null;
+    }
+    const loader = LAYER1_WORLD_LOADERS[worldId];
+    if (!loader) {
+      return this._layer1FallbackMat;
+    }
+    this._layer1Loading.add(worldId);
+    loader()
+      .then((mod) => {
+        if (this.isDisposed) return;
+        const frag = mod && mod.fragmentShader;
+        if (frag && this._verifyLayer1FragmentShader(frag, worldId)) {
+          const mat = this._createLayer1Material(frag);
+          this._layer1Materials.set(worldId, mat);
+          if (asyncCompile && this.backdropMesh && !this.isSoftwareGl) {
+            // Quietly compile this tiny single-world shader off the critical render path
+            const probe = new THREE.Mesh(this.backdropMesh.geometry, mat);
+            probe.frustumCulled = false;
+            this._compileLazyObject(probe);
+          }
+        } else {
+          this._layer1Materials.set(worldId, this._layer1FallbackMat);
+        }
+      })
+      .catch((err) => {
+        console.error(`[Dreamscape] Failed loading Layer 1 world #${worldId}:`, err);
+        if (!this.isDisposed && this._layer1Materials) {
+          this._layer1Materials.set(worldId, this._layer1FallbackMat);
+        }
+      })
+      .finally(() => {
+        if (this._layer1Loading) this._layer1Loading.delete(worldId);
+      });
+    return null;
+  }
+
   _initBackdrop() {
-    // Lightweight 2x2 transparent placeholder until Paint Splatter (World 26) is active or pre-warmed
+    // Lightweight 2x2 transparent placeholder until Paint Splatter (26) or Crop Circles (27) is active/pre-warmed
     const placeholderData = new Uint8Array(2 * 2 * 4);
     const placeholderTex = new THREE.DataTexture(placeholderData, 2, 2, THREE.RGBAFormat);
     placeholderTex.needsUpdate = true;
     this._ownedTextures.push(placeholderTex);
     this.splatterTex = placeholderTex;
+    this.cropTex = placeholderTex;
+
+    // Shared uniform objects referenced by every modular per-world Layer 1 ShaderMaterial
+    this.backdropUniforms = {
+      uTime: { value: 0 },
+      uBgTime: { value: 0 },
+      uColorTime: { value: 0 },
+      uMoonPos: { value: new THREE.Vector2(0.45, 0.44) },
+      uResolution: { value: new THREE.Vector2(window.innerWidth, Math.max(window.innerHeight, 1)) },
+      uTwist: { value: 0.15 },
+      uKaleido: { value: 0.0 },
+      uQuality: { value: this.shaderQuality },
+      uUnderwater: { value: 0.0 },
+      uPalA: { value: new THREE.Vector3(0.18, 0.16, 0.28) },
+      uPalB: { value: new THREE.Vector3(0.45, 0.36, 0.44) },
+      uPalC: { value: new THREE.Vector3(1.0, 0.9, 0.85) },
+      uPalD: { value: new THREE.Vector3(0.08, 0.26, 0.56) },
+      uFocal0: { value: new THREE.Vector4(-0.85, 0.42, 0.85, 0.52) },
+      uFocal1: { value: new THREE.Vector4(0.32, -0.45, 0.45, 0.46) },
+      uFocal2: { value: new THREE.Vector4(0.95, 0.25, 0.62, 0.58) },
+      uHudMask: { value: this.hudMaskFactor },
+      uSplatterMap: { value: this.splatterTex },
+      uSplatterWallDark: { value: 0.0 },
+      uSplatterAct: { value: 0.0 },
+      uCropMap: { value: this.cropTex },
+      uCropMood: { value: 0.32 },
+      uCropFieldFade: { value: 1.0 },
+      uCropOrb0: { value: new THREE.Vector3(0.5, 0.5, 0.0) },
+      uCropOrb1: { value: new THREE.Vector3(0.5, 0.5, 0.0) },
+      uCropOrb2: { value: new THREE.Vector3(0.5, 0.5, 0.0) },
+    };
+
+    this._layer1Materials = new Map();
+    this._layer1Loading = new Set();
+    this._layer1FallbackMat = this._createLayer1Material(FALLBACK_LAYER1_FRAGMENT_SHADER);
+
+    // Two-plane Layer 1 backdrop: Slot A renders the active world (opaque),
+    // Slot B activates ONLY during crossfades to dissolve the incoming world smoothly over Slot A!
     const geo = new THREE.PlaneGeometry(2, 2);
-    this.backdropMat = new THREE.ShaderMaterial({
-      vertexShader: BACKDROP_VERTEX_SHADER,
-      fragmentShader: BACKDROP_FRAGMENT_SHADER,
-      depthTest: false,
-      depthWrite: false,
-      uniforms: {
-        uTime: { value: 0 },
-        uBgTime: { value: 0 },
-        uColorTime: { value: 0 },
-        uMoonPos: { value: new THREE.Vector2(0.45, 0.44) },
-        uResolution: { value: new THREE.Vector2(window.innerWidth, Math.max(window.innerHeight, 1)) },
-        uSceneA: { value: this.canvasClock.current.shader },
-        uSceneB: { value: this.canvasClock.next.shader },
-        uMorph: { value: 0 },
-        uTwist: { value: 0.15 },
-        uKaleido: { value: 0.0 },
-        uQuality: { value: this.shaderQuality },
-        uUnderwater: { value: 0.0 },
-        uPalA: { value: new THREE.Vector3(0.18, 0.16, 0.28) },
-        uPalB: { value: new THREE.Vector3(0.45, 0.36, 0.44) },
-        uPalC: { value: new THREE.Vector3(1.0, 0.9, 0.85) },
-        uPalD: { value: new THREE.Vector3(0.08, 0.26, 0.56) },
-        uFocal0: { value: new THREE.Vector4(-0.85, 0.42, 0.85, 0.52) },
-        uFocal1: { value: new THREE.Vector4(0.32, -0.45, 0.45, 0.46) },
-        uFocal2: { value: new THREE.Vector4(0.95, 0.25, 0.62, 0.58) },
-        uHudMask: { value: this.hudMaskFactor },
-        uSplatterMap: { value: this.splatterTex },
-        uSplatterWallDark: { value: 0.0 },
-        uSplatterAct: { value: 0.0 },
-        uCropMap: { value: this.splatterTex },
-        uCropMood: { value: 0.32 },
-        uCropFieldFade: { value: 1.0 },
-        uCropOrb0: { value: new THREE.Vector3(0.5, 0.5, 0.0) },
-        uCropOrb1: { value: new THREE.Vector3(0.5, 0.5, 0.0) },
-        uCropOrb2: { value: new THREE.Vector3(0.5, 0.5, 0.0) },
-      },
-    });
-    this.backdropMesh = new THREE.Mesh(geo, this.backdropMat);
+    this.backdropMesh = new THREE.Mesh(geo, this._layer1FallbackMat);
     this.backdropMesh.frustumCulled = false;
     this.backdropMesh.renderOrder = -100;
     this.scene.add(this.backdropMesh);
+
+    this.backdropMeshB = new THREE.Mesh(geo, this._layer1FallbackMat);
+    this.backdropMeshB.frustumCulled = false;
+    this.backdropMeshB.renderOrder = -99;
+    this.backdropMeshB.visible = false;
+    this.scene.add(this.backdropMeshB);
+
+    // Immediately kick off dynamic load for the initial active Layer 1 world
+    this._ensureLayer1World(this.canvasClock.current.shader, false);
   }
 
   // ------------------------------------------------------------
@@ -5115,7 +2936,7 @@ export class DreamscapeEngine {
       wallDark = 1.0 - THREE.MathUtils.smoothstep(actNorm, 0.94, 1.0);
     }
 
-    const u = this.backdropMat.uniforms;
+    const u = this.backdropUniforms;
     u.uSplatterWallDark.value = wallDark;
     u.uSplatterAct.value = actNorm;
 
@@ -5523,7 +3344,7 @@ export class DreamscapeEngine {
       }
     }
 
-    const u = this.backdropMat.uniforms;
+    const u = this.backdropUniforms;
     u.uCropMood.value = moodWave;
     u.uCropFieldFade.value = fieldFade;
     u.uCropOrb0.value.set(st.orbs[0].x, st.orbs[0].y, st.orbs[0].glow);
@@ -24699,6 +22520,7 @@ export class DreamscapeEngine {
       this.canvasClock.fadeSec = this.clockSpecs.canvas.fadeSec;
       this.canvasClock.elapsed = 0;
       this.canvasClock.blend = 0;
+      this._ensureLayer1World(this.canvasClock.current.shader, false);
       this._emitTitle(false);
     } else if (layerKey === 'atmos') {
       this._pushClockHistory(this.atmosClock);
@@ -24745,6 +22567,7 @@ export class DreamscapeEngine {
       this.canvasClock.fadeSec = this.clockSpecs.canvas.fadeSec;
       this.canvasClock.elapsed = 0;
       this.canvasClock.blend = 0;
+      this._ensureLayer1World(this.canvasClock.current.shader, false);
       this._emitTitle(false);
       return true;
     }
@@ -24915,7 +22738,7 @@ export class DreamscapeEngine {
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
-    this.backdropMat.uniforms.uResolution.value.set(w, h);
+    this.backdropUniforms.uResolution.value.set(w, h);
     if (this.pondRippleMat) {
       this.pondRippleMat.uniforms.uResolution.value.set(w, h);
     }
@@ -25104,14 +22927,11 @@ export class DreamscapeEngine {
     this._backdropMoonNdcX = moonX / Math.max(aspectX, 0.5);
     this._backdropMoonNdcY = moonY;
 
-    const u = this.backdropMat.uniforms;
+    const u = this.backdropUniforms;
     u.uTime.value = this.elapsed;
     u.uBgTime.value = this.elapsed * 0.21;    // Ultra-calm ~2.4x slower surface ripples & aurora/oil waves (15-30s+ breathing tempo)
     u.uColorTime.value = this.elapsed * 0.26; // Meditative color-wave sweeps (3+ min per hue cycle)
     u.uMoonPos.value.set(moonX, moonY);
-    u.uSceneA.value = this.canvasClock.current.shader;
-    u.uSceneB.value = this.canvasClock.next.shader;
-    u.uMorph.value = smoothCanvas;
     u.uTwist.value = THREE.MathUtils.lerp(this.canvasClock.current.twist, this.canvasClock.next.twist, smoothCanvas);
     u.uKaleido.value = THREE.MathUtils.lerp(this.canvasClock.current.kaleido, this.canvasClock.next.kaleido, smoothCanvas);
     u.uQuality.value = this.shaderQuality;
@@ -25123,6 +22943,32 @@ export class DreamscapeEngine {
     u.uFocal0.value.set(this.bgFocals[0].x, this.bgFocals[0].y, this.bgFocals[0].breath, this.bgFocals[0].falloff);
     u.uFocal1.value.set(this.bgFocals[1].x, this.bgFocals[1].y, this.bgFocals[1].breath, this.bgFocals[1].falloff);
     u.uFocal2.value.set(this.bgFocals[2].x, this.bgFocals[2].y, this.bgFocals[2].breath, this.bgFocals[2].falloff);
+
+    // Modular two-plane Layer 1 backdrop: Slot A renders active world (opaque),
+    // Slot B activates ONLY during crossfade to dissolve the incoming world cleanly over Slot A
+    const idA = smoothCanvas > 0.996 ? this.canvasClock.next.shader : this.canvasClock.current.shader;
+    const isCrossfading = (
+      smoothCanvas > 0.004 &&
+      smoothCanvas < 0.996 &&
+      this.canvasClock.next.shader !== idA
+    );
+    const matA = this._ensureLayer1World(idA, false);
+    if (matA) {
+      this.backdropMesh.material = matA;
+      matA.uniforms.uSlotMorph.value = 0.0;
+    }
+    if (isCrossfading) {
+      const matB = this._ensureLayer1World(this.canvasClock.next.shader, false);
+      if (matB && matB !== this.backdropMesh.material) {
+        this.backdropMeshB.material = matB;
+        matB.uniforms.uSlotMorph.value = smoothCanvas;
+        this.backdropMeshB.visible = true;
+      } else {
+        this.backdropMeshB.visible = false;
+      }
+    } else {
+      this.backdropMeshB.visible = false;
+    }
 
     // Tick live Layer 1 World 26 (Paint Splatter) canvas ONLY when active or crossfading in/out
     const splatterActive = (
@@ -25156,14 +23002,16 @@ export class DreamscapeEngine {
       this.cropState.wasActive = false;
     }
 
-    // Quietly keep the next queued Layer 2 / Layer 3 scene pre-warmed whenever clocks advance
+    // Quietly keep the next queued Layer 1 / Layer 2 / Layer 3 scene pre-warmed whenever clocks advance
     if (!this._prewarmHandle) {
+      const nextL1 = this.canvasClock.next ? this.canvasClock.next.shader : -1;
       const nextW = this.subjectClock.next ? this.subjectClock.next.world3d : 5;
       if (
+        (nextL1 >= 0 && this._layer1Materials && !this._layer1Materials.has(nextL1) && !this._layer1Loading.has(nextL1)) ||
         (this.atmosClock.next && !this._atmosReady[this.atmosClock.next]) ||
         (nextW !== 5 && !this._worldReady[nextW]) ||
-        (this.canvasClock.next && this.canvasClock.next.shader === 26 && !this.splatterState) ||
-        (this.canvasClock.next && this.canvasClock.next.shader === 27 && !this.cropState)
+        (nextL1 === 26 && !this.splatterState) ||
+        (nextL1 === 27 && !this.cropState)
       ) {
         this._schedulePrewarm(1500);
       }
@@ -29720,6 +27568,20 @@ export class DreamscapeEngine {
       this.tunnelArchetypes.length = 0;
     }
 
+    if (this._layer1Materials) {
+      const seen = new Set();
+      this._layer1Materials.forEach((mat) => {
+        if (mat && !seen.has(mat)) {
+          seen.add(mat);
+          mat.dispose();
+        }
+      });
+      this._layer1Materials.clear();
+    }
+    if (this._layer1FallbackMat) {
+      this._layer1FallbackMat.dispose();
+      this._layer1FallbackMat = null;
+    }
     if (this.glowTex) this.glowTex.dispose();
     if (this.glyphAtlasTex) this.glyphAtlasTex.dispose();
     if (Array.isArray(this._ownedTextures)) {
