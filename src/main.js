@@ -181,7 +181,7 @@ syncUnitToggleAria();
  * Current Application Build Version (Updated with every release & feature update)
  * Format: v1.MMDDYYYY.HHmm (Eastern Time — America/New_York)
  */
-export const APP_BUILD_VERSION = 'v1.12312026.0801';
+export const APP_BUILD_VERSION = 'v1.12312026.0808';
 
 function formatBuildStamp() {
   return APP_BUILD_VERSION;
@@ -2101,6 +2101,8 @@ let isDreamscapeMode = false;
 let dreamscapeEngine = null;
 let isDreamscapeLoading = false;
 let dreamscapeTitleFadeTimer = null;
+let dreamscapeIdleDisposeTimer = null;
+const DREAMSCAPE_IDLE_DISPOSE_MS = 5 * 60 * 1000; // Release parked WebGL VRAM after 5 continuous min in Gallery Mode
 
 function updateDreamscapeTitleUI({ modeName, subtitle }) {
   if (!dreamscapeTitleEl || !dreamscapeModeNameEl || !dreamscapeSubtitleEl) return;
@@ -2137,6 +2139,12 @@ async function setDreamscapeMode(enabled, persist = true) {
   }
 
   if (nextState) {
+    // Cancel any scheduled TV VRAM sleep timer immediately on return to Dreamscape
+    if (dreamscapeIdleDisposeTimer) {
+      clearTimeout(dreamscapeIdleDisposeTimer);
+      dreamscapeIdleDisposeTimer = null;
+    }
+
     // Pause museum slideshow rotation while Dreamscape is active
     if (rotationTimer) {
       clearInterval(rotationTimer);
@@ -2191,13 +2199,24 @@ async function setDreamscapeMode(enabled, persist = true) {
     if (dreamscapeStageEl) dreamscapeStageEl.setAttribute('aria-hidden', 'true');
     if (dreamscapeTitleEl) dreamscapeTitleEl.setAttribute('aria-hidden', 'true');
 
-    // Pause WebGL loop cleanly after fade-out so Gallery mode uses 0% GPU
+    // Pause WebGL loop cleanly after fade-out so Gallery mode uses 0% GPU,
+    // and release parked WebGL VRAM automatically after 5 continuous minutes in Gallery Mode
     if (dreamscapeEngine) {
       setTimeout(() => {
         if (!isDreamscapeMode && dreamscapeEngine) {
           dreamscapeEngine.pause();
         }
       }, 1550);
+      if (dreamscapeIdleDisposeTimer) clearTimeout(dreamscapeIdleDisposeTimer);
+      dreamscapeIdleDisposeTimer = setTimeout(() => {
+        dreamscapeIdleDisposeTimer = null;
+        if (!isDreamscapeMode && dreamscapeEngine) {
+          try {
+            dreamscapeEngine.dispose();
+          } catch (_err) {}
+          dreamscapeEngine = null;
+        }
+      }, DREAMSCAPE_IDLE_DISPOSE_MS);
     }
 
     if (!isSecretModeOpen) {
