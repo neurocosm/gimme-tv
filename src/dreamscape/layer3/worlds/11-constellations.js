@@ -357,10 +357,12 @@ export default {
       if (hasBackdropMoon) {
         applyMoonShimmer(bgMoonX, bgMoonY, 20.0, 1.0);
       }
-      if (wEclipse > 0.02) {
+      const wEclipse = this.worldWeights[12] || 0;
+      const wPlanet = this.worldWeights[1] || 0;
+      if (wEclipse > 0.02 && this.eclipseGroup) {
         applyMoonShimmer(this.eclipseGroup.position.x, this.eclipseGroup.position.y, 24.0, Math.min(1.0, wEclipse * 1.4));
       }
-      if (wPlanet > 0.02) {
+      if (wPlanet > 0.02 && this.planetGroup) {
         applyMoonShimmer(this.planetGroup.position.x, this.planetGroup.position.y, 20.0, Math.min(1.0, wPlanet * 1.4));
       }
       item.curMoonDim = THREE.MathUtils.damp(item.curMoonDim, targetMoonDim, 2.2, safeDt);

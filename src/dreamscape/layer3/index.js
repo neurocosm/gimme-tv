@@ -1,5 +1,5 @@
 /**
- * Layer 3 Modular 3D World Registry (34 On-Demand 3D Subject Plugins; World 5 = Open Vista)
+ * Layer 3 Modular 3D World Registry (35 On-Demand 3D Subject Plugins; World 5 = Open Vista)
  * Each 3D world lives in its own self-contained chunk under ./worlds/ and is dynamically
  * imported + pre-warmed only when active or queued next.
  */
@@ -40,4 +40,5 @@ export const LAYER3_WORLD_LOADERS = {
   32: () => import('./worlds/32-skywardAscent.js'),
   33: () => import('./worlds/33-silkArchitect.js'),
   34: () => import('./worlds/34-fireworks.js'),
+  35: () => import('./worlds/35-livingBranch.js'),
 };

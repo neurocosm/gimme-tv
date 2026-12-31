@@ -181,7 +181,7 @@ syncUnitToggleAria();
  * Current Application Build Version (Updated with every release & feature update)
  * Format: v1.MMDDYYYY.HHmm (Eastern Time — America/New_York)
  */
-export const APP_BUILD_VERSION = 'v1.12312026.0808';
+export const APP_BUILD_VERSION = 'v1.12312026.0903';
 
 function formatBuildStamp() {
   return APP_BUILD_VERSION;
@@ -2254,7 +2254,7 @@ const FALLBACK_LAYER_QUEUES = {
 const FALLBACK_LAYER_COUNTS = {
   canvas: 28,
   atmos: 21,
-  subject: 35,
+  subject: 36,
   palette: 12,
 };
 

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ensureMarineHelpers } from '../marineHelpers.js';
 import {
   RAPTOR_VERTEX_SHADER,
   RAPTOR_FRAGMENT_SHADER,
@@ -9,6 +10,7 @@ export default {
   rootProp: "raptorGroup",
 
   init() {
+    ensureMarineHelpers(this);
     this.raptorGroup = new THREE.Group();
     this.raptors = [];
 

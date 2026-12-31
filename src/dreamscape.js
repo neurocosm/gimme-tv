@@ -2524,11 +2524,12 @@ export class DreamscapeEngine {
       clearAnchorFromMoon(this._subjAnchorB);
     }
 
-    // 5. Modular Layer 3 3D Subjects (34 on-demand plugins in src/dreamscape/layer3/worlds/; id 5 = Open Vista)
+    // 5. Modular Layer 3 3D Subjects (35 on-demand plugins in src/dreamscape/layer3/worlds/; id 5 = Open Vista)
     const worldCtx = {
       dt: safeDt,
       t,
       weight: 0,
+      subjIn,
       stageScaleX,
       smoothCanvas,
       hasBgMoon,

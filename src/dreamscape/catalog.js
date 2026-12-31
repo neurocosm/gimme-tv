@@ -272,6 +272,7 @@ export const THREE_WORLDS = [
   { id: 32, key: 'skywardAscent', noun: 'Skyward Ascent', realm: 'sky', aquatic: false },
   { id: 33, key: 'silkArchitect', noun: 'Silk Architect', realm: 'earth', aquatic: false },
   { id: 34, key: 'fireworks', noun: 'Fireworks', realm: 'sky', aquatic: false },
+  { id: 35, key: 'livingBranch', noun: 'Living Branch', realm: 'earth', aquatic: false },
 ];
 
 // 4-Clock Asynchronous Polyrhythmic Timings (prime-offset durations + +/-7..9s jitter per transition)

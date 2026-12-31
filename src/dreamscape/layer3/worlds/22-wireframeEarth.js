@@ -170,7 +170,7 @@ export default {
     return this.wireEarthGroup;
   },
 
-  update({ dt: safeDt, t, weight: wWireEarth, stageScaleX, smoothCanvas, hasBgMoon, bgMoonWorldX, bgMoonWorldY }) {
+  update({ dt: safeDt, t, weight: wWireEarth, subjIn = 0, stageScaleX, smoothCanvas, hasBgMoon, bgMoonWorldX, bgMoonWorldY }) {
     const anch = this._getWorldAnchor(22);
 
     // Continuous 0..1 lifecycle across dip-to-clear fade-in -> full timed stay -> peak-size fade-out
