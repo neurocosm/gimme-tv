@@ -4060,73 +4060,186 @@ export class DreamscapeEngine {
     this._initScene();
     this._initBackdrop();
 
-    // Layer 2: 21 Modular Atmospheric Middle Layers
-    this._initWarpStarfield();
-    this._initUnderwaterFX();
-    this._initForestFX();
-    this._initSnowFX();
-    this._initRainFX();
-    this._initEmberFX();
-    this._initCometFX();
-    this._initMistFX();
-    this._initPollenFX();
-    this._initGlyphDustFX();
-    this._initGoldLeafFX();
-    this._initPondRipples();
-    this._initGlobeGridFX();
-    this._initGlyphCascadeFX();
-    this._initCircuitryFX();
-    this._initSakuraFX();
-    this._initFirefliesFX();
-    this._initSoapBubblesFX();
-    this._initLensBokehFX();
-    this._initConstellationThreadsFX();
-    this._initAstrolabeRingsFX();
+    // Lazy On-Demand Registries (build ONLY the 1 active Layer 2 Atmosphere & 1 active Layer 3 World at boot;
+    // upcoming scenes pre-warm quietly in the background before their crossfade so startup is near-instant!)
+    this._atmosReady = Object.create(null);
+    this._worldReady = new Array(THREE_WORLDS.length).fill(false);
+    this._worldReady[5] = true; // World 5 = Open Vista (no 3D meshes)
+    this._prewarmHandle = 0;
+    this._prewarmIsIdle = false;
 
-    // Layer 3: 22 Active 3D Top Subjects (+ world 5 Open Vista = 23 cards)
-    this._initSacredTunnel();
-    this._initExoplanet();
-    this._initBioluminescence();
-    this._initSupernovaVortex();
-    this._initCelestialOrrery();
-    this._initMushroomGrove();
-    this._initWillowVeil();
-    this._initIcicleSanctuary();
-    this._initSpiralGalaxy();
-    this._initLuminousHearts();
-    this._initConstellations();
-    this._initSolarEclipse();
-    this._initMantaRay();
-    this._initMusicalNotes();
-    this._initGlassFish();
-    this._initDandelionClock();
-    this._initSeashells();
-    this._initWoodlandAutumn();
-    this._initPlayingCards();
-    this._initSoaringRaptors();
-    this._initSkyLanterns();
-    this._initWireframeEarth();
-    this._initParlorGames();
-    this._initLooseChange();
-    this._initStarfish();
-    this._initMeadowWings();
-    this._initSunflowers();
-    this._initWhales();
-    this._initDolphins();
-    this._initSharks();
-    this._initCephalopods();
-    this._initSkywardAscent();
-    this._initSilkArchitect();
-    this._initFireworks();
+    this._ensureAtmos(this.atmosClock.current, false);
+    this._ensureWorld(this.subjectClock.current.world3d, false);
+    if (this.canvasClock.current.shader === 26) {
+      this._ensurePaintSplatterCanvas();
+    }
 
     this._onResize = this._handleResize.bind(this);
     window.addEventListener('resize', this._onResize);
 
+    // Compiles ONLY the active backdrop + 1 active atmosphere + 1 active 3D subject (instead of all 55 scenes!)
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
     }
 
     this._emitTitle(true);
+  }
+
+  _compileLazyObject(obj) {
+    if (!obj || this.isSoftwareGl || this.isDisposed || !this.renderer) return;
+    try {
+      if (typeof this.renderer.compileAsync === 'function') {
+        this.renderer.compileAsync(obj, this.camera, this.scene).catch(() => {});
+      } else {
+        this.renderer.compile(obj, this.camera, this.scene);
+      }
+    } catch (_err) {
+      // Safe fallback: WebGL will compile on first visible frame
+    }
+  }
+
+  _ensureAtmos(key, asyncCompile = false) {
+    if (!key || this._atmosReady[key]) return;
+    this._atmosReady[key] = true;
+    let root = null;
+    switch (key) {
+      case 'stars': this._initWarpStarfield(); root = this.starGroup; break;
+      case 'underwater': this._initUnderwaterFX(); root = this.underwaterGroup; break;
+      case 'forest': this._initForestFX(); root = this.forestGroup; break;
+      case 'snow': this._initSnowFX(); root = this.snowGroup; break;
+      case 'rain': this._initRainFX(); root = this.rainGroup; break;
+      case 'embers': this._initEmberFX(); root = this.emberGroup; break;
+      case 'comets': this._initCometFX(); root = this.cometGroup; break;
+      case 'mist': this._initMistFX(); root = this.mistGroup; break;
+      case 'pollen': this._initPollenFX(); root = this.pollenGroup; break;
+      case 'glyphDust': this._initGlyphDustFX(); root = this.glyphDustGroup; break;
+      case 'goldLeaf': this._initGoldLeafFX(); root = this.goldLeafGroup; break;
+      case 'pondRipples':
+        this._initPondRipples();
+        root = this.pondRippleMesh;
+        if (this.pondRippleMat) {
+          this.pondRippleMat.uniforms.uResolution.value.set(window.innerWidth, Math.max(window.innerHeight, 1));
+        }
+        break;
+      case 'globeGrid': this._initGlobeGridFX(); root = this.globeGridGroup; break;
+      case 'glyphCascade': this._initGlyphCascadeFX(); root = this.glyphCascadeGroup; break;
+      case 'circuitry': this._initCircuitryFX(); root = this.circuitryGroup; break;
+      case 'sakura': this._initSakuraFX(); root = this.sakuraGroup; break;
+      case 'fireflies': this._initFirefliesFX(); root = this.firefliesGroup; break;
+      case 'soapBubbles': this._initSoapBubblesFX(); root = this.soapBubblesGroup; break;
+      case 'lensBokeh': this._initLensBokehFX(); root = this.lensBokehGroup; break;
+      case 'constellationThreads': this._initConstellationThreadsFX(); root = this.constellationThreadsGroup; break;
+      case 'astrolabeRings': this._initAstrolabeRingsFX(); root = this.astrolabeRingsGroup; break;
+      default: return;
+    }
+    if (root) {
+      root.visible = false;
+      if (asyncCompile) this._compileLazyObject(root);
+    }
+  }
+
+  _ensureWorld(id, asyncCompile = false) {
+    if (id === 5 || id < 0 || id >= THREE_WORLDS.length || this._worldReady[id]) return;
+    this._worldReady[id] = true;
+    let root = null;
+    switch (id) {
+      case 0: this._initSacredTunnel(); root = this.tunnelGroup; break;
+      case 1: this._initExoplanet(); root = this.planetGroup; break;
+      case 2: this._initBioluminescence(); root = this.biolumGroup; break;
+      case 3: this._initSupernovaVortex(); root = this.vortexGroup; break;
+      case 4: this._initCelestialOrrery(); root = this.orreryGroup; break;
+      case 6: this._initMushroomGrove(); root = this.mushroomGroup; break;
+      case 7: this._initWillowVeil(); root = this.willowGroup; break;
+      case 8: this._initIcicleSanctuary(); root = this.icicleGroup; break;
+      case 9: this._initSpiralGalaxy(); root = this.galaxyGroup; break;
+      case 10: this._initLuminousHearts(); root = this.heartsGroup; break;
+      case 11: this._initConstellations(); root = this.constellationGroup; break;
+      case 12: this._initSolarEclipse(); root = this.eclipseGroup; break;
+      case 13: this._initMantaRay(); root = this.mantaGroup; break;
+      case 14: this._initMusicalNotes(); root = this.melodyGroup; break;
+      case 15: this._initGlassFish(); root = this.fishGroup; break;
+      case 16: this._initDandelionClock(); root = this.dandelionGroup; break;
+      case 17: this._initSeashells(); root = this.seashellGroup; break;
+      case 18: this._initWoodlandAutumn(); root = this.woodlandGroup; break;
+      case 19: this._initPlayingCards(); root = this.arcanaGroup; break;
+      case 20: this._initSoaringRaptors(); root = this.raptorGroup; break;
+      case 21: this._initSkyLanterns(); root = this.skyLanternGroup; break;
+      case 22: this._initWireframeEarth(); root = this.wireEarthGroup; break;
+      case 23: this._initParlorGames(); root = this.parlorGroup; break;
+      case 24: this._initLooseChange(); root = this.looseChangeGroup; break;
+      case 25: this._initStarfish(); root = this.starfishGroup; break;
+      case 26: this._initMeadowWings(); root = this.meadowWingsGroup; break;
+      case 27: this._initSunflowers(); root = this.sunflowersGroup; break;
+      case 28: this._initWhales(); root = this.whalesGroup; break;
+      case 29: this._initDolphins(); root = this.dolphinsGroup; break;
+      case 30: this._initSharks(); root = this.sharksGroup; break;
+      case 31: this._initCephalopods(); root = this.cephGroup; break;
+      case 32: this._initSkywardAscent(); root = this.skywardGroup; break;
+      case 33: this._initSilkArchitect(); root = this.silkGroup; break;
+      case 34: this._initFireworks(); root = this.fireworksGroup; break;
+      default: return;
+    }
+    if (root) {
+      root.visible = false;
+      if (asyncCompile) this._compileLazyObject(root);
+    }
+  }
+
+  _ensurePaintSplatterCanvas() {
+    if (this.splatterState) return;
+    this._initPaintSplatterCanvas();
+    if (this.backdropMat && this.backdropMat.uniforms && this.splatterTex) {
+      this.backdropMat.uniforms.uSplatterMap.value = this.splatterTex;
+    }
+  }
+
+  _cancelPrewarm() {
+    if (!this._prewarmHandle) return;
+    if (this._prewarmIsIdle && typeof window.cancelIdleCallback === 'function') {
+      window.cancelIdleCallback(this._prewarmHandle);
+    } else {
+      clearTimeout(this._prewarmHandle);
+    }
+    this._prewarmHandle = 0;
+    this._prewarmIsIdle = false;
+  }
+
+  _schedulePrewarm(delayMs = 2600) {
+    if (this.isDisposed || !this.isRunning || this._prewarmHandle) return;
+    const needsNextAtmos = this.atmosClock && this.atmosClock.next && !this._atmosReady[this.atmosClock.next];
+    const nextWorldId = this.subjectClock && this.subjectClock.next ? this.subjectClock.next.world3d : 5;
+    const needsNextWorld = nextWorldId !== 5 && !this._worldReady[nextWorldId];
+    const needsSplatter = this.canvasClock && this.canvasClock.next && this.canvasClock.next.shader === 26 && !this.splatterState;
+    if (!needsNextAtmos && !needsNextWorld && !needsSplatter) return;
+
+    const runStep = () => {
+      this._prewarmHandle = 0;
+      this._prewarmIsIdle = false;
+      if (this.isDisposed || !this.isRunning || document.hidden) return;
+      // Warm at most ONE queued scene per idle window so frame pacing stays silky smooth
+      if (this.atmosClock && this.atmosClock.next && !this._atmosReady[this.atmosClock.next]) {
+        this._ensureAtmos(this.atmosClock.next, true);
+      } else if (this.subjectClock && this.subjectClock.next && this.subjectClock.next.world3d !== 5 && !this._worldReady[this.subjectClock.next.world3d]) {
+        this._ensureWorld(this.subjectClock.next.world3d, true);
+      } else if (this.canvasClock && this.canvasClock.next && this.canvasClock.next.shader === 26 && !this.splatterState) {
+        this._ensurePaintSplatterCanvas();
+      }
+      // If another upcoming scene still needs warming, gently schedule the next idle slice
+      this._schedulePrewarm(1800);
+    };
+
+    // Wait briefly after boot/transition so initial rendering settles at full 60fps before pre-warming next scene
+    this._prewarmIsIdle = false;
+    this._prewarmHandle = window.setTimeout(() => {
+      this._prewarmHandle = 0;
+      if (this.isDisposed || !this.isRunning) return;
+      if (typeof window.requestIdleCallback === 'function') {
+        this._prewarmIsIdle = true;
+        this._prewarmHandle = window.requestIdleCallback(runStep, { timeout: 3000 });
+      } else {
+        runStep();
+      }
+    }, delayMs);
   }
 
   _pickInitialTierIndex() {
@@ -4377,8 +4490,10 @@ export class DreamscapeEngine {
     this.camera.position.set(0, 0, 12);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    const roomEnv = new RoomEnvironment();
+    this.envRT = pmrem.fromScene(roomEnv, 0.04);
     this.scene.environment = this.envRT.texture;
+    roomEnv.dispose();
     pmrem.dispose();
 
     this.hemiLight = new THREE.HemisphereLight(0x88ccff, 0x1e1b4b, 0.85);
@@ -4396,7 +4511,12 @@ export class DreamscapeEngine {
   }
 
   _initBackdrop() {
-    this._initPaintSplatterCanvas();
+    // Lightweight 2x2 transparent placeholder until Paint Splatter (World 26) is active or pre-warmed
+    const placeholderData = new Uint8Array(2 * 2 * 4);
+    const placeholderTex = new THREE.DataTexture(placeholderData, 2, 2, THREE.RGBAFormat);
+    placeholderTex.needsUpdate = true;
+    this._ownedTextures.push(placeholderTex);
+    this.splatterTex = placeholderTex;
     const geo = new THREE.PlaneGeometry(2, 2);
     this.backdropMat = new THREE.ShaderMaterial({
       vertexShader: BACKDROP_VERTEX_SHADER,
@@ -24313,11 +24433,13 @@ export class DreamscapeEngine {
     } else {
       this.frameId = requestAnimationFrame(this._tick);
     }
+    this._schedulePrewarm(2600);
   }
 
   pause() {
     this.isRunning = false;
     this._lastFrameMs = 0;
+    this._cancelPrewarm();
     if (this.frameId) {
       cancelAnimationFrame(this.frameId);
       clearTimeout(this.frameId);
@@ -24555,6 +24677,7 @@ export class DreamscapeEngine {
       (smoothCanvas > 0.004 && this.canvasClock.next.shader === 26)
     );
     if (splatterActive) {
+      this._ensurePaintSplatterCanvas();
       if (this.splatterState && !this.splatterState.wasActive) {
         this._resetPaintSplatterWall(true);
         this.splatterState.wasActive = true;
@@ -24562,6 +24685,18 @@ export class DreamscapeEngine {
       this._updatePaintSplatter(safeDt);
     } else if (this.splatterState && this.splatterState.wasActive) {
       this.splatterState.wasActive = false;
+    }
+
+    // Quietly keep the next queued Layer 2 / Layer 3 scene pre-warmed whenever clocks advance
+    if (!this._prewarmHandle) {
+      const nextW = this.subjectClock.next ? this.subjectClock.next.world3d : 5;
+      if (
+        (this.atmosClock.next && !this._atmosReady[this.atmosClock.next]) ||
+        (nextW !== 5 && !this._worldReady[nextW]) ||
+        (this.canvasClock.next && this.canvasClock.next.shader === 26 && !this.splatterState)
+      ) {
+        this._schedulePrewarm(1500);
+      }
     }
 
     // Smoothly transition between TV HUD-offset framing and full-frame centered 16:9 broadcast framing
@@ -24579,8 +24714,9 @@ export class DreamscapeEngine {
     this.camera.lookAt(this.cameraLookX, 0, -4.0);
 
     // 4A. ATMOS: Slow Time-Warp Starfield
-    this.starGroup.visible = wStars > 0.015;
-    if (this.starGroup.visible) {
+    if (wStars > 0.015) this._ensureAtmos('stars');
+    if (this.starGroup) this.starGroup.visible = wStars > 0.015;
+    if (this.starGroup && this.starGroup.visible) {
       const warpCycle = (this.warpClock % 185.0) / 185.0;
       const surgeWindow = warpCycle > 0.62 && warpCycle < 0.86
         ? Math.sin(((warpCycle - 0.62) / 0.24) * Math.PI)
@@ -24636,8 +24772,9 @@ export class DreamscapeEngine {
     }
 
     // 4B. ATMOS: Underwater Bubbles & Swaying Ribbons
-    this.underwaterGroup.visible = wUnderwater > 0.015;
-    if (this.underwaterGroup.visible) {
+    if (wUnderwater > 0.015) this._ensureAtmos('underwater');
+    if (this.underwaterGroup) this.underwaterGroup.visible = wUnderwater > 0.015;
+    if (this.underwaterGroup && this.underwaterGroup.visible) {
       this.bubbleMat.uniforms.uOpacity.value = wUnderwater * 0.72;
       this.bubbleMat.uniforms.uColorA.value.copy(this._curRim);
       this.bubbleMat.uniforms.uColorB.value.copy(this._curKey);
@@ -24678,8 +24815,9 @@ export class DreamscapeEngine {
     }
 
     // 4C. ATMOS: Living Forest (Drifting Spores, Pulsing Fireflies & Floating Translucent Leaves/Petals)
-    this.forestGroup.visible = wForest > 0.015;
-    if (this.forestGroup.visible) {
+    if (wForest > 0.015) this._ensureAtmos('forest');
+    if (this.forestGroup) this.forestGroup.visible = wForest > 0.015;
+    if (this.forestGroup && this.forestGroup.visible) {
       this.sporeMat.opacity = wForest * 0.82;
       this.sporeMat.color.copy(this._curKey).lerp(this._whiteColor, 0.35);
 
@@ -24736,8 +24874,9 @@ export class DreamscapeEngine {
     }
 
     // 4D. ATMOS: Drifting Snowfall & Frost Motes
-    this.snowGroup.visible = wSnow > 0.015;
-    if (this.snowGroup.visible) {
+    if (wSnow > 0.015) this._ensureAtmos('snow');
+    if (this.snowGroup) this.snowGroup.visible = wSnow > 0.015;
+    if (this.snowGroup && this.snowGroup.visible) {
       this.snowMat.opacity = wSnow * 0.74;
       this.snowMat.color.copy(this._iceTint).lerp(this._curRim, 0.25);
 
@@ -24765,8 +24904,9 @@ export class DreamscapeEngine {
     }
 
     // 4E. ATMOS: Luminous Diagonal Rain Shower
-    this.rainGroup.visible = wRain > 0.015;
-    if (this.rainGroup.visible) {
+    if (wRain > 0.015) this._ensureAtmos('rain');
+    if (this.rainGroup) this.rainGroup.visible = wRain > 0.015;
+    if (this.rainGroup && this.rainGroup.visible) {
       this.rainMat.opacity = wRain * 0.40;
       this.rainMat.color.copy(this._curRim).lerp(this._whiteColor, 0.55);
 
@@ -24792,8 +24932,9 @@ export class DreamscapeEngine {
     }
 
     // 4F. ATMOS: Rising Fire Wisps & Embers
-    this.emberGroup.visible = wEmbers > 0.015;
-    if (this.emberGroup.visible) {
+    if (wEmbers > 0.015) this._ensureAtmos('embers');
+    if (this.emberGroup) this.emberGroup.visible = wEmbers > 0.015;
+    if (this.emberGroup && this.emberGroup.visible) {
       this.emberMat.opacity = wEmbers * 0.85;
       this.emberMat.color.copy(this._curKey).lerp(this._warmEmberA, 0.45);
 
@@ -24826,8 +24967,9 @@ export class DreamscapeEngine {
     }
 
     // 4H. ATMOS: Slow Shooting Stars & Comets
-    this.cometGroup.visible = wComets > 0.015;
-    if (this.cometGroup.visible) {
+    if (wComets > 0.015) this._ensureAtmos('comets');
+    if (this.cometGroup) this.cometGroup.visible = wComets > 0.015;
+    if (this.cometGroup && this.cometGroup.visible) {
       this.cometTailMat.opacity = wComets * 0.72;
       this.cometHeadMat.opacity = wComets * 0.88;
       this.cometHeadMat.color.copy(this._whiteColor).lerp(this._curKey, 0.3);
@@ -24896,8 +25038,9 @@ export class DreamscapeEngine {
     }
 
     // 4I. ATMOS: Drifting Mist & Cloud Wisps
-    this.mistGroup.visible = wMist > 0.015;
-    if (this.mistGroup.visible) {
+    if (wMist > 0.015) this._ensureAtmos('mist');
+    if (this.mistGroup) this.mistGroup.visible = wMist > 0.015;
+    if (this.mistGroup && this.mistGroup.visible) {
       for (let i = 0; i < this.mistWisps.length; i++) {
         const mw = this.mistWisps[i];
         mw.x += safeDt * mw.speed;
@@ -24916,8 +25059,9 @@ export class DreamscapeEngine {
     }
 
     // 4J. ATMOS: Falling Golden Dust & Pollen
-    this.pollenGroup.visible = wPollen > 0.015;
-    if (this.pollenGroup.visible) {
+    if (wPollen > 0.015) this._ensureAtmos('pollen');
+    if (this.pollenGroup) this.pollenGroup.visible = wPollen > 0.015;
+    if (this.pollenGroup && this.pollenGroup.visible) {
       this.pollenMat.opacity = wPollen * 0.68;
       this.pollenMat.color.copy(this._pollenGold).lerp(this._curKey, 0.32);
       const pArr = this.pollenPosAttr.array;
@@ -24938,8 +25082,9 @@ export class DreamscapeEngine {
     }
 
     // 4K. ATMOS: Faint Mathematical Glyph Stardust
-    this.glyphDustGroup.visible = wGlyphDust > 0.015;
-    if (this.glyphDustGroup.visible) {
+    if (wGlyphDust > 0.015) this._ensureAtmos('glyphDust');
+    if (this.glyphDustGroup) this.glyphDustGroup.visible = wGlyphDust > 0.015;
+    if (this.glyphDustGroup && this.glyphDustGroup.visible) {
       this.glyphDustMat.uniforms.uTime.value = t;
       this.glyphDustMat.uniforms.uOpacity.value = wGlyphDust * 0.36;
       this.glyphDustMat.uniforms.uColorA.value.copy(this._eclipseGold).lerp(this._curKey, 0.4);
@@ -24966,8 +25111,9 @@ export class DreamscapeEngine {
     }
 
     // 4L. ATMOS: Drifting Gold-Leaf Flecks (fluttering metallic foil catching warm specular glints)
-    this.goldLeafGroup.visible = wGoldLeaf > 0.015;
-    if (this.goldLeafGroup.visible) {
+    if (wGoldLeaf > 0.015) this._ensureAtmos('goldLeaf');
+    if (this.goldLeafGroup) this.goldLeafGroup.visible = wGoldLeaf > 0.015;
+    if (this.goldLeafGroup && this.goldLeafGroup.visible) {
       this.goldLeafMat.opacity = wGoldLeaf * 0.82;
       this.goldLeafMat.color.copy(this._eclipseGold).lerp(this._curKey, 0.22);
       this.goldLeafMat.emissive.copy(this._pollenGold).lerp(this._curKey, 0.28);
@@ -25001,8 +25147,9 @@ export class DreamscapeEngine {
     }
 
     // 4M. ATMOS: Top-Down Pond Water Droplets & Ripples (calm concentric rings + glistening drop splashes over Layer 1)
-    this.pondRippleMesh.visible = wPondRipples > 0.01;
-    if (this.pondRippleMesh.visible) {
+    if (wPondRipples > 0.01) this._ensureAtmos('pondRipples');
+    if (this.pondRippleMesh) this.pondRippleMesh.visible = wPondRipples > 0.01;
+    if (this.pondRippleMesh && this.pondRippleMesh.visible) {
       this.pondRippleMat.uniforms.uTime.value = t;
       this.pondRippleMat.uniforms.uOpacity.value = wPondRipples * 0.92;
       this.pondRippleMat.uniforms.uColorA.value.copy(this._curRim);
@@ -25024,8 +25171,9 @@ export class DreamscapeEngine {
     // 4N. ATMOS: Ultra-Faint Giant Background Cartographic Globe (timed orbital-approach journey:
     // emerges small & distant, steadily grows across its ~97s stay until reaching full architectural scale at handoff;
     // courtesy-dims smoothly on the exact same frame as Exoplanet/Orrery/Eclipse/Terra)
-    this.globeGridGroup.visible = wGlobeGrid > 0.01;
-    if (this.globeGridGroup.visible) {
+    if (wGlobeGrid > 0.01) this._ensureAtmos('globeGrid');
+    if (this.globeGridGroup) this.globeGridGroup.visible = wGlobeGrid > 0.01;
+    if (this.globeGridGroup && this.globeGridGroup.visible) {
       let globeLife = 1.0;
       if (this.atmosClock.current === 'globeGrid') {
         const frac = THREE.MathUtils.clamp(this.atmosClock.elapsed / Math.max(this.atmosClock.duration, 1.0), 0, 1);
@@ -25071,8 +25219,9 @@ export class DreamscapeEngine {
     }
 
     // 4O. ATMOS: Glyph Cascade — Subtle Palette-Harmonic Charcuterie Symbol Rain
-    this.glyphCascadeGroup.visible = wGlyphCascade > 0.012;
-    if (this.glyphCascadeGroup.visible) {
+    if (wGlyphCascade > 0.012) this._ensureAtmos('glyphCascade');
+    if (this.glyphCascadeGroup) this.glyphCascadeGroup.visible = wGlyphCascade > 0.012;
+    if (this.glyphCascadeGroup && this.glyphCascadeGroup.visible) {
       const gcU = this.glyphCascadeMat.uniforms;
       gcU.uTime.value = t;
       gcU.uStageScaleX.value = stageScaleX;
@@ -25083,8 +25232,9 @@ export class DreamscapeEngine {
     }
 
     // 4P. ATMOS: Circuitry — Subtle Substrate-Free Top-Down PCB Traces, Map-Traffic Pulses & Reactive Components
-    this.circuitryGroup.visible = wCircuitry > 0.012;
-    if (this.circuitryGroup.visible && this.circuitryState) {
+    if (wCircuitry > 0.012) this._ensureAtmos('circuitry');
+    if (this.circuitryGroup) this.circuitryGroup.visible = wCircuitry > 0.012;
+    if (this.circuitryGroup && this.circuitryGroup.visible && this.circuitryState) {
       const cs = this.circuitryState;
       const vis = wCircuitry;
       // Scale board gracefully to widescreen aspect so traces stay centered & balanced across phones/tablets/TVs
@@ -25386,8 +25536,9 @@ export class DreamscapeEngine {
     }
 
     // 16. Sakura Petals (curved 3D cherry blossoms fluttering on soft diagonal breeze gusts)
-    this.sakuraGroup.visible = wSakura > 0.012;
-    if (this.sakuraGroup.visible) {
+    if (wSakura > 0.012) this._ensureAtmos('sakura');
+    if (this.sakuraGroup) this.sakuraGroup.visible = wSakura > 0.012;
+    if (this.sakuraGroup && this.sakuraGroup.visible) {
       this.sakuraMat.opacity = wSakura * 0.88;
       this.sakuraMat.color.copy(this.sakuraBaseColor).lerp(this._curKey, 0.16);
       this.sakuraMat.emissive.copy(this.sakuraEmissiveBase).lerp(this._curAccent, 0.24);
@@ -25416,8 +25567,9 @@ export class DreamscapeEngine {
     }
 
     // 17. Firefly Meadow (bioluminescent fireflies + soft lagging afterglow wisps)
-    this.firefliesGroup.visible = wFireflies > 0.012;
-    if (this.firefliesGroup.visible) {
+    if (wFireflies > 0.012) this._ensureAtmos('fireflies');
+    if (this.firefliesGroup) this.firefliesGroup.visible = wFireflies > 0.012;
+    if (this.firefliesGroup && this.firefliesGroup.visible) {
       const ffU = this.firefliesMat.uniforms;
       ffU.uTime.value = t;
       ffU.uOpacity.value = wFireflies * 0.94;
@@ -25428,8 +25580,9 @@ export class DreamscapeEngine {
     }
 
     // 18. Iridescent Soap Bubbles (rising wobbling rainbow glass spheres + pop mist sparkle rings)
-    this.soapBubblesGroup.visible = wSoapBubbles > 0.012;
-    if (this.soapBubblesGroup.visible) {
+    if (wSoapBubbles > 0.012) this._ensureAtmos('soapBubbles');
+    if (this.soapBubblesGroup) this.soapBubblesGroup.visible = wSoapBubbles > 0.012;
+    if (this.soapBubblesGroup && this.soapBubblesGroup.visible) {
       const sbU = this.soapBubblesMat.uniforms;
       sbU.uTime.value = t;
       sbU.uOpacity.value = wSoapBubbles * 0.92;
@@ -25522,8 +25675,9 @@ export class DreamscapeEngine {
     }
 
     // 19. Dreamy Lens Bokeh (soft circular & hexagonal vintage cinema light orbs)
-    this.lensBokehGroup.visible = wLensBokeh > 0.012;
-    if (this.lensBokehGroup.visible) {
+    if (wLensBokeh > 0.012) this._ensureAtmos('lensBokeh');
+    if (this.lensBokehGroup) this.lensBokehGroup.visible = wLensBokeh > 0.012;
+    if (this.lensBokehGroup && this.lensBokehGroup.visible) {
       const lbU = this.lensBokehMat.uniforms;
       lbU.uTime.value = t;
       lbU.uOpacity.value = wLensBokeh;
@@ -25554,8 +25708,9 @@ export class DreamscapeEngine {
     }
 
     // 20. Constellation Threads (drifting star nodes weaving dynamic gossamer light webs)
-    this.constellationThreadsGroup.visible = wConstellationThreads > 0.012;
-    if (this.constellationThreadsGroup.visible && this.ctState) {
+    if (wConstellationThreads > 0.012) this._ensureAtmos('constellationThreads');
+    if (this.constellationThreadsGroup) this.constellationThreadsGroup.visible = wConstellationThreads > 0.012;
+    if (this.constellationThreadsGroup && this.constellationThreadsGroup.visible && this.ctState) {
       const ct = this.ctState;
       const nodes = ct.nodes;
       const nCount = nodes.length;
@@ -25632,8 +25787,9 @@ export class DreamscapeEngine {
     }
 
     // 21. Astrolabe / Sonar Rings (precision celestial dials, epicycle gear & radar pings)
-    this.astrolabeRingsGroup.visible = wAstrolabeRings > 0.012;
-    if (this.astrolabeRingsGroup.visible) {
+    if (wAstrolabeRings > 0.012) this._ensureAtmos('astrolabeRings');
+    if (this.astrolabeRingsGroup) this.astrolabeRingsGroup.visible = wAstrolabeRings > 0.012;
+    if (this.astrolabeRingsGroup && this.astrolabeRingsGroup.visible) {
       this.astrolabeRingsGroup.scale.set(stageScaleX, 1.0, 1.0);
       const arU = this.astrolabeRingsMat.uniforms;
       arU.uTime.value = t;
@@ -25677,8 +25833,9 @@ export class DreamscapeEngine {
 
     // World 0: Sacred Geometry Tunnel (roaming off-center vanishing axis)
     const wTunnel = this.worldWeights[0];
-    this.tunnelGroup.visible = wTunnel > 0.008;
-    if (this.tunnelGroup.visible) {
+    if (wTunnel > 0.008) this._ensureWorld(0);
+    if (this.tunnelGroup) this.tunnelGroup.visible = wTunnel > 0.008;
+    if (this.tunnelGroup && this.tunnelGroup.visible) {
       const anch = this._getWorldAnchor(0);
       // Respect right-side TV HUD when visible, open full-frame symmetrically when HUD is hidden
       const hudBiasX = -0.85 * this.hudMaskFactor;
@@ -25783,8 +25940,9 @@ export class DreamscapeEngine {
 
     // World 1: Procedural Ringed Exoplanet (off-center wide slow glide + grand fly-by depth arc)
     const wPlanet = this.worldWeights[1];
-    this.planetGroup.visible = wPlanet > 0.008;
-    if (this.planetGroup.visible) {
+    if (wPlanet > 0.008) this._ensureWorld(1);
+    if (this.planetGroup) this.planetGroup.visible = wPlanet > 0.008;
+    if (this.planetGroup && this.planetGroup.visible) {
       const anch = this._getWorldAnchor(1);
       const flyWave = 0.5 - 0.5 * Math.cos(t * 0.058);
       const planetZ = THREE.MathUtils.lerp(-16.5, 2.0, flyWave * wPlanet);
@@ -25822,8 +25980,9 @@ export class DreamscapeEngine {
 
     // World 2: Underwater Bioluminescence Reef (widely spaced pelagic jellyfish across distinct ocean quadrants)
     const wBio = this.worldWeights[2];
-    this.biolumGroup.visible = wBio > 0.008;
-    if (this.biolumGroup.visible) {
+    if (wBio > 0.008) this._ensureWorld(2);
+    if (this.biolumGroup) this.biolumGroup.visible = wBio > 0.008;
+    if (this.biolumGroup && this.biolumGroup.visible) {
       const anch = this._getWorldAnchor(2);
       this.biolumGroup.position.set(anch.x * 0.24, anch.y * 0.20, 0);
 
@@ -25868,8 +26027,9 @@ export class DreamscapeEngine {
 
     // World 3: Supernova & Relativistic Accretion Vortex (off-center slow glide)
     const wVortex = this.worldWeights[3];
-    this.vortexGroup.visible = wVortex > 0.008;
-    if (this.vortexGroup.visible) {
+    if (wVortex > 0.008) this._ensureWorld(3);
+    if (this.vortexGroup) this.vortexGroup.visible = wVortex > 0.008;
+    if (this.vortexGroup && this.vortexGroup.visible) {
       const anch = this._getWorldAnchor(3);
       const vortexDepthWave = 0.5 - 0.5 * Math.cos(t * 0.052 + 1.1);
       const vortexZ = THREE.MathUtils.lerp(-15.0, 1.4, vortexDepthWave * wVortex);
@@ -25898,8 +26058,9 @@ export class DreamscapeEngine {
 
     // World 4: Celestial Crystal Orrery (off-center slow glide)
     const wOrrery = this.worldWeights[4];
-    this.orreryGroup.visible = wOrrery > 0.008;
-    if (this.orreryGroup.visible) {
+    if (wOrrery > 0.008) this._ensureWorld(4);
+    if (this.orreryGroup) this.orreryGroup.visible = wOrrery > 0.008;
+    if (this.orreryGroup && this.orreryGroup.visible) {
       const anch = this._getWorldAnchor(4);
       const orreryDepthWave = 0.5 - 0.5 * Math.cos(t * 0.055 + 2.3);
       const orreryZ = THREE.MathUtils.lerp(-16.0, 2.0, orreryDepthWave * wOrrery);
@@ -25953,8 +26114,9 @@ export class DreamscapeEngine {
     // World 6: Psychedelic Bioluminescent Mushroom Grove (5 scattered mushrooms revolving slowly
     // counter-clockwise like a celestial constellation wheel, with ~30° natural tilts)
     const wMush = this.worldWeights[6];
-    this.mushroomGroup.visible = wMush > 0.008;
-    if (this.mushroomGroup.visible) {
+    if (wMush > 0.008) this._ensureWorld(6);
+    if (this.mushroomGroup) this.mushroomGroup.visible = wMush > 0.008;
+    if (this.mushroomGroup && this.mushroomGroup.visible) {
       const anch = this._getWorldAnchor(6);
       this.mushroomCapMat.uniforms.uTime.value = t;
       this.mushroomCapMat.uniforms.uOpacity.value = wMush * 0.82;
@@ -25992,8 +26154,9 @@ export class DreamscapeEngine {
 
     // World 7: Swaying Weeping Willow Veil & Unfurling Fractal Fern Fronds (gentle wide canopy drift)
     const wWillow = this.worldWeights[7];
-    this.willowGroup.visible = wWillow > 0.008;
-    if (this.willowGroup.visible) {
+    if (wWillow > 0.008) this._ensureWorld(7);
+    if (this.willowGroup) this.willowGroup.visible = wWillow > 0.008;
+    if (this.willowGroup && this.willowGroup.visible) {
       const anch = this._getWorldAnchor(7);
       this.willowGroup.position.set((anch.x + 1.6) * 0.55, anch.y * 0.16, 0);
 
@@ -26021,8 +26184,9 @@ export class DreamscapeEngine {
 
     // World 8: Crystalline Icicle Sanctuary (gentle lateral glacial drift)
     const wIce = this.worldWeights[8];
-    this.icicleGroup.visible = wIce > 0.008;
-    if (this.icicleGroup.visible) {
+    if (wIce > 0.008) this._ensureWorld(8);
+    if (this.icicleGroup) this.icicleGroup.visible = wIce > 0.008;
+    if (this.icicleGroup && this.icicleGroup.visible) {
       const anch = this._getWorldAnchor(8);
       this.icicleGroup.position.set((anch.x + 1.6) * 0.55, anch.y * 0.16, 0);
 
@@ -26053,8 +26217,9 @@ export class DreamscapeEngine {
 
     // World 9: Grand Tilted Spiral Galaxy (off-center slow glide)
     const wGalaxy = this.worldWeights[9];
-    this.galaxyGroup.visible = wGalaxy > 0.008;
-    if (this.galaxyGroup.visible) {
+    if (wGalaxy > 0.008) this._ensureWorld(9);
+    if (this.galaxyGroup) this.galaxyGroup.visible = wGalaxy > 0.008;
+    if (this.galaxyGroup && this.galaxyGroup.visible) {
       const anch = this._getWorldAnchor(9);
       const depthSweep = Math.sin(t * 0.048) * 3.4;
       this.galaxyGroup.position.set(
@@ -26077,8 +26242,9 @@ export class DreamscapeEngine {
 
     // World 10: Luminous Sculpted Hearts (off-center slow glide + calm meditative heartbeat pulse)
     const wHearts = this.worldWeights[10];
-    this.heartsGroup.visible = wHearts > 0.008;
-    if (this.heartsGroup.visible) {
+    if (wHearts > 0.008) this._ensureWorld(10);
+    if (this.heartsGroup) this.heartsGroup.visible = wHearts > 0.008;
+    if (this.heartsGroup && this.heartsGroup.visible) {
       const anch = this._getWorldAnchor(10);
       this.heartRibbonMat.uniforms.uTime.value = t;
       this.heartRibbonMat.uniforms.uOpacity.value = wHearts * 0.72;
@@ -26115,8 +26281,9 @@ export class DreamscapeEngine {
     // World 12: Solar Eclipse & Diamond Corona (serene right-to-left celestial glide, separated from constellations)
     const wConst = this.worldWeights[11];
     const wEclipse = this.worldWeights[12];
-    this.eclipseGroup.visible = wEclipse > 0.008;
-    if (this.eclipseGroup.visible) {
+    if (wEclipse > 0.008) this._ensureWorld(12);
+    if (this.eclipseGroup) this.eclipseGroup.visible = wEclipse > 0.008;
+    if (this.eclipseGroup && this.eclipseGroup.visible) {
       const anch = this._getWorldAnchor(12);
       const depthSweep = Math.sin(t * 0.045) * 2.1;
       // Steady slow right-to-left celestial transit so the moon passes opposite to left-to-right constellations
@@ -26140,8 +26307,9 @@ export class DreamscapeEngine {
 
     // World 11: Real-Sky Circumpolar Star-Map Constellations (loose organic celestial wheel turning naturally
     // counter-clockwise around Polaris / North Star; unbroken circular paths & gossamer translucency)
-    this.constellationGroup.visible = wConst > 0.008;
-    if (this.constellationGroup.visible) {
+    if (wConst > 0.008) this._ensureWorld(11);
+    if (this.constellationGroup) this.constellationGroup.visible = wConst > 0.008;
+    if (this.constellationGroup && this.constellationGroup.visible) {
       const curShader = this.canvasClock.current.shader;
       const nextShader = this.canvasClock.next.shader;
       const hasBackdropMoon = (
@@ -26222,8 +26390,9 @@ export class DreamscapeEngine {
 
     // World 13: Gliding Bioluminescent Manta Ray (wide off-center pelagic sweep)
     const wManta = this.worldWeights[13];
-    this.mantaGroup.visible = wManta > 0.008;
-    if (this.mantaGroup.visible) {
+    if (wManta > 0.008) this._ensureWorld(13);
+    if (this.mantaGroup) this.mantaGroup.visible = wManta > 0.008;
+    if (this.mantaGroup && this.mantaGroup.visible) {
       const anch = this._getWorldAnchor(13);
       for (let i = 0; i < this.mantas.length; i++) {
         const m = this.mantas[i];
@@ -26256,10 +26425,12 @@ export class DreamscapeEngine {
 
     // World 14: Floating Champagne-Gold Musical Notes (aimless drift -> loose breathing heart -> gentle release)
     const wMelody = this.worldWeights[14];
-    this.melodyGroup.visible = wMelody > 0.008;
-    if (!this.melodyGroup.visible) {
+    const showMelody = wMelody > 0.008;
+    if (showMelody) this._ensureWorld(14);
+    if (this.melodyGroup) this.melodyGroup.visible = showMelody;
+    if (!showMelody) {
       this.melodyLocalTime = 0;
-    } else {
+    } else if (this.melodyGroup) {
       this.melodyLocalTime += safeDt;
       const anch = this._getWorldAnchor(14);
       // Burnished champagne gold with gentle ~15% translucency so layers underneath shimmer softly through
@@ -26330,8 +26501,9 @@ export class DreamscapeEngine {
 
     // World 15: Schools of Glass Fish (wide airy pelagic spread across the full canvas, never bunched)
     const wFish = this.worldWeights[15];
-    this.fishGroup.visible = wFish > 0.008;
-    if (this.fishGroup.visible) {
+    if (wFish > 0.008) this._ensureWorld(15);
+    if (this.fishGroup) this.fishGroup.visible = wFish > 0.008;
+    if (this.fishGroup && this.fishGroup.visible) {
       const anch = this._getWorldAnchor(15);
       this.fishMat.uniforms.uTime.value = t;
       this.fishMat.uniforms.uOpacity.value = wFish * 0.80;
@@ -26365,8 +26537,9 @@ export class DreamscapeEngine {
 
     // World 16: Fluffy Dandelion Seed Stage Clock (off-center gliding puffball shedding luminous parachute seeds)
     const wDandelion = this.worldWeights[16];
-    this.dandelionGroup.visible = wDandelion > 0.008;
-    if (this.dandelionGroup.visible) {
+    if (wDandelion > 0.008) this._ensureWorld(16);
+    if (this.dandelionGroup) this.dandelionGroup.visible = wDandelion > 0.008;
+    if (this.dandelionGroup && this.dandelionGroup.visible) {
       const anch = this._getWorldAnchor(16);
 
       this.dandCoreMat.uniforms.uTime.value = t;
@@ -26452,8 +26625,9 @@ export class DreamscapeEngine {
 
     // World 17: Drifting Ribbed Seashells (5 sculpted coastal shell species orbiting counterclockwise while spinning on their own)
     const wShells = this.worldWeights[17];
-    this.seashellGroup.visible = wShells > 0.008;
-    if (this.seashellGroup.visible) {
+    if (wShells > 0.008) this._ensureWorld(17);
+    if (this.seashellGroup) this.seashellGroup.visible = wShells > 0.008;
+    if (this.seashellGroup && this.seashellGroup.visible) {
       const anch = this._getWorldAnchor(17);
       const solidDepth = wShells > 0.48;
 
@@ -26520,8 +26694,9 @@ export class DreamscapeEngine {
 
     // World 18: Woodland Autumn (maple leaves, oak/birch leaves & capped acorns freely wandering with zero overlap)
     const wWoodland = this.worldWeights[18];
-    this.woodlandGroup.visible = wWoodland > 0.008;
-    if (this.woodlandGroup.visible) {
+    if (wWoodland > 0.008) this._ensureWorld(18);
+    if (this.woodlandGroup) this.woodlandGroup.visible = wWoodland > 0.008;
+    if (this.woodlandGroup && this.woodlandGroup.visible) {
       // Natural autumn hues softly tinted (~16%) by the active palette, translucent so layers underneath shimmer through
       for (let m = 0; m < this.woodlandLeafMats.length; m++) {
         const entry = this.woodlandLeafMats[m];
@@ -26583,8 +26758,9 @@ export class DreamscapeEngine {
     // World 19: Paper-Thin Translucent Playing Cards + 2 Pairs of Frosted Crystal Dice
     // (freely wandering together with zero overlap, flat card flips & moderate 3D dice spin/twirl)
     const wArcana = this.worldWeights[19];
-    this.arcanaGroup.visible = wArcana > 0.008;
-    if (this.arcanaGroup.visible) {
+    if (wArcana > 0.008) this._ensureWorld(19);
+    if (this.arcanaGroup) this.arcanaGroup.visible = wArcana > 0.008;
+    if (this.arcanaGroup && this.arcanaGroup.visible) {
       const wanderHalfW = 7.2 * stageScaleX;
       const wanderHalfH = 3.6;
       this._stepFreeWandering(
@@ -26669,8 +26845,9 @@ export class DreamscapeEngine {
     // World 20: Horizon-Gliding 3D Raptors & Nocturnal Owls (Golden Eagle, Barn Owl, Great Horned Owl,
     // Red-Tailed Hawk, Snowy Owl & Peregrine Falcon in true 3D tilted canyon thermal orbits)
     const wRaptors = this.worldWeights[20];
-    this.raptorGroup.visible = wRaptors > 0.008;
-    if (this.raptorGroup.visible) {
+    if (wRaptors > 0.008) this._ensureWorld(20);
+    if (this.raptorGroup) this.raptorGroup.visible = wRaptors > 0.008;
+    if (this.raptorGroup && this.raptorGroup.visible) {
       const anch = this._getWorldAnchor(20);
       for (let i = 0; i < this.raptors.length; i++) {
         const r = this.raptors[i];
@@ -26771,8 +26948,9 @@ export class DreamscapeEngine {
 
     // World 21: Rising Yi Peng / Kongming Paper Sky Lanterns (buoyant serene ascent, gentle sway & flickering candle cores)
     const wSkyLanterns = this.worldWeights[21];
-    this.skyLanternGroup.visible = wSkyLanterns > 0.008;
-    if (this.skyLanternGroup.visible) {
+    if (wSkyLanterns > 0.008) this._ensureWorld(21);
+    if (this.skyLanternGroup) this.skyLanternGroup.visible = wSkyLanterns > 0.008;
+    if (this.skyLanternGroup && this.skyLanternGroup.visible) {
       this.skyLanternBambooMat.opacity = wSkyLanterns * 0.84;
       this.skyLanternWireMat.opacity = wSkyLanterns * 0.72;
 
@@ -26829,8 +27007,9 @@ export class DreamscapeEngine {
     // World 22: Spinning Translucent Wireframe Earth ("Terra" — orbital approach journey:
     // enters small & distant, steadily grows closer across its timed stay until reaching heroic peak size at handoff)
     const wWireEarth = this.worldWeights[22];
-    this.wireEarthGroup.visible = wWireEarth > 0.008;
-    if (this.wireEarthGroup.visible) {
+    if (wWireEarth > 0.008) this._ensureWorld(22);
+    if (this.wireEarthGroup) this.wireEarthGroup.visible = wWireEarth > 0.008;
+    if (this.wireEarthGroup && this.wireEarthGroup.visible) {
       const anch = this._getWorldAnchor(22);
 
       // Continuous 0..1 lifecycle across dip-to-clear fade-in -> full timed stay -> peak-size fade-out
@@ -26882,8 +27061,9 @@ export class DreamscapeEngine {
     // World 23: Translucent Vintage Parlor & Tabletop Heirlooms ("Parlor" — 8-slot uncrowded fade-in/fade-out
     // rotating ensemble drawing from 17 procedural miniatures: jacks, non-royal chess, checkers, D12 dice & pewter tokens)
     const wParlor = this.worldWeights[23];
-    this.parlorGroup.visible = wParlor > 0.008;
-    if (this.parlorGroup.visible) {
+    if (wParlor > 0.008) this._ensureWorld(23);
+    if (this.parlorGroup) this.parlorGroup.visible = wParlor > 0.008;
+    if (this.parlorGroup && this.parlorGroup.visible) {
       const activeParlor = [];
       for (let i = 0; i < this.parlorPieces.length; i++) {
         const pc = this.parlorPieces[i];
@@ -26976,8 +27156,9 @@ export class DreamscapeEngine {
 
     // World 24: "Loose Change" — 14 Rare, Bi-Metallic, Center-Holed, Scalloped & Imperfect Ancient Coins
     const wLoose = this.worldWeights[24];
-    this.looseChangeGroup.visible = wLoose > 0.008;
-    if (this.looseChangeGroup.visible) {
+    if (wLoose > 0.008) this._ensureWorld(24);
+    if (this.looseChangeGroup) this.looseChangeGroup.visible = wLoose > 0.008;
+    if (this.looseChangeGroup && this.looseChangeGroup.visible) {
       const activeCoins = [];
       for (let i = 0; i < this.looseCoins.length; i++) {
         const cn = this.looseCoins[i];
@@ -27073,8 +27254,9 @@ export class DreamscapeEngine {
 
     // World 25: "Starfish" — 8 Sculpted 3D Sea Stars drifting buoyantly with gentle oceanic flex
     const wStarfish = this.worldWeights[25];
-    this.starfishGroup.visible = wStarfish > 0.008;
-    if (this.starfishGroup.visible) {
+    if (wStarfish > 0.008) this._ensureWorld(25);
+    if (this.starfishGroup) this.starfishGroup.visible = wStarfish > 0.008;
+    if (this.starfishGroup && this.starfishGroup.visible) {
       const activeStars = [];
       for (let i = 0; i < this.starfishItems.length; i++) {
         const st = this.starfishItems[i];
@@ -27160,8 +27342,9 @@ export class DreamscapeEngine {
 
     // World 26: "Meadow Wings" — Articulated 3D Butterflies & Hover-Gliding Iridescent Dragonflies
     const wMeadow = this.worldWeights[26];
-    this.meadowWingsGroup.visible = wMeadow > 0.008;
-    if (this.meadowWingsGroup.visible) {
+    if (wMeadow > 0.008) this._ensureWorld(26);
+    if (this.meadowWingsGroup) this.meadowWingsGroup.visible = wMeadow > 0.008;
+    if (this.meadowWingsGroup && this.meadowWingsGroup.visible) {
       const activeWings = [];
       for (let i = 0; i < this.meadowWingItems.length; i++) {
         const mw = this.meadowWingItems[i];
@@ -27297,8 +27480,9 @@ export class DreamscapeEngine {
 
     // World 27: "Sunflowers" — Classic Golden Sunflowers + Visiting Jewel Hummingbirds
     const wSunflowers = this.worldWeights[27];
-    this.sunflowersGroup.visible = wSunflowers > 0.008;
-    if (this.sunflowersGroup.visible) {
+    if (wSunflowers > 0.008) this._ensureWorld(27);
+    if (this.sunflowersGroup) this.sunflowersGroup.visible = wSunflowers > 0.008;
+    if (this.sunflowersGroup && this.sunflowersGroup.visible) {
       for (let m = 0; m < this.sfMaterials.length; m++) {
         this.sfMaterials[m].mat.opacity = wSunflowers * this.sfMaterials[m].maxOp;
       }
@@ -27638,8 +27822,9 @@ export class DreamscapeEngine {
 
     // World 28: "Whales" — 6 Sculpted Cetacean Giants (3 active across staggered pelagic lanes)
     const wWhales = this.worldWeights[28];
-    this.whalesGroup.visible = wWhales > 0.008;
-    if (this.whalesGroup.visible) {
+    if (wWhales > 0.008) this._ensureWorld(28);
+    if (this.whalesGroup) this.whalesGroup.visible = wWhales > 0.008;
+    if (this.whalesGroup && this.whalesGroup.visible) {
       const exitX = (9.6 * stageScaleX) + 3.2;
       const laneYs = [-2.0, 0.05, 1.95];
       const laneZs = [-4.8, -6.6, -8.3];
@@ -27748,8 +27933,9 @@ export class DreamscapeEngine {
 
     // World 29: "Dolphins" — 6 Playful Oceanic & River Varieties in Curving Swell Arcs
     const wDolphins = this.worldWeights[29];
-    this.dolphinsGroup.visible = wDolphins > 0.008;
-    if (this.dolphinsGroup.visible) {
+    if (wDolphins > 0.008) this._ensureWorld(29);
+    if (this.dolphinsGroup) this.dolphinsGroup.visible = wDolphins > 0.008;
+    if (this.dolphinsGroup && this.dolphinsGroup.visible) {
       const boundX = (9.2 * stageScaleX) + 2.4;
 
       for (let i = 0; i < this.dolphinItems.length; i++) {
@@ -27814,8 +28000,9 @@ export class DreamscapeEngine {
 
     // World 30: "Sharks" — 6 Sculpted Apex & Gentle Pelagic Varieties (4 active patrols)
     const wSharks = this.worldWeights[30];
-    this.sharksGroup.visible = wSharks > 0.008;
-    if (this.sharksGroup.visible) {
+    if (wSharks > 0.008) this._ensureWorld(30);
+    if (this.sharksGroup) this.sharksGroup.visible = wSharks > 0.008;
+    if (this.sharksGroup && this.sharksGroup.visible) {
       const exitX = (9.5 * stageScaleX) + 3.0;
       const laneYs = [-2.05, -0.65, 0.75, 2.05];
       const laneZs = [-4.6, -6.1, -7.5, -8.7];
@@ -27920,8 +28107,9 @@ export class DreamscapeEngine {
 
     // World 31: "Deep Drift" — Natural Reef Octopuses & Reef Squids (crystal-clear swimming + shimmering chromatophore skin)
     const wCeph = this.worldWeights[31];
-    this.cephGroup.visible = wCeph > 0.008;
-    if (this.cephGroup.visible) {
+    if (wCeph > 0.008) this._ensureWorld(31);
+    if (this.cephGroup) this.cephGroup.visible = wCeph > 0.008;
+    if (this.cephGroup && this.cephGroup.visible) {
       const exitX = (9.6 * stageScaleX) + 3.4;
       const laneYs = [-2.25, -1.15, 0.05, 1.25, 2.25];
       const laneZs = [-4.6, -5.6, -6.5, -7.5, -8.5];
@@ -28033,12 +28221,14 @@ export class DreamscapeEngine {
 
     // World 32: "Skyward Ascent" — 6-Stage Rising Sequence from Breeze Level Past the Moon to Neptune
     const wSkyward = this.worldWeights[32];
-    this.skywardGroup.visible = wSkyward > 0.008;
-    if (!this.skywardGroup.visible) {
+    const showSkyward = wSkyward > 0.008;
+    if (showSkyward) this._ensureWorld(32);
+    if (this.skywardGroup) this.skywardGroup.visible = showSkyward;
+    if (!showSkyward) {
       // Reset sequence age when off-screen so every visit starts cleanly at Stage 1 (Paper Planes!)
       this._skywardAge = 0;
       if (this.skyMoon) this.skyMoon.group.visible = false;
-    } else {
+    } else if (this.skywardGroup) {
       this._skywardAge += safeDt;
       const stageDur = 18.5;
       const cycleDur = stageDur * 6.0; // 111s full 6-stage ascent ending in the Saucer-to-Neptune fade-out
@@ -28392,10 +28582,12 @@ export class DreamscapeEngine {
     // World 33: "Silk Architect" — Trio of Co-Weaving Velvet Midnight Weavers pinned tightly
     // to the exact top-left viewport corner and stretching cleanly across the full theater body
     const wSilk = this.worldWeights[33];
-    this.silkGroup.visible = wSilk > 0.008;
-    if (!this.silkGroup.visible) {
+    const showSilk = wSilk > 0.008;
+    if (showSilk) this._ensureWorld(33);
+    if (this.silkGroup) this.silkGroup.visible = showSilk;
+    if (!showSilk) {
       this._silkAge = 0;
-    } else {
+    } else if (this.silkGroup) {
       this._silkAge += safeDt;
 
       // Lock silkGroup strictly to live camera frame so top & left cables hug the exact 0px screen edges
@@ -28557,12 +28749,14 @@ export class DreamscapeEngine {
 
     // World 34: "Fireworks" — Classic Bottle Rockets, Buzz-Bombs, Sky Rockets & Blockbusters
     const wFireworks = this.worldWeights[34];
-    this.fireworksGroup.visible = wFireworks > 0.008;
-    if (!this.fireworksGroup.visible) {
-      if (this._fwAge > 0.01) {
+    const showFireworks = wFireworks > 0.008;
+    if (showFireworks) this._ensureWorld(34);
+    if (this.fireworksGroup) this.fireworksGroup.visible = showFireworks;
+    if (!showFireworks) {
+      if (this.fireworksGroup && this._fwAge > 0.01) {
         this._resetFireworksState();
       }
-    } else {
+    } else if (this.fireworksGroup) {
       this._fwAge += safeDt;
 
       // Dynamic frustum bounds at mid pyrotechnic plane (z = -6.2) so bursts stay 100% on-screen
