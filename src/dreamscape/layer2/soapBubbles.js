@@ -1,9 +1,16 @@
 import * as THREE from 'three';
 
+/**
+ * Layer 2 Atmosphere — Soap Bubbles
+ * Iridescent thin-film soap bubbles that drift upward in gentle air currents and
+ * interact physically when touching: soft pillowy bounces with film wobble,
+ * delicate touch-pops into sparkling mist rings, or volume-conserving merges
+ * into a larger shimmering bubble that wobbles briefly and bursts.
+ */
 export default {
-  key: "soapBubbles",
+  key: 'soapBubbles',
   threshold: 0.012,
-  rootProp: "soapBubblesGroup",
+  rootProp: 'soapBubblesGroup',
 
   init() {
     this.soapBubblesGroup = new THREE.Group();
@@ -17,17 +24,26 @@ export default {
     for (let i = 0; i < count; i++) {
       aPhase[i] = Math.random() * Math.PI * 2;
       aTint[i] = Math.random();
+      const baseR = 0.30 + Math.random() * 0.64;
       this.soapBubblesData.push({
-        x: (Math.random() - 0.5) * 32.0,
-        y: (Math.random() - 0.5) * 20.0,
-        z: -15.0 + Math.random() * 11.5,
-        radius: 0.30 + Math.random() * 0.78,
-        vy: 0.42 + Math.random() * 0.62,
-        driftFreq: 0.32 + Math.random() * 0.48,
-        driftAmp: 0.55 + Math.random() * 1.15,
+        x: (Math.random() - 0.5) * 30.0,
+        y: (Math.random() - 0.5) * 19.5,
+        z: -12.8 + Math.random() * 8.2,
+        vx: 0,
+        vy: 0.42 + Math.random() * 0.56,
+        baseVy: 0.42 + Math.random() * 0.56,
+        baseRadius: baseR,
+        radius: baseR,
+        targetRadius: baseR,
+        driftFreq: 0.30 + Math.random() * 0.46,
+        driftAmp: 0.50 + Math.random() * 1.05,
         phase: aPhase[i],
-        popY: 3.5 + Math.random() * 7.2, // Natural upper-sky pop height
-        canPop: Math.random() < 0.48,
+        popY: 0.6 + Math.random() * 9.2, // Natural mid-to-upper frame pop ceiling
+        canPop: Math.random() < 0.42,
+        mergeCount: 0,
+        popCountdown: -1, // > 0 after merging into an oversized bubble -> wobbles & pops!
+        wobbleBoost: 0,
+        collideCooldown: 0,
         respawnWait: 0,
       });
     }
@@ -128,8 +144,8 @@ export default {
     this.soapBubblesMesh.frustumCulled = false;
     this.soapBubblesGroup.add(this.soapBubblesMesh);
 
-    // Lightweight pop sparkle-mist ring pool (8 concurrent bursts x 14 mist droplets)
-    const burstSlots = 8;
+    // Lightweight pop sparkle-mist ring pool (14 concurrent bursts x 14 mist droplets)
+    const burstSlots = 14;
     const dropletsPerBurst = 14;
     const popPts = burstSlots * dropletsPerBurst;
     const popPos = new Float32Array(popPts * 3);
@@ -180,7 +196,7 @@ export default {
 
     this.soapPopState = {
       slots: Array.from({ length: burstSlots }, () => ({
-        active: false, age: 0, dur: 0.65, x: 0, y: 0, z: -8, radius: 0.5, rot: 0,
+        active: false, age: 0, dur: 0.68, x: 0, y: 0, z: -8, radius: 0.5, rot: 0,
       })),
       dropletsPerBurst,
       geo: popGeo,
@@ -194,7 +210,7 @@ export default {
     return this.soapBubblesGroup;
   },
 
-  update({ dt: safeDt, t, weight: wSoapBubbles, stageScaleX, smoothAtmos }) {
+  update({ dt: safeDt, t, weight: wSoapBubbles, stageScaleX }) {
     const sbU = this.soapBubblesMat.uniforms;
     sbU.uTime.value = t;
     sbU.uOpacity.value = wSoapBubbles * 0.92;
@@ -206,57 +222,238 @@ export default {
     this.soapPopMat.uniforms.uPixelRatio.value = this.renderer.getPixelRatio();
     this.soapPopMat.uniforms.uColor.value.copy(this._curRim).lerp(this._whiteColor, 0.45);
 
+    const triggerPop = (b, wx) => {
+      const slot = sp.slots[sp.nextSlot];
+      sp.nextSlot = (sp.nextSlot + 1) % sp.slots.length;
+      slot.active = true;
+      slot.age = 0;
+      slot.dur = 0.62 + Math.min(0.28, b.radius * 0.16);
+      slot.x = wx;
+      slot.y = b.y;
+      slot.z = b.z;
+      slot.radius = b.radius;
+      slot.rot = Math.random() * Math.PI * 2;
+      b.respawnWait = 0.9 + Math.random() * 1.4;
+      b.popCountdown = -1;
+      b.mergeCount = 0;
+    };
+
+    const bubbles = this.soapBubblesData;
+    const count = bubbles.length;
     const boundX = 16.5 * stageScaleX;
-    for (let i = 0; i < this.soapBubblesData.length; i++) {
-      const b = this.soapBubblesData[i];
+
+    // 1. Advance drift, buoyancy, smooth merge growth, and natural / post-merge pops
+    for (let i = 0; i < count; i++) {
+      const b = bubbles[i];
       if (b.respawnWait > 0) {
         b.respawnWait -= safeDt;
-        this._dummy.position.set(0, -99, -99);
-        this._dummy.scale.setScalar(0.0001);
-        this._dummy.updateMatrix();
-        this.soapBubblesMesh.setMatrixAt(i, this._dummy.matrix);
         if (b.respawnWait <= 0) {
+          const baseR = 0.30 + Math.random() * 0.64;
           b.y = -11.2 - Math.random() * 2.0;
-          b.x = (Math.random() - 0.5) * boundX * 1.9;
-          b.popY = 3.2 + Math.random() * 7.0;
-          b.canPop = Math.random() < 0.52;
+          b.x = (Math.random() - 0.5) * boundX * 1.85;
+          b.z = -12.8 + Math.random() * 8.2;
+          b.vx = 0;
+          b.baseVy = 0.42 + Math.random() * 0.56;
+          b.vy = b.baseVy;
+          b.baseRadius = baseR;
+          b.radius = baseR;
+          b.targetRadius = baseR;
+          b.popY = 0.6 + Math.random() * 9.2;
+          b.canPop = Math.random() < 0.42;
+          b.mergeCount = 0;
+          b.popCountdown = -1;
+          b.wobbleBoost = 0;
+          b.collideCooldown = 0;
         }
         continue;
       }
+
+      if (b.collideCooldown > 0) b.collideCooldown = Math.max(0, b.collideCooldown - safeDt);
+      if (b.wobbleBoost > 0) b.wobbleBoost = Math.max(0, b.wobbleBoost - safeDt * 1.65);
+
+      // Smoothly swell radius when two bubbles merge, and gently damp bounce velocities back to buoyant rise
+      b.radius += (b.targetRadius - b.radius) * Math.min(1, safeDt * 8.5);
+      b.vx *= Math.exp(-safeDt * 2.2);
+      b.vy += (b.baseVy - b.vy) * Math.min(1, safeDt * 1.8);
+
+      b.x += b.vx * safeDt;
       b.y += b.vy * safeDt;
+
+      // Wrap gently horizontally if pushed near edges
+      if (b.x > boundX * 1.05) b.x = boundX * 1.05;
+      else if (b.x < -boundX * 1.05) b.x = -boundX * 1.05;
+
       const wx = b.x + Math.sin(t * b.driftFreq + b.phase) * b.driftAmp;
-      if (b.canPop && b.y >= b.popY) {
-        // Trigger delicate sparkling pop mist ring!
-        const slot = sp.slots[sp.nextSlot];
-        sp.nextSlot = (sp.nextSlot + 1) % sp.slots.length;
-        slot.active = true;
-        slot.age = 0;
-        slot.x = wx;
-        slot.y = b.y;
-        slot.z = b.z;
-        slot.radius = b.radius;
-        slot.rot = Math.random() * Math.PI * 2;
-        b.respawnWait = 0.9 + Math.random() * 1.4;
+
+      // Post-merge instability countdown: oversized combined bubble shimmers with growing wobble, then bursts!
+      if (b.popCountdown > 0) {
+        b.popCountdown -= safeDt;
+        b.wobbleBoost = Math.max(b.wobbleBoost, 0.45 + (1.0 - Math.min(1, b.popCountdown)) * 0.55);
+        if (b.popCountdown <= 0) {
+          triggerPop(b, wx);
+          continue;
+        }
+      } else if (b.canPop && b.y >= b.popY) {
+        triggerPop(b, wx);
+        continue;
+      }
+
+      if (b.y > 11.4) {
+        const baseR = 0.30 + Math.random() * 0.64;
+        b.y = -11.4;
+        b.x = (Math.random() - 0.5) * boundX * 1.85;
+        b.z = -12.8 + Math.random() * 8.2;
+        b.vx = 0;
+        b.baseRadius = baseR;
+        b.radius = baseR;
+        b.targetRadius = baseR;
+        b.canPop = Math.random() < 0.42;
+        b.popY = 0.6 + Math.random() * 9.2;
+        b.mergeCount = 0;
+        b.popCountdown = -1;
+        b.wobbleBoost = 0;
+      }
+    }
+
+    // 2. Pairwise Bubble-to-Bubble Interactions: Soft Bounce, Touch Pop, or Combine-and-Pop!
+    for (let i = 0; i < count; i++) {
+      const a = bubbles[i];
+      if (a.respawnWait > 0) continue;
+      const ax = a.x + Math.sin(t * a.driftFreq + a.phase) * a.driftAmp;
+
+      for (let j = i + 1; j < count; j++) {
+        const b = bubbles[j];
+        if (b.respawnWait > 0) continue;
+        if (a.collideCooldown > 0 && b.collideCooldown > 0) continue;
+
+        const dz = a.z - b.z;
+        const maxTouch = a.radius + b.radius;
+        // Fast Z rejection (only bubbles in overlapping depth bands truly touch in 3D space)
+        if (Math.abs(dz) > maxTouch * 1.45) continue;
+
+        const bx = b.x + Math.sin(t * b.driftFreq + b.phase) * b.driftAmp;
+        const dx = bx - ax;
+        const dy = b.y - a.y;
+        const distSq = dx * dx + dy * dy + (dz * 0.65) * (dz * 0.65);
+        const touchR = maxTouch * 0.96;
+        if (distSq >= touchR * touchR || distSq < 1e-6) continue;
+
+        const dist = Math.sqrt(distSq);
+        const nx = dx / dist;
+        const ny = dy / dist;
+
+        // If either bubble is already oversized from an earlier merge, a fresh collision bursts it!
+        if (a.mergeCount >= 2 || b.mergeCount >= 2) {
+          if (a.mergeCount >= b.mergeCount) {
+            triggerPop(a, ax);
+            b.vx += nx * 0.75;
+            b.vy += ny * 0.45;
+            b.wobbleBoost = Math.min(1.4, b.wobbleBoost + 0.9);
+            b.collideCooldown = 0.4;
+          } else {
+            triggerPop(b, bx);
+            a.vx -= nx * 0.75;
+            a.vy -= ny * 0.45;
+            a.wobbleBoost = Math.min(1.4, a.wobbleBoost + 0.9);
+            a.collideCooldown = 0.4;
+          }
+          break;
+        }
+
+        const roll = Math.random();
+        const combinedR = Math.cbrt(a.targetRadius ** 3 + b.targetRadius ** 3);
+        const canMerge = combinedR <= 1.62 && a.popCountdown < 0 && b.popCountdown < 0;
+
+        if (roll < 0.42) {
+          // Behavior 1: Soft pillowy elastic bounce with liquid soap-film wobble
+          const overlap = touchR - dist + 0.04;
+          a.x -= nx * overlap * 0.5;
+          a.y -= ny * overlap * 0.5;
+          b.x += nx * overlap * 0.5;
+          b.y += ny * overlap * 0.5;
+
+          const bounceSpeed = 0.85 + Math.random() * 0.45;
+          a.vx -= nx * bounceSpeed;
+          a.vy -= ny * bounceSpeed * 0.55;
+          b.vx += nx * bounceSpeed;
+          b.vy += ny * bounceSpeed * 0.55;
+
+          a.wobbleBoost = Math.min(1.35, a.wobbleBoost + 0.95);
+          b.wobbleBoost = Math.min(1.35, b.wobbleBoost + 0.95);
+          a.collideCooldown = 0.42;
+          b.collideCooldown = 0.42;
+        } else if (roll < 0.74 && canMerge) {
+          // Behavior 2: Combine into one bigger shimmering bubble that wobbles briefly, then pops!
+          const keepA = a.radius >= b.radius;
+          const survivor = keepA ? a : b;
+          const absorbed = keepA ? b : a;
+          const wS = survivor.radius ** 3;
+          const wA = absorbed.radius ** 3;
+          const wSum = wS + wA;
+
+          survivor.x = (survivor.x * wS + absorbed.x * wA) / wSum;
+          survivor.y = (survivor.y * wS + absorbed.y * wA) / wSum;
+          survivor.z = (survivor.z * wS + absorbed.z * wA) / wSum;
+          survivor.targetRadius = Math.min(1.62, combinedR);
+          survivor.mergeCount += 1;
+          survivor.wobbleBoost = 1.4;
+          survivor.collideCooldown = 0.45;
+          // Bigger merged bubble floats briefly with heightened shimmer, then pops in a big mist ring!
+          survivor.popCountdown = 1.25 + Math.random() * 1.65;
+
+          // Silently absorb the smaller bubble into the survivor and queue it to respawn later
+          absorbed.respawnWait = 1.4 + Math.random() * 1.8;
+          absorbed.popCountdown = -1;
+          absorbed.mergeCount = 0;
+          if (!keepA) break; // `a` was absorbed
+        } else {
+          // Behavior 3: Delicate touch-pop (one bursts into sparkle mist, the other gently recoils & wobbles!)
+          const popA = a.radius <= b.radius ? (Math.random() < 0.72) : (Math.random() < 0.28);
+          if (popA) {
+            triggerPop(a, ax);
+            b.vx += nx * 0.70;
+            b.vy += ny * 0.40;
+            b.wobbleBoost = Math.min(1.35, b.wobbleBoost + 0.95);
+            b.collideCooldown = 0.4;
+            break;
+          } else {
+            triggerPop(b, bx);
+            a.vx -= nx * 0.70;
+            a.vy -= ny * 0.40;
+            a.wobbleBoost = Math.min(1.35, a.wobbleBoost + 0.95);
+            a.collideCooldown = 0.4;
+          }
+        }
+      }
+    }
+
+    // 3. Write final bubble matrices (including live damped squish-and-stretch impact wobble!)
+    for (let i = 0; i < count; i++) {
+      const b = bubbles[i];
+      if (b.respawnWait > 0) {
         this._dummy.position.set(0, -99, -99);
         this._dummy.scale.setScalar(0.0001);
         this._dummy.updateMatrix();
         this.soapBubblesMesh.setMatrixAt(i, this._dummy.matrix);
         continue;
       }
-      if (b.y > 11.4) {
-        b.y = -11.4;
-        b.x = (Math.random() - 0.5) * boundX * 1.9;
-        b.canPop = Math.random() < 0.52;
-      }
+      const wx = b.x + Math.sin(t * b.driftFreq + b.phase) * b.driftAmp;
+      const squish = b.wobbleBoost > 0.005
+        ? Math.sin(t * 15.5 + b.phase * 3.0) * b.wobbleBoost * 0.13
+        : 0;
+      const sx = b.radius * (1.0 + squish);
+      const sy = b.radius * (1.0 - squish * 0.85);
+      const sz = b.radius * (1.0 + squish * 0.35);
+
       this._dummy.position.set(wx, b.y, b.z);
       this._dummy.rotation.set(0, t * 0.14 + b.phase, 0);
-      this._dummy.scale.setScalar(b.radius);
+      this._dummy.scale.set(sx, sy, sz);
       this._dummy.updateMatrix();
       this.soapBubblesMesh.setMatrixAt(i, this._dummy.matrix);
     }
     this.soapBubblesMesh.instanceMatrix.needsUpdate = true;
 
-    // Advance pop mist rings
+    // 4. Advance sparkling pop mist rings
     for (let s = 0; s < sp.slots.length; s++) {
       const slot = sp.slots[s];
       const base = s * sp.dropletsPerBurst;
@@ -271,7 +468,7 @@ export default {
         for (let d = 0; d < sp.dropletsPerBurst; d++) sp.alpha[base + d] = 0;
         continue;
       }
-      const ringR = slot.radius * (0.95 + Math.pow(pNorm, 0.55) * 1.15);
+      const ringR = slot.radius * (0.95 + Math.pow(pNorm, 0.55) * 1.20);
       const fade = Math.pow(1.0 - pNorm, 1.4);
       for (let d = 0; d < sp.dropletsPerBurst; d++) {
         const ang = slot.rot + (d / sp.dropletsPerBurst) * Math.PI * 2;

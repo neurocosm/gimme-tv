@@ -411,51 +411,134 @@ export class DreamscapeEngine {
     this._prewarmIsIdle = false;
   }
 
-  _schedulePrewarm(delayMs = 2600) {
+  _getPrewarmQueue(depth = 3) {
+    const peekCount = Math.max(0, depth - 1);
+    const layer1Ids = [];
+    if (this.canvasClock && this.canvasClock.next && typeof this.canvasClock.next.shader === 'number') {
+      layer1Ids.push(this.canvasClock.next.shader);
+    }
+    if (this.canvasDeck && peekCount > 0) {
+      const upcoming = this.canvasDeck.peek(peekCount);
+      for (let i = 0; i < upcoming.length; i++) {
+        if (typeof upcoming[i] === 'number' && !layer1Ids.includes(upcoming[i])) {
+          layer1Ids.push(upcoming[i]);
+        }
+      }
+    }
+
+    const atmosKeys = [];
+    if (this.atmosClock && this.atmosClock.next) {
+      atmosKeys.push(this.atmosClock.next);
+    }
+    if (this.atmosDeck && peekCount > 0) {
+      const upcoming = this.atmosDeck.peek(peekCount);
+      for (let i = 0; i < upcoming.length; i++) {
+        if (upcoming[i] && !atmosKeys.includes(upcoming[i])) {
+          atmosKeys.push(upcoming[i]);
+        }
+      }
+    }
+
+    const worldIds = [];
+    if (this.subjectClock && this.subjectClock.next && typeof this.subjectClock.next.world3d === 'number') {
+      const wid = this.subjectClock.next.world3d;
+      if (wid !== 5) worldIds.push(wid);
+    }
+    if (this.subjectDeck && peekCount > 0) {
+      // Peek one extra in case Open Vista (id 5) appears in the upcoming slots
+      const upcoming = this.subjectDeck.peek(peekCount + 1);
+      for (let i = 0; i < upcoming.length && worldIds.length < depth; i++) {
+        const wid = upcoming[i];
+        if (typeof wid === 'number' && wid !== 5 && !worldIds.includes(wid)) {
+          worldIds.push(wid);
+        }
+      }
+    }
+
+    return { layer1Ids, atmosKeys, worldIds };
+  }
+
+  _pickNextPrewarmTask(depth = 3) {
+    const { layer1Ids, atmosKeys, worldIds } = this._getPrewarmQueue(depth);
+    // Interleave by queue depth (slot 0 = immediate next across all 3 layers, then slot 1, then slot 2)
+    // so the very next transitions are always warmed first, followed smoothly by 2nd & 3rd upcoming scenes.
+    for (let slot = 0; slot < depth; slot++) {
+      const l1 = layer1Ids[slot];
+      if (
+        typeof l1 === 'number' &&
+        l1 >= 0 &&
+        this._layer1Materials &&
+        !this._layer1Materials.has(l1) &&
+        !(this._layer1Loading && this._layer1Loading.has(l1))
+      ) {
+        return { type: 'layer1', id: l1 };
+      }
+      if (l1 === 26 && !this.splatterState) {
+        return { type: 'splatter' };
+      }
+      if (l1 === 27 && !this.cropState) {
+        return { type: 'crop' };
+      }
+
+      const ak = atmosKeys[slot];
+      if (
+        ak &&
+        !this._atmosReady[ak] &&
+        !(this._atmosLoading && this._atmosLoading.has(ak))
+      ) {
+        return { type: 'atmos', key: ak };
+      }
+
+      const wid = worldIds[slot];
+      if (
+        typeof wid === 'number' &&
+        wid !== 5 &&
+        !this._worldReady[wid] &&
+        !(this._worldLoading && this._worldLoading.has(wid))
+      ) {
+        return { type: 'world', id: wid };
+      }
+    }
+    return null;
+  }
+
+  _schedulePrewarm(delayMs = 1400) {
     if (this.isDisposed || !this.isRunning || this._prewarmHandle) return;
-    const nextLayer1Id = this.canvasClock && this.canvasClock.next ? this.canvasClock.next.shader : -1;
-    const needsNextLayer1 = (
-      nextLayer1Id >= 0 &&
-      this._layer1Materials &&
-      !this._layer1Materials.has(nextLayer1Id) &&
-      !this._layer1Loading.has(nextLayer1Id)
-    );
-    const needsNextAtmos = this.atmosClock && this.atmosClock.next && !this._atmosReady[this.atmosClock.next] && !(this._atmosLoading && this._atmosLoading.has(this.atmosClock.next));
-    const nextWorldId = this.subjectClock && this.subjectClock.next ? this.subjectClock.next.world3d : 5;
-    const needsNextWorld = nextWorldId !== 5 && !this._worldReady[nextWorldId] && !(this._worldLoading && this._worldLoading.has(nextWorldId));
-    const needsSplatter = nextLayer1Id === 26 && !this.splatterState;
-    const needsCrop = nextLayer1Id === 27 && !this.cropState;
-    if (!needsNextLayer1 && !needsNextAtmos && !needsNextWorld && !needsSplatter && !needsCrop) return;
+    if (!this._pickNextPrewarmTask(3)) return;
 
     const runStep = () => {
       this._prewarmHandle = 0;
       this._prewarmIsIdle = false;
       if (this.isDisposed || !this.isRunning || document.hidden) return;
-      // Warm at most ONE queued scene per idle window so frame pacing stays silky smooth
-      const nL1 = this.canvasClock && this.canvasClock.next ? this.canvasClock.next.shader : -1;
-      if (nL1 >= 0 && this._layer1Materials && !this._layer1Materials.has(nL1) && !this._layer1Loading.has(nL1)) {
-        this._ensureLayer1World(nL1, true);
-      } else if (this.atmosClock && this.atmosClock.next && !this._atmosReady[this.atmosClock.next] && !(this._atmosLoading && this._atmosLoading.has(this.atmosClock.next))) {
-        this._ensureAtmos(this.atmosClock.next, true);
-      } else if (this.subjectClock && this.subjectClock.next && this.subjectClock.next.world3d !== 5 && !this._worldReady[this.subjectClock.next.world3d] && !(this._worldLoading && this._worldLoading.has(this.subjectClock.next.world3d))) {
-        this._ensureWorld(this.subjectClock.next.world3d, true);
-      } else if (nL1 === 26 && !this.splatterState) {
-        this._ensurePaintSplatterCanvas();
-      } else if (nL1 === 27 && !this.cropState) {
-        this._ensureCropCirclesCanvas();
+      // Warm at most ONE queued scene per idle slice so 60fps frame pacing stays silky smooth
+      const task = this._pickNextPrewarmTask(3);
+      if (task) {
+        if (task.type === 'layer1') {
+          this._ensureLayer1World(task.id, true);
+        } else if (task.type === 'atmos') {
+          this._ensureAtmos(task.key, true);
+        } else if (task.type === 'world') {
+          this._ensureWorld(task.id, true);
+        } else if (task.type === 'splatter') {
+          this._ensurePaintSplatterCanvas();
+        } else if (task.type === 'crop') {
+          this._ensureCropCirclesCanvas();
+        }
       }
-      // If another upcoming scene still needs warming, gently schedule the next idle slice
-      this._schedulePrewarm(1800);
+      // Keep topping up the rolling 3-ahead window gently during idle time until all 3 slots per layer are ready
+      if (this._pickNextPrewarmTask(3)) {
+        this._schedulePrewarm(950);
+      }
     };
 
-    // Wait briefly after boot/transition so initial rendering settles at full 60fps before pre-warming next scene
+    // Wait briefly after boot/transition so rendering settles at full 60fps before pre-warming next slice
     this._prewarmIsIdle = false;
     this._prewarmHandle = window.setTimeout(() => {
       this._prewarmHandle = 0;
       if (this.isDisposed || !this.isRunning) return;
       if (typeof window.requestIdleCallback === 'function') {
         this._prewarmIsIdle = true;
-        this._prewarmHandle = window.requestIdleCallback(runStep, { timeout: 3000 });
+        this._prewarmHandle = window.requestIdleCallback(runStep, { timeout: 2200 });
       } else {
         runStep();
       }
@@ -2004,6 +2087,8 @@ export class DreamscapeEngine {
       this.paletteClock.blend = 0;
       this._emitTitle(false);
     }
+    // Immediately queue background top-up for the newly revealed 3rd-ahead slot
+    this._schedulePrewarm(450);
   }
 
   retreatLayer(layerKey) {
@@ -2161,7 +2246,7 @@ export class DreamscapeEngine {
     } else {
       this.frameId = requestAnimationFrame(this._tick);
     }
-    this._schedulePrewarm(2600);
+    this._schedulePrewarm(1400);
   }
 
   pause() {
@@ -2434,19 +2519,9 @@ export class DreamscapeEngine {
       this.cropState.wasActive = false;
     }
 
-    // Quietly keep the next queued Layer 1 / Layer 2 / Layer 3 scene pre-warmed whenever clocks advance
-    if (!this._prewarmHandle) {
-      const nextL1 = this.canvasClock.next ? this.canvasClock.next.shader : -1;
-      const nextW = this.subjectClock.next ? this.subjectClock.next.world3d : 5;
-      if (
-        (nextL1 >= 0 && this._layer1Materials && !this._layer1Materials.has(nextL1) && !this._layer1Loading.has(nextL1)) ||
-        (this.atmosClock.next && !this._atmosReady[this.atmosClock.next] && !(this._atmosLoading && this._atmosLoading.has(this.atmosClock.next))) ||
-        (nextW !== 5 && !this._worldReady[nextW] && !(this._worldLoading && this._worldLoading.has(nextW))) ||
-        (nextL1 === 26 && !this.splatterState) ||
-        (nextL1 === 27 && !this.cropState)
-      ) {
-        this._schedulePrewarm(1500);
-      }
+    // Quietly keep the rolling 3-ahead buffer (Layer 1 / Layer 2 / Layer 3) pre-warmed whenever clocks advance
+    if (!this._prewarmHandle && this._pickNextPrewarmTask(3)) {
+      this._schedulePrewarm(1100);
     }
 
     // Smoothly transition between TV HUD-offset framing and full-frame centered 16:9 broadcast framing
