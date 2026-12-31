@@ -213,6 +213,7 @@ const SHADER_WORLDS = [
   { id: 24, key: 'splatterVortex', noun: 'Seasons', isSpectralVortex: true, realm: 'space', aquatic: false },
   { id: 25, key: 'heartVortex', noun: 'Heartflow', isHeartVortex: true, realm: 'abstract', aquatic: false },
   { id: 26, key: 'paintSplatter', noun: 'Splatter', realm: 'abstract', aquatic: false },
+  { id: 27, key: 'cropCircles', noun: 'Crop Circles', realm: 'earth', aquatic: false },
 ];
 
 // Layer 2: Atmosphere — Middle Environmental Layer Keys (0..20)
@@ -495,6 +496,12 @@ const BACKDROP_FRAGMENT_SHADER = `
   uniform sampler2D uSplatterMap;
   uniform float uSplatterWallDark;
   uniform float uSplatterAct;
+  uniform sampler2D uCropMap;
+  uniform float uCropMood;
+  uniform float uCropFieldFade;
+  uniform vec3 uCropOrb0;
+  uniform vec3 uCropOrb1;
+  uniform vec3 uCropOrb2;
 
   #define PI 3.14159265359
   #define TAU 6.28318530718
@@ -2534,6 +2541,102 @@ const BACKDROP_FRAGMENT_SHADER = `
     return finalCol * 0.84;
   }
 
+  // ------------------------------------------------------------
+  // Layer 1 World 27: Crop Circles — Moonlit Aerial Wiltshire Wheat Field
+  // Wind-rippled standing grain, parallel tractor tramlines, combed spiral crop circles
+  // with 3D raking cut-bank shadows, and glowing plasma orbs pressing patterns live!
+  // ------------------------------------------------------------
+  vec3 renderCropCircles(vec2 uv, vec2 pHorizon, float breathPool, float t) {
+    vec2 aspect = vec2(uResolution.x / max(uResolution.y, 1.0), 1.0);
+
+    // 1. Sample live crop-flattening map (R = flattened depth, G = combed spiral sheen)
+    vec4 cm = texture2D(uCropMap, uv);
+    float pressed = smoothstep(0.06, 0.72, cm.r) * uCropFieldFade;
+    float swirlSheen = cm.g;
+
+    // 2. Topographic 3D bank shadow & moonlit rim along the step-edge between tall wheat & pressed floor
+    vec2 tx = vec2(1.8 / 1024.0, 1.8 / 576.0);
+    float hLight = smoothstep(0.06, 0.72, texture2D(uCropMap, uv + vec2(-tx.x * 1.4, tx.y * 1.7)).r) * uCropFieldFade;
+    float hDark  = smoothstep(0.06, 0.72, texture2D(uCropMap, uv + vec2( tx.x * 1.4,-tx.y * 1.7)).r) * uCropFieldFade;
+    // Tall grain at upper-left casts a crisp shadow onto the flattened interior edge
+    float cutShadow = clamp((pressed - hLight) * 1.35, 0.0, 1.0);
+    // Standing grain bank at lower-right catches a silver-golden raking rim highlight
+    float litBank   = clamp((hLight - pressed) * 1.15, 0.0, 1.0);
+    float softRim   = clamp((pressed - hDark) * 0.75, 0.0, 1.0);
+
+    // 3. Procedural aerial wheat field: wind waves rolling across fine stalks + subtle farmer tramlines
+    vec2 fieldP = pHorizon * rot(0.22); // Slight diagonal countryside orientation
+    float windWave1 = fbm2(vec2(fieldP.x * 1.85 - t * 0.34, fieldP.y * 2.65 + t * 0.14));
+    float windWave2 = fbm2(vec2(fieldP.x * 4.2 - t * 0.52, fieldP.y * 5.8 + windWave1 * 0.9));
+    float windGust  = (windWave1 * 0.62 + windWave2 * 0.38);
+
+    // Fine directional grain stalks (sway softly in standing wheat, stay combed & still when flattened)
+    vec2 stalkUv = fieldP * vec2(26.0, 74.0) + vec2(windWave1 * 1.8, windWave2 * 1.1) * (1.0 - pressed);
+    float stalkGrain = vnoise(stalkUv) * 0.55 + vnoise(fieldP * 118.0 + vec2(windWave1 * 2.2, 0.0)) * 0.45;
+
+    // Signature parallel Wiltshire farmer tractor tramlines (faint double wheel ruts across the field)
+    float rowPhase = fract(fieldP.y * 1.75 + 0.35);
+    float rutDA = (rowPhase - 0.18) * 62.0;
+    float rutDB = (rowPhase - 0.24) * 62.0;
+    float rutA = exp(-rutDA * rutDA);
+    float rutB = exp(-rutDB * rutDB);
+    float tramline = clamp(rutA + rutB, 0.0, 1.0) * 0.26 * (1.0 - pressed * 0.75);
+
+    // Smooth atmospheric lighting mood: Golden Harvest Dusk (0.0) -> Silver-Indigo Moonlight (0.65) -> Mystical Night (1.0)
+    vec3 palTint = palette(0.28 + uColorTime * 0.04);
+    vec3 goldenWheat = vec3(0.30, 0.235, 0.115) + palTint * 0.07;
+    vec3 moonWheat   = vec3(0.105, 0.135, 0.185) + palTint * 0.085;
+    vec3 wheatBase   = mix(goldenWheat, moonWheat, smoothstep(0.0, 1.0, uCropMood));
+
+    // Standing wheat shading: sunlit/moonlit wind crests + micro stalk sparkle - tramline furrows
+    float windCrest = 0.78 + 0.34 * windGust + (stalkGrain - 0.5) * 0.24;
+    vec3 standingCol = wheatBase * windCrest * (1.0 - tramline);
+    standingCol += mix(vec3(0.24, 0.19, 0.09), vec3(0.16, 0.21, 0.28), uCropMood) * litBank * 0.62;
+
+    // Flattened crop circle floor: darker velvet-combed stalks with silky anisotropic swirl sheen
+    float combedStriation = 0.86 + 0.28 * sin((fieldP.x * 54.0 + fieldP.y * 54.0) + swirlSheen * 11.0);
+    vec3 flatBase = wheatBase * mix(0.42, 0.66, swirlSheen) * combedStriation;
+    // Slight warm golden straw glint inside combed spirals so the geometry reads like museum aerial photography
+    flatBase += mix(vec3(0.14, 0.10, 0.04), vec3(0.09, 0.13, 0.19), uCropMood) * smoothstep(0.55, 0.92, swirlSheen) * 0.55;
+    flatBase *= (1.0 - cutShadow * 0.58);
+    flatBase += mix(vec3(0.12, 0.10, 0.06), vec3(0.08, 0.12, 0.17), uCropMood) * softRim * 0.32;
+
+    vec3 col = mix(standingCol, flatBase, pressed);
+
+    // 4. Soft drifting aerial moonbeam / twilight cloud-break lighting across the field
+    vec2 beamPos = vec2(-0.18 + sin(t * 0.055) * 0.22, 0.10 + cos(t * 0.042) * 0.14);
+    float beamDist = length((pHorizon - beamPos) * vec2(0.68, 0.92));
+    float moonbeam = exp(-beamDist * beamDist * 0.65);
+    col *= (0.74 + 0.38 * moonbeam + 0.10 * breathPool);
+
+    // 5. Mysterious luminous plasma orbs silently gliding & pressing the sacred geometry into the grain!
+    vec3 orbHue = mix(vec3(1.0, 0.93, 0.72), vec3(0.68, 0.92, 1.0), uCropMood) * 0.72 + palTint * 0.36;
+    vec3 orbGlow = vec3(0.0);
+    if (uCropOrb0.z > 0.005) {
+      float d0 = length((uv - uCropOrb0.xy) * aspect);
+      float core0 = exp(-d0 * d0 * 6200.0);
+      float halo0 = exp(-d0 * d0 * 145.0) * 0.52 + exp(-d0 * d0 * 24.0) * 0.18;
+      orbGlow += (vec3(1.0, 0.99, 0.95) * core0 * 1.15 + orbHue * halo0) * uCropOrb0.z;
+    }
+    if (uCropOrb1.z > 0.005) {
+      float d1 = length((uv - uCropOrb1.xy) * aspect);
+      float core1 = exp(-d1 * d1 * 6200.0);
+      float halo1 = exp(-d1 * d1 * 145.0) * 0.52 + exp(-d1 * d1 * 24.0) * 0.18;
+      orbGlow += (vec3(1.0, 0.99, 0.95) * core1 * 1.15 + orbHue * halo1) * uCropOrb1.z;
+    }
+    if (uCropOrb2.z > 0.005) {
+      float d2 = length((uv - uCropOrb2.xy) * aspect);
+      float core2 = exp(-d2 * d2 * 6200.0);
+      float halo2 = exp(-d2 * d2 * 145.0) * 0.52 + exp(-d2 * d2 * 24.0) * 0.18;
+      orbGlow += (vec3(1.0, 0.99, 0.95) * core2 * 1.15 + orbHue * halo2) * uCropOrb2.z;
+    }
+    col += orbGlow;
+
+    // Gentle TV-safe tonal rolloff so Layer 2 Atmospheres & Layer 3 3D Subjects shine cleanly above
+    col = col / (1.0 + col * 0.16);
+    return col * 0.88;
+  }
+
   vec3 sampleWorld(float id, vec2 pHorizon, vec2 pRadial, float breathPool, float t) {
     // Radial / organic focal worlds bloom off-center from multiple asynchronous breathing focal spots
     float radialBreath = 0.64 + 0.46 * breathPool;
@@ -2566,7 +2669,8 @@ const BACKDROP_FRAGMENT_SHADER = `
     if (id < 23.5) return renderMainframeBokeh(pHorizon, breathPool, t) * (0.86 + 0.22 * breathPool);
     if (id < 24.5) return renderSplatterVortex(pHorizon, breathPool, t) * (0.88 + 0.18 * breathPool);
     if (id < 25.5) return renderHeartVortex(pHorizon, breathPool, t);
-    return renderPaintSplatter(vUv, pHorizon, breathPool, t);
+    if (id < 26.5) return renderPaintSplatter(vUv, pHorizon, breathPool, t);
+    return renderCropCircles(vUv, pHorizon, breathPool, t);
   }
 
   void main() {
@@ -4072,6 +4176,8 @@ export class DreamscapeEngine {
     this._ensureWorld(this.subjectClock.current.world3d, false);
     if (this.canvasClock.current.shader === 26) {
       this._ensurePaintSplatterCanvas();
+    } else if (this.canvasClock.current.shader === 27) {
+      this._ensureCropCirclesCanvas();
     }
 
     this._onResize = this._handleResize.bind(this);
@@ -4193,6 +4299,14 @@ export class DreamscapeEngine {
     }
   }
 
+  _ensureCropCirclesCanvas() {
+    if (this.cropState) return;
+    this._initCropCirclesCanvas();
+    if (this.backdropMat && this.backdropMat.uniforms && this.cropTex) {
+      this.backdropMat.uniforms.uCropMap.value = this.cropTex;
+    }
+  }
+
   _cancelPrewarm() {
     if (!this._prewarmHandle) return;
     if (this._prewarmIsIdle && typeof window.cancelIdleCallback === 'function') {
@@ -4210,7 +4324,8 @@ export class DreamscapeEngine {
     const nextWorldId = this.subjectClock && this.subjectClock.next ? this.subjectClock.next.world3d : 5;
     const needsNextWorld = nextWorldId !== 5 && !this._worldReady[nextWorldId];
     const needsSplatter = this.canvasClock && this.canvasClock.next && this.canvasClock.next.shader === 26 && !this.splatterState;
-    if (!needsNextAtmos && !needsNextWorld && !needsSplatter) return;
+    const needsCrop = this.canvasClock && this.canvasClock.next && this.canvasClock.next.shader === 27 && !this.cropState;
+    if (!needsNextAtmos && !needsNextWorld && !needsSplatter && !needsCrop) return;
 
     const runStep = () => {
       this._prewarmHandle = 0;
@@ -4223,6 +4338,8 @@ export class DreamscapeEngine {
         this._ensureWorld(this.subjectClock.next.world3d, true);
       } else if (this.canvasClock && this.canvasClock.next && this.canvasClock.next.shader === 26 && !this.splatterState) {
         this._ensurePaintSplatterCanvas();
+      } else if (this.canvasClock && this.canvasClock.next && this.canvasClock.next.shader === 27 && !this.cropState) {
+        this._ensureCropCirclesCanvas();
       }
       // If another upcoming scene still needs warming, gently schedule the next idle slice
       this._schedulePrewarm(1800);
@@ -4547,6 +4664,12 @@ export class DreamscapeEngine {
         uSplatterMap: { value: this.splatterTex },
         uSplatterWallDark: { value: 0.0 },
         uSplatterAct: { value: 0.0 },
+        uCropMap: { value: this.splatterTex },
+        uCropMood: { value: 0.32 },
+        uCropFieldFade: { value: 1.0 },
+        uCropOrb0: { value: new THREE.Vector3(0.5, 0.5, 0.0) },
+        uCropOrb1: { value: new THREE.Vector3(0.5, 0.5, 0.0) },
+        uCropOrb2: { value: new THREE.Vector3(0.5, 0.5, 0.0) },
       },
     });
     this.backdropMesh = new THREE.Mesh(geo, this.backdropMat);
@@ -5083,6 +5206,336 @@ export class DreamscapeEngine {
       st.uploadAccum = 0;
       st.dirty = false;
       this.splatterTex.needsUpdate = true;
+    }
+  }
+
+  // ------------------------------------------------------------
+  // Layer 1 World 27: Live Self-Forming Wiltshire Crop Circles Engine
+  // (4 Iconic Sacred Geometry Formations etched live by floating plasma orbs)
+  // ------------------------------------------------------------
+  _initCropCirclesCanvas() {
+    const W = 1024;
+    const H = 576;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, W, H);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.needsUpdate = true;
+    this._ownedTextures.push(tex);
+    this.cropTex = tex;
+
+    this.cropState = {
+      W,
+      H,
+      canvas,
+      ctx,
+      wasActive: false,
+      formationIdx: Math.floor(Math.random() * 4),
+      steps: [],
+      age: 0,
+      buildDur: 38.0,
+      holdDur: 20.0,
+      fadeDur: 4.5,
+      moodClock: 0,
+      uploadAccum: 0,
+      dirty: false,
+      orbs: [
+        { x: 0.5, y: 0.5, glow: 0 },
+        { x: 0.5, y: 0.5, glow: 0 },
+        { x: 0.5, y: 0.5, glow: 0 },
+      ],
+    };
+  }
+
+  _buildCropFormation(idx) {
+    const { W, H } = this.cropState;
+    // Frame gracefully left of right-side HUD card when HUD is visible, centered in full-frame mode
+    const cx = this.fullFrameMode ? W * 0.50 : W * 0.43;
+    const cy = H * 0.50;
+    const S = Math.min(W, H) * 0.41; // Master formation radius (~236px)
+    const rot = (Math.random() - 0.5) * 0.55;
+    const steps = [];
+
+    const add = (spec) => steps.push({ ...spec, prevP: 0 });
+
+    if (idx === 0) {
+      // Formation 0: Milk Hill Sacred 6-Fold Flower of Life Rosette
+      add({ type: 'disc', x: cx, y: cy, r: S * 0.21, t0: 0.00, t1: 0.14, cw: 1, orb: 0 });
+      add({ type: 'ring', x: cx, y: cy, r: S * 0.29, w: 7, a0: rot, a1: rot + Math.PI * 2, t0: 0.10, t1: 0.24, orb: 1 });
+      for (let i = 0; i < 6; i++) {
+        const ang = rot + (i / 6) * Math.PI * 2;
+        const px = cx + Math.cos(ang) * S * 0.42;
+        const py = cy + Math.sin(ang) * S * 0.42;
+        const st0 = 0.20 + (i % 3) * 0.06;
+        add({ type: 'ring', x: px, y: py, r: S * 0.26, w: 8, a0: ang + Math.PI, a1: ang + Math.PI * 3, t0: st0, t1: st0 + 0.22, orb: i % 3 });
+        add({ type: 'disc', x: cx + Math.cos(ang) * S * 0.68, y: cy + Math.sin(ang) * S * 0.68, r: S * 0.095, t0: 0.44 + i * 0.025, t1: 0.56 + i * 0.025, cw: i % 2 === 0 ? 1 : -1, orb: i % 3 });
+        add({ type: 'line', x0: cx + Math.cos(ang) * S * 0.29, y0: cy + Math.sin(ang) * S * 0.29, x1: cx + Math.cos(ang) * S * 0.88, y1: cy + Math.sin(ang) * S * 0.88, w: 4.5, t0: 0.54 + i * 0.015, t1: 0.68 + i * 0.015, orb: i % 3 });
+      }
+      add({ type: 'ring', x: cx, y: cy, r: S * 0.88, w: 9, a0: rot, a1: rot + Math.PI * 2, t0: 0.68, t1: 0.88, orb: 0 });
+      add({ type: 'ring', x: cx, y: cy, r: S * 0.96, w: 4.5, a0: rot + Math.PI, a1: rot - Math.PI, t0: 0.74, t1: 0.94, orb: 1 });
+      add({ type: 'dots', x: cx, y: cy, r: S * 0.88, count: 12, dotR: 9.5, a0: rot + Math.PI / 12, t0: 0.84, t1: 1.00, orb: 2 });
+    } else if (idx === 1) {
+      // Formation 1: Barbury Castle 3-Fold Tetrahedral Mandala
+      add({ type: 'disc', x: cx, y: cy, r: S * 0.19, t0: 0.00, t1: 0.15, cw: 1, orb: 0 });
+      add({ type: 'ring', x: cx, y: cy, r: S * 0.30, w: 8, a0: rot, a1: rot + Math.PI * 2, t0: 0.11, t1: 0.26, orb: 1 });
+      add({ type: 'ring', x: cx, y: cy, r: S * 0.42, w: 5.5, a0: rot + Math.PI, a1: rot - Math.PI, t0: 0.18, t1: 0.34, orb: 2 });
+
+      const verts = [];
+      for (let i = 0; i < 3; i++) {
+        const a = rot - Math.PI * 0.5 + (i / 3) * Math.PI * 2;
+        verts.push({ x: cx + Math.cos(a) * S * 0.72, y: cy + Math.sin(a) * S * 0.72, a });
+      }
+      for (let i = 0; i < 3; i++) {
+        const vA = verts[i];
+        const vB = verts[(i + 1) % 3];
+        add({ type: 'line', x0: vA.x, y0: vA.y, x1: vB.x, y1: vB.y, w: 8.5, t0: 0.30 + i * 0.04, t1: 0.50 + i * 0.04, orb: i });
+        add({ type: 'disc', x: vA.x, y: vA.y, r: S * 0.185, t0: 0.46 + i * 0.05, t1: 0.64 + i * 0.05, cw: i % 2 === 0 ? -1 : 1, orb: i });
+        add({ type: 'ring', x: vA.x, y: vA.y, r: S * 0.255, w: 5.5, a0: vA.a - 1.35, a1: vA.a + 1.35, t0: 0.62 + i * 0.04, t1: 0.78 + i * 0.04, orb: i });
+        // Outer radial ley antenna beyond each triangle vertex
+        add({ type: 'line', x0: vA.x, y0: vA.y, x1: cx + Math.cos(vA.a) * S * 1.04, y1: cy + Math.sin(vA.a) * S * 1.04, w: 5, t0: 0.74 + i * 0.03, t1: 0.88 + i * 0.03, orb: i });
+      }
+      add({ type: 'ring', x: cx, y: cy, r: S * 0.72, w: 5, a0: rot, a1: rot + Math.PI * 2, t0: 0.76, t1: 0.96, orb: 0 });
+      add({ type: 'dots', x: cx, y: cy, r: S * 0.96, count: 9, dotR: 7.5, a0: rot, t0: 0.86, t1: 1.00, orb: 2 });
+    } else if (idx === 2) {
+      // Formation 2: Stonehenge Planetary Orbital Alignment (Sweeping Diagonal Ley Chain)
+      const tilt = -0.34 + (Math.random() - 0.5) * 0.18;
+      const cosT = Math.cos(tilt);
+      const sinT = Math.sin(tilt);
+      const span = S * 1.36;
+      add({
+        type: 'line',
+        x0: cx - cosT * span, y0: cy - sinT * span,
+        x1: cx + cosT * span, y1: cy + sinT * span,
+        w: 6.5, t0: 0.00, t1: 0.22, orb: 0,
+      });
+
+      const planets = [
+        { pos: 0.00, r: S * 0.25, ring: S * 0.35, t0: 0.14 },
+        { pos: -0.48, r: S * 0.135, ring: S * 0.195, t0: 0.28 },
+        { pos: 0.48, r: S * 0.155, ring: S * 0.225, t0: 0.32 },
+        { pos: -0.84, r: S * 0.095, ring: 0, t0: 0.46 },
+        { pos: 0.86, r: S * 0.105, ring: S * 0.155, t0: 0.50 },
+        { pos: -1.16, r: S * 0.062, ring: 0, t0: 0.62 },
+        { pos: 1.18, r: S * 0.068, ring: 0, t0: 0.65 },
+      ];
+      for (let i = 0; i < planets.length; i++) {
+        const pl = planets[i];
+        const px = cx + cosT * (S * pl.pos);
+        const py = cy + sinT * (S * pl.pos);
+        add({ type: 'disc', x: px, y: py, r: pl.r, t0: pl.t0, t1: pl.t0 + 0.16, cw: i % 2 === 0 ? 1 : -1, orb: i % 3 });
+        if (pl.ring > 0) {
+          add({ type: 'ring', x: px, y: py, r: pl.ring, w: 6, a0: tilt, a1: tilt + Math.PI * 2, t0: pl.t0 + 0.08, t1: pl.t0 + 0.26, orb: (i + 1) % 3 });
+        }
+      }
+      // Sweeping orbital crescent arcs framing the planetary chain
+      add({ type: 'ring', x: cx, y: cy, r: S * 0.64, w: 6.5, a0: tilt + 0.38, a1: tilt + Math.PI - 0.38, t0: 0.62, t1: 0.84, orb: 1 });
+      add({ type: 'ring', x: cx, y: cy, r: S * 0.64, w: 6.5, a0: tilt + Math.PI + 0.38, a1: tilt + Math.PI * 2 - 0.38, t0: 0.66, t1: 0.88, orb: 2 });
+      add({ type: 'ring', x: cx, y: cy, r: S * 0.94, w: 4.5, a0: tilt - 0.55, a1: tilt + 0.55, t0: 0.78, t1: 0.95, orb: 0 });
+      add({ type: 'ring', x: cx, y: cy, r: S * 0.94, w: 4.5, a0: tilt + Math.PI - 0.55, a1: tilt + Math.PI + 0.55, t0: 0.80, t1: 0.97, orb: 1 });
+      add({ type: 'dots', x: cx, y: cy, r: S * 0.46, count: 10, dotR: 7.5, a0: tilt + 0.3, t0: 0.84, t1: 1.00, orb: 2 });
+    } else {
+      // Formation 3: Wiltshire Fibonacci Logarithmic Spiral & Wave Interference Rings
+      add({ type: 'disc', x: cx, y: cy, r: S * 0.16, t0: 0.00, t1: 0.12, cw: 1, orb: 0 });
+      add({ type: 'ring', x: cx, y: cy, r: S * 0.24, w: 6.5, a0: rot, a1: rot + Math.PI * 2, t0: 0.08, t1: 0.22, orb: 1 });
+
+      // Two sweeping counter-balanced Fibonacci spiral arms of graduated combed discs!
+      const perArm = 9;
+      for (let arm = 0; arm < 2; arm++) {
+        const armBase = rot + arm * Math.PI;
+        for (let k = 0; k < perArm; k++) {
+          const frac = k / (perArm - 1);
+          const ang = armBase + frac * Math.PI * 2.15;
+          const dist = S * (0.28 + Math.pow(frac, 1.08) * 0.72);
+          const dr = S * (0.042 + Math.pow(frac, 0.95) * 0.115);
+          const px = cx + Math.cos(ang) * dist;
+          const py = cy + Math.sin(ang) * dist;
+          const st0 = 0.18 + frac * 0.54;
+          add({ type: 'disc', x: px, y: py, r: dr, t0: st0, t1: st0 + 0.10, cw: arm === 0 ? 1 : -1, orb: arm });
+        }
+      }
+      // Grand framing interference rings + delicate geometric crosshairs
+      add({ type: 'ring', x: cx, y: cy, r: S * 0.58, w: 5.5, a0: rot, a1: rot + Math.PI * 2, t0: 0.60, t1: 0.80, orb: 2 });
+      add({ type: 'ring', x: cx, y: cy, r: S * 0.92, w: 7, a0: rot + Math.PI, a1: rot - Math.PI, t0: 0.70, t1: 0.92, orb: 0 });
+      add({ type: 'line', x0: cx - Math.cos(rot) * S * 1.08, y0: cy - Math.sin(rot) * S * 1.08, x1: cx + Math.cos(rot) * S * 1.08, y1: cy + Math.sin(rot) * S * 1.08, w: 4.5, t0: 0.78, t1: 0.96, orb: 1 });
+      add({ type: 'dots', x: cx, y: cy, r: S * 1.04, count: 8, dotR: 8.0, a0: rot + Math.PI / 8, t0: 0.86, t1: 1.00, orb: 2 });
+    }
+
+    return steps;
+  }
+
+  _resetCropField(advanceFormation = true) {
+    const st = this.cropState;
+    if (!st) return;
+    if (advanceFormation) {
+      st.formationIdx = (st.formationIdx + 1) % 4;
+    }
+    st.ctx.fillStyle = '#000000';
+    st.ctx.fillRect(0, 0, st.W, st.H);
+    st.steps = this._buildCropFormation(st.formationIdx);
+    st.age = 0;
+    st.uploadAccum = 0;
+    st.dirty = true;
+    this.cropTex.needsUpdate = true;
+    for (let i = 0; i < 3; i++) {
+      st.orbs[i].glow = 0;
+    }
+  }
+
+  _drawCropStepProgress(step, p0, p1) {
+    const { ctx } = this.cropState;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    let tipX = null;
+    let tipY = null;
+
+    if (step.type === 'disc') {
+      const rPrev = step.r * p0;
+      const rNow = step.r * p1;
+      if (rNow > 0.5) {
+        // Fill expanding pressed disc (R=255 flattened, G=118 base combed sheen)
+        ctx.fillStyle = 'rgb(255, 118, 0)';
+        ctx.beginPath();
+        ctx.arc(step.x, step.y, rNow, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Combed spiral wheat sheen arcs inside the newly flattened ring band
+        const dir = step.cw || 1;
+        const spirals = 5;
+        ctx.lineWidth = Math.max(2.2, step.r * 0.085);
+        for (let s = 0; s < spirals; s++) {
+          const baseA = (s / spirals) * Math.PI * 2;
+          const a0 = baseA + dir * p0 * 2.4;
+          const a1 = baseA + dir * p1 * 2.4;
+          ctx.strokeStyle = s % 2 === 0 ? 'rgb(255, 226, 0)' : 'rgb(255, 44, 0)';
+          ctx.beginPath();
+          ctx.arc(step.x, step.y, Math.max(1.5, (rPrev + rNow) * 0.5), Math.min(a0, a1), Math.max(a0, a1));
+          ctx.stroke();
+        }
+        const orbAng = dir * p1 * Math.PI * 4.5;
+        tipX = step.x + Math.cos(orbAng) * rNow;
+        tipY = step.y + Math.sin(orbAng) * rNow;
+      }
+    } else if (step.type === 'ring') {
+      const aStart = THREE.MathUtils.lerp(step.a0, step.a1, p0);
+      const aEnd = THREE.MathUtils.lerp(step.a0, step.a1, p1);
+      const ccw = step.a1 < step.a0;
+      // Outer flattened track + inner combed sheen highlight stripe
+      ctx.strokeStyle = 'rgb(255, 128, 0)';
+      ctx.lineWidth = step.w;
+      ctx.beginPath();
+      ctx.arc(step.x, step.y, step.r, aStart, aEnd, ccw);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgb(255, 212, 0)';
+      ctx.lineWidth = Math.max(1.5, step.w * 0.36);
+      ctx.beginPath();
+      ctx.arc(step.x, step.y, step.r + step.w * 0.12, aStart, aEnd, ccw);
+      ctx.stroke();
+
+      tipX = step.x + Math.cos(aEnd) * step.r;
+      tipY = step.y + Math.sin(aEnd) * step.r;
+    } else if (step.type === 'line') {
+      const xA = THREE.MathUtils.lerp(step.x0, step.x1, p0);
+      const yA = THREE.MathUtils.lerp(step.y0, step.y1, p0);
+      const xB = THREE.MathUtils.lerp(step.x0, step.x1, p1);
+      const yB = THREE.MathUtils.lerp(step.y0, step.y1, p1);
+      ctx.strokeStyle = 'rgb(255, 152, 0)';
+      ctx.lineWidth = step.w;
+      ctx.beginPath();
+      ctx.moveTo(xA, yA);
+      ctx.lineTo(xB, yB);
+      ctx.stroke();
+
+      tipX = xB;
+      tipY = yB;
+    } else if (step.type === 'dots') {
+      const prevIdx = Math.floor(p0 * step.count);
+      const nowIdx = Math.min(step.count, Math.ceil(p1 * step.count));
+      for (let d = prevIdx; d < nowIdx; d++) {
+        const ang = step.a0 + (d / step.count) * Math.PI * 2;
+        const dx = step.x + Math.cos(ang) * step.r;
+        const dy = step.y + Math.sin(ang) * step.r;
+        ctx.fillStyle = d % 2 === 0 ? 'rgb(255, 198, 0)' : 'rgb(255, 96, 0)';
+        ctx.beginPath();
+        ctx.arc(dx, dy, step.dotR, 0, Math.PI * 2);
+        ctx.fill();
+        tipX = dx;
+        tipY = dy;
+      }
+    }
+
+    ctx.restore();
+    return tipX !== null ? { x: tipX, y: tipY } : null;
+  }
+
+  _updateCropCircles(safeDt) {
+    const st = this.cropState;
+    if (!st) return;
+
+    st.age += safeDt;
+    st.moodClock += safeDt;
+    const totalCycle = st.buildDur + st.holdDur + st.fadeDur;
+
+    // Smooth twilight -> silver moonlight -> harvest dawn mood drift across the 2+ minute Layer 1 stay
+    const layerDur = Math.max(60.0, this.canvasClock.duration || 137.0);
+    const moodWave = 0.5 - 0.5 * Math.cos((st.moodClock / layerDur) * Math.PI * 2 + 0.55);
+
+    let fieldFade = 1.0;
+    if (st.age >= totalCycle) {
+      this._resetCropField(true);
+    } else if (st.age > st.buildDur + st.holdDur) {
+      const f = (st.age - (st.buildDur + st.holdDur)) / st.fadeDur;
+      fieldFade = 1.0 - THREE.MathUtils.smootherstep(THREE.MathUtils.clamp(f, 0, 1), 0, 1);
+    }
+
+    // Smooth orb decay so plasma balls softly vanish once their geometry stroke completes
+    for (let i = 0; i < 3; i++) {
+      st.orbs[i].glow = Math.max(0.0, st.orbs[i].glow - safeDt * 1.85);
+    }
+
+    const norm = THREE.MathUtils.clamp(st.age / st.buildDur, 0, 1);
+    for (let i = 0; i < st.steps.length; i++) {
+      const step = st.steps[i];
+      if (norm <= step.t0 || step.prevP >= 1.0) continue;
+      const rawP = THREE.MathUtils.clamp((norm - step.t0) / Math.max(0.001, step.t1 - step.t0), 0, 1);
+      const easedP = THREE.MathUtils.smootherstep(rawP, 0, 1);
+      if (easedP > step.prevP + 0.001) {
+        const tip = this._drawCropStepProgress(step, step.prevP, easedP);
+        step.prevP = easedP;
+        st.dirty = true;
+        if (tip) {
+          const orb = st.orbs[step.orb % 3];
+          orb.x = tip.x / st.W;
+          orb.y = 1.0 - tip.y / st.H; // Flip Y to match WebGL CanvasTexture UV coordinates
+          orb.glow = Math.min(1.0, Math.sin(rawP * Math.PI) * 0.65 + 0.45) * fieldFade;
+        }
+      }
+    }
+
+    const u = this.backdropMat.uniforms;
+    u.uCropMood.value = moodWave;
+    u.uCropFieldFade.value = fieldFade;
+    u.uCropOrb0.value.set(st.orbs[0].x, st.orbs[0].y, st.orbs[0].glow);
+    u.uCropOrb1.value.set(st.orbs[1].x, st.orbs[1].y, st.orbs[1].glow);
+    u.uCropOrb2.value.set(st.orbs[2].x, st.orbs[2].y, st.orbs[2].glow);
+
+    // Throttle GPU upload cleanly to 30Hz (zero wasted bandwidth on Smart TVs!)
+    st.uploadAccum += safeDt;
+    if (st.dirty && st.uploadAccum >= 1.0 / 30.0) {
+      st.uploadAccum = 0;
+      st.dirty = false;
+      this.cropTex.needsUpdate = true;
     }
   }
 
@@ -24687,13 +25140,30 @@ export class DreamscapeEngine {
       this.splatterState.wasActive = false;
     }
 
+    // Tick live Layer 1 World 27 (Crop Circles) canvas ONLY when active or crossfading in/out
+    const cropActive = (
+      this.canvasClock.current.shader === 27 ||
+      (smoothCanvas > 0.004 && this.canvasClock.next.shader === 27)
+    );
+    if (cropActive) {
+      this._ensureCropCirclesCanvas();
+      if (this.cropState && !this.cropState.wasActive) {
+        this._resetCropField(true);
+        this.cropState.wasActive = true;
+      }
+      this._updateCropCircles(safeDt);
+    } else if (this.cropState && this.cropState.wasActive) {
+      this.cropState.wasActive = false;
+    }
+
     // Quietly keep the next queued Layer 2 / Layer 3 scene pre-warmed whenever clocks advance
     if (!this._prewarmHandle) {
       const nextW = this.subjectClock.next ? this.subjectClock.next.world3d : 5;
       if (
         (this.atmosClock.next && !this._atmosReady[this.atmosClock.next]) ||
         (nextW !== 5 && !this._worldReady[nextW]) ||
-        (this.canvasClock.next && this.canvasClock.next.shader === 26 && !this.splatterState)
+        (this.canvasClock.next && this.canvasClock.next.shader === 26 && !this.splatterState) ||
+        (this.canvasClock.next && this.canvasClock.next.shader === 27 && !this.cropState)
       ) {
         this._schedulePrewarm(1500);
       }
