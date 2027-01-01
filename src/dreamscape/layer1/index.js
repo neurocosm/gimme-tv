@@ -1,5 +1,5 @@
 /**
- * Layer 1 Backdrop World Registry (28 On-Demand Modular Shaders)
+ * Layer 1 Backdrop World Registry (29 On-Demand Modular Shaders)
  * Each world lives in its own tiny file under ./worlds/ and is dynamically imported
  * + compiled on demand, cutting startup GPU compilation by ~95% and isolating errors.
  */
@@ -33,4 +33,5 @@ export const LAYER1_WORLD_LOADERS = {
   25: () => import('./worlds/25-heartVortex.js'),
   26: () => import('./worlds/26-paintSplatter.js'),
   27: () => import('./worlds/27-cropCircles.js'),
+  28: () => import('./worlds/28-livingMosaic.js'),
 };

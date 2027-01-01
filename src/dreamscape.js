@@ -284,6 +284,7 @@ export class DreamscapeEngine {
     this._worldPlugins = new Map();
     this._worldLoading = new Set();
     this._worldReady[5] = true; // World 5 = Open Vista (no 3D meshes)
+    this._loadCooldownUntil = new Map();
     this._prewarmHandle = 0;
     this._prewarmIsIdle = false;
 
@@ -319,12 +320,47 @@ export class DreamscapeEngine {
     }
   }
 
+  _isLoadCoolingDown(cooldownKey) {
+    if (!this._loadCooldownUntil) return false;
+    const until = this._loadCooldownUntil.get(cooldownKey) || 0;
+    return until > performance.now();
+  }
+
+  _loadModuleWithRetry(loader, maxAttempts = 3) {
+    let attempt = 0;
+    const run = () => {
+      attempt += 1;
+      return Promise.resolve()
+        .then(() => loader())
+        .catch((err) => {
+          const msg = String((err && err.message) || err || '');
+          const isTransientFetch = /failed to fetch|dynamically imported module|importing a module|networkerror|load failed/i.test(msg);
+          if (!this.isDisposed && isTransientFetch && attempt < maxAttempts) {
+            const backoffMs = attempt === 1 ? 650 : 1650;
+            return new Promise((resolve, reject) => {
+              window.setTimeout(() => {
+                if (this.isDisposed) {
+                  reject(err);
+                  return;
+                }
+                run().then(resolve, reject);
+              }, backoffMs);
+            });
+          }
+          throw err;
+        });
+    };
+    return run();
+  }
+
   _ensureAtmos(key, asyncCompile = false) {
     if (!key || this._atmosReady[key] || (this._atmosLoading && this._atmosLoading.has(key))) return;
+    const cooldownKey = `l2:${key}`;
+    if (this._isLoadCoolingDown(cooldownKey)) return;
     const loader = LAYER2_ATMOS_LOADERS[key];
     if (!loader) return;
     this._atmosLoading.add(key);
-    loader()
+    this._loadModuleWithRetry(loader)
       .then((mod) => {
         if (this.isDisposed) return;
         const plugin = mod && mod.default;
@@ -344,9 +380,17 @@ export class DreamscapeEngine {
           root: root || (plugin.rootProp ? this[plugin.rootProp] : null),
           update: plugin.update,
         });
+        if (this._loadCooldownUntil) this._loadCooldownUntil.delete(cooldownKey);
       })
       .catch((err) => {
-        console.error(`[Dreamscape] Failed loading Layer 2 atmosphere "${key}":`, err);
+        const msg = String((err && err.message) || err || '');
+        const isTransientFetch = /failed to fetch|dynamically imported module|importing a module|networkerror|load failed/i.test(msg);
+        if (this._loadCooldownUntil) this._loadCooldownUntil.set(cooldownKey, performance.now() + 15000);
+        if (isTransientFetch) {
+          console.warn(`[Dreamscape] Transient network hiccup loading Layer 2 atmosphere "${key}"; will retry later.`);
+        } else {
+          console.error(`[Dreamscape] Failed loading Layer 2 atmosphere "${key}":`, err);
+        }
       })
       .finally(() => {
         if (this._atmosLoading) this._atmosLoading.delete(key);
@@ -355,10 +399,12 @@ export class DreamscapeEngine {
 
   _ensureWorld(id, asyncCompile = false) {
     if (id === 5 || id < 0 || id >= THREE_WORLDS.length || this._worldReady[id] || (this._worldLoading && this._worldLoading.has(id))) return;
+    const cooldownKey = `l3:${id}`;
+    if (this._isLoadCoolingDown(cooldownKey)) return;
     const loader = LAYER3_WORLD_LOADERS[id];
     if (!loader) return;
     this._worldLoading.add(id);
-    loader()
+    this._loadModuleWithRetry(loader)
       .then((mod) => {
         if (this.isDisposed) return;
         const plugin = mod && mod.default;
@@ -375,9 +421,17 @@ export class DreamscapeEngine {
           update: plugin.update,
           onHide: typeof plugin.onHide === 'function' ? plugin.onHide : null,
         });
+        if (this._loadCooldownUntil) this._loadCooldownUntil.delete(cooldownKey);
       })
       .catch((err) => {
-        console.error(`[Dreamscape] Failed loading Layer 3 world #${id}:`, err);
+        const msg = String((err && err.message) || err || '');
+        const isTransientFetch = /failed to fetch|dynamically imported module|importing a module|networkerror|load failed/i.test(msg);
+        if (this._loadCooldownUntil) this._loadCooldownUntil.set(cooldownKey, performance.now() + 15000);
+        if (isTransientFetch) {
+          console.warn(`[Dreamscape] Transient network hiccup loading Layer 3 world #${id}; will retry later.`);
+        } else {
+          console.error(`[Dreamscape] Failed loading Layer 3 world #${id}:`, err);
+        }
       })
       .finally(() => {
         if (this._worldLoading) this._worldLoading.delete(id);
@@ -469,7 +523,8 @@ export class DreamscapeEngine {
         l1 >= 0 &&
         this._layer1Materials &&
         !this._layer1Materials.has(l1) &&
-        !(this._layer1Loading && this._layer1Loading.has(l1))
+        !(this._layer1Loading && this._layer1Loading.has(l1)) &&
+        !this._isLoadCoolingDown(`l1:${l1}`)
       ) {
         return { type: 'layer1', id: l1 };
       }
@@ -484,7 +539,8 @@ export class DreamscapeEngine {
       if (
         ak &&
         !this._atmosReady[ak] &&
-        !(this._atmosLoading && this._atmosLoading.has(ak))
+        !(this._atmosLoading && this._atmosLoading.has(ak)) &&
+        !this._isLoadCoolingDown(`l2:${ak}`)
       ) {
         return { type: 'atmos', key: ak };
       }
@@ -494,7 +550,8 @@ export class DreamscapeEngine {
         typeof wid === 'number' &&
         wid !== 5 &&
         !this._worldReady[wid] &&
-        !(this._worldLoading && this._worldLoading.has(wid))
+        !(this._worldLoading && this._worldLoading.has(wid)) &&
+        !this._isLoadCoolingDown(`l3:${wid}`)
       ) {
         return { type: 'world', id: wid };
       }
@@ -862,7 +919,8 @@ export class DreamscapeEngine {
     if (this._layer1Materials && this._layer1Materials.has(worldId)) {
       return this._layer1Materials.get(worldId);
     }
-    if (!this._layer1Loading || this._layer1Loading.has(worldId)) {
+    const cooldownKey = `l1:${worldId}`;
+    if (!this._layer1Loading || this._layer1Loading.has(worldId) || this._isLoadCoolingDown(cooldownKey)) {
       return null;
     }
     const loader = LAYER1_WORLD_LOADERS[worldId];
@@ -870,7 +928,7 @@ export class DreamscapeEngine {
       return this._layer1FallbackMat;
     }
     this._layer1Loading.add(worldId);
-    loader()
+    this._loadModuleWithRetry(loader)
       .then((mod) => {
         if (this.isDisposed) return;
         const frag = mod && mod.fragmentShader;
@@ -886,11 +944,20 @@ export class DreamscapeEngine {
         } else {
           this._layer1Materials.set(worldId, this._layer1FallbackMat);
         }
+        if (this._loadCooldownUntil) this._loadCooldownUntil.delete(cooldownKey);
       })
       .catch((err) => {
-        console.error(`[Dreamscape] Failed loading Layer 1 world #${worldId}:`, err);
-        if (!this.isDisposed && this._layer1Materials) {
-          this._layer1Materials.set(worldId, this._layer1FallbackMat);
+        const msg = String((err && err.message) || err || '');
+        const isTransientFetch = /failed to fetch|dynamically imported module|importing a module|networkerror|load failed/i.test(msg);
+        if (isTransientFetch) {
+          // Do NOT permanently lock this world to fallback on a brief network/wake blip — retry later!
+          if (this._loadCooldownUntil) this._loadCooldownUntil.set(cooldownKey, performance.now() + 15000);
+          console.warn(`[Dreamscape] Transient network hiccup loading Layer 1 world #${worldId}; will retry later.`);
+        } else {
+          console.error(`[Dreamscape] Failed loading Layer 1 world #${worldId}:`, err);
+          if (!this.isDisposed && this._layer1Materials) {
+            this._layer1Materials.set(worldId, this._layer1FallbackMat);
+          }
         }
       })
       .finally(() => {

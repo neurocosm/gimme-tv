@@ -181,7 +181,7 @@ syncUnitToggleAria();
  * Current Application Build Version (Updated with every release & feature update)
  * Format: v1.MMDDYYYY.HHmm (Eastern Time — America/New_York)
  */
-export const APP_BUILD_VERSION = 'v1.12312026.0911';
+export const APP_BUILD_VERSION = 'v1.12312026.2257';
 
 function formatBuildStamp() {
   return APP_BUILD_VERSION;
@@ -2252,7 +2252,7 @@ const FALLBACK_LAYER_QUEUES = {
   palette: ['Opaline Glass', 'Obsidian Gold', 'Pelagic Indigo', 'Aurora Veil'],
 };
 const FALLBACK_LAYER_COUNTS = {
-  canvas: 28,
+  canvas: 29,
   atmos: 21,
   subject: 36,
   palette: 12,

@@ -202,6 +202,7 @@ export const SHADER_WORLDS = [
   { id: 25, key: 'heartVortex', noun: 'Heartflow', isHeartVortex: true, realm: 'abstract', aquatic: false },
   { id: 26, key: 'paintSplatter', noun: 'Splatter', realm: 'abstract', aquatic: false },
   { id: 27, key: 'cropCircles', noun: 'Crop Circles', realm: 'earth', aquatic: false },
+  { id: 28, key: 'livingMosaic', noun: 'Living Mosaic', realm: 'abstract', aquatic: false },
 ];
 
 // Layer 2: Atmosphere — Middle Environmental Layer Keys (0..20)
